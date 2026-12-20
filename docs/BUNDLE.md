@@ -41,3 +41,12 @@ in the archive refer to the repository.
 
 What was checked for a release, and what is still pending, is listed under
 **Validation** in its release notes. Windows remains experimental.
+
+## Android app
+
+Each release also has `c2rs-vX.Y.Z-arm64.apk`: the launcher and the game for an Android 8 or newer
+arm64 phone. It holds no game data. Open the app, then **Get a game from the PC**
+([LAN.md](LAN.md)) or copy a game built from your own mobile APK or PC install into the app's
+folder ([android-ver/README.md](../android-ver/README.md)). The launcher on the phone lists and plays
+instances; it does not build for other devices. Updating needs the same signing key, so install
+each release over the last one without uninstalling; the release notes say when a key changes.

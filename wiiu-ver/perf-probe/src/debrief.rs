@@ -8,7 +8,9 @@
 use alloc::{format, string::String, vec::Vec};
 use c2_core::area::TimeOfDay;
 use c2_core::dhc::hunt_end::console::{frozen, Books, Console, Input, Step, Store};
-use c2_core::dhc::hunt_end::{field, Button, Buttons, Choice, Page, RecapRow, RecapText, Targets, Text};
+use c2_core::dhc::hunt_end::{
+    field, Button, Buttons, Choice, Page, RecapRow, RecapText, Targets, Text,
+};
 use c2_core::game::{Ending, Hunt, HuntRecord};
 use c2_core::save_file::Disk;
 use c2_formats::sav::Save;
@@ -135,7 +137,10 @@ impl Debrief {
         let books = Books {
             map: format!("AREA{}", hunt.area_no),
             area: String::from(menu.area_numbered(hunt.area_no)),
-            weapons: weapons.iter().map(|&w| String::from(menu.weapon_name(w))).collect(),
+            weapons: weapons
+                .iter()
+                .map(|&w| String::from(menu.weapon_name(w)))
+                .collect(),
         };
         Some(Debrief {
             console: Console::new(books, ROWS),
@@ -164,7 +169,11 @@ impl Debrief {
     /// the screens follow the hunt. Returns what main.c does next.
     pub fn frame(&mut self, hunt: &mut Hunt, store: &mut dyn Store, pad: &Pad) -> u32 {
         let on = |b: u32| pad.buttons & b != 0;
-        let field = self.console.screens().dialog().is_some_and(|d| field(d.page()));
+        let field = self
+            .console
+            .screens()
+            .dialog()
+            .is_some_and(|d| field(d.page()));
         let came_down = pad.touch.is_some() && !self.touching;
         self.touching = pad.touch.is_some();
         let input = Input {
@@ -305,7 +314,14 @@ pub fn layout(page: &Page, buttons: &[Button]) -> Layout {
 
 /// Draws the open screen over the hunt: the overlay's quads (see
 /// `Overlay::draw`, whose return this shares).
-pub fn draw(overlay: &mut Overlay, menu: &Menu, view: &View, c: &mut Canvas, pos: &mut [f32], uv: &mut [f32]) -> (usize, bool) {
+pub fn draw(
+    overlay: &mut Overlay,
+    menu: &Menu,
+    view: &View,
+    c: &mut Canvas,
+    pos: &mut [f32],
+    uv: &mut [f32],
+) -> (usize, bool) {
     let lay = layout(view.page, &view.buttons);
     let mut pieces = alloc::vec![(rect(0.0, 0.0, lay.panel.w, lay.panel.h), lay.panel)];
     if view.recap.is_some_and(|r| r.vitals.is_some()) {
@@ -313,12 +329,20 @@ pub fn draw(overlay: &mut Overlay, menu: &Menu, view: &View, c: &mut Canvas, pos
         let src = if view.bright { BRIGHT_SRC } else { DIM_SRC };
         pieces.push((
             rect(VITALS_X, src, PANEL_W - 2.0 * VITALS_X, VITALS_H),
-            rect(lay.panel.x + VITALS_X, lay.panel.y + VITALS_Y, PANEL_W - 2.0 * VITALS_X, VITALS_H),
+            rect(
+                lay.panel.x + VITALS_X,
+                lay.panel.y + VITALS_Y,
+                PANEL_W - 2.0 * VITALS_X,
+                VITALS_H,
+            ),
         ));
     }
     // Everything the screen says.
     let said = view.recap.map(|r| (r.title, &r.totals, r.rows.len()));
-    let key = format!("{:?}{:?}{said:?}{},{}", view.text, view.buttons, view.focus, view.first);
+    let key = format!(
+        "{:?}{:?}{said:?}{},{}",
+        view.text, view.buttons, view.focus, view.first
+    );
     overlay.draw_screen(c, pos, uv, key, |c| paint(menu, c, view, &lay), &pieces)
 }
 
@@ -339,15 +363,38 @@ fn fit(font: &Font, size: f32, w: f32, text: &str) -> (f32, String) {
 }
 
 /// [`fit`], drawn with its left edge at `x`; returns the width drawn.
-fn left(c: &mut Canvas, font: &Font, (x, y): (f32, f32), size: f32, w: f32, col: Rgba, text: &str) -> f32 {
+fn left(
+    c: &mut Canvas,
+    font: &Font,
+    (x, y): (f32, f32),
+    size: f32,
+    w: f32,
+    col: Rgba,
+    text: &str,
+) -> f32 {
     let (size, text) = fit(font, size, w, text);
     c.text(font, x, y, size, col, &text)
 }
 
 /// [`fit`], ending at `right`.
-fn ending(c: &mut Canvas, font: &Font, (right, y): (f32, f32), size: f32, w: f32, col: Rgba, text: &str) {
+fn ending(
+    c: &mut Canvas,
+    font: &Font,
+    (right, y): (f32, f32),
+    size: f32,
+    w: f32,
+    col: Rgba,
+    text: &str,
+) {
     let (size, text) = fit(font, size, w, text);
-    c.text(font, right - measure(font, size, &text), y, size, col, &text);
+    c.text(
+        font,
+        right - measure(font, size, &text),
+        y,
+        size,
+        col,
+        &text,
+    );
 }
 
 /// [`fit`], centred across the panel.
@@ -369,12 +416,23 @@ fn paint(menu: &Menu, c: &mut Canvas, v: &View, lay: &Layout) {
     c.fill(rect(12.0, 40.0, w - 24.0, 2.0), t.edge);
     match (v.page, v.recap) {
         (Page::Recap { summary, .. }, Some(recap)) => {
-            let colour = if summary.ending == Ending::Died { t.red } else { t.white };
+            let colour = if summary.ending == Ending::Died {
+                t.red
+            } else {
+                t.white
+            };
             centred(c, font, 48.0, 44.0, colour, recap.title);
             if let Some(death) = &recap.death {
                 centred(c, font, 96.0, 22.0, t.text, death);
             }
-            centred(c, font, 122.0, 20.0, t.dim, &format!("{}  {}", recap.area, v.time));
+            centred(
+                c,
+                font,
+                122.0,
+                20.0,
+                t.dim,
+                &format!("{}  {}", recap.area, v.time),
+            );
             centred(c, font, 145.0, 20.0, t.dim, &recap.stats);
             let n = recap.rows.len();
             if n > ROWS {
@@ -384,7 +442,14 @@ fn paint(menu: &Menu, c: &mut Canvas, v: &View, lay: &Layout) {
             paint_list(c, font, [t.dim, t.text, t.white], recap, v.first);
             c.fill(rect(12.0, TOTALS_Y - 6.0, w - 24.0, 2.0), t.edge);
             for (i, line) in recap.totals.iter().take(3).enumerate() {
-                centred(c, font, TOTALS_Y + 4.0 + 24.0 * i as f32, 22.0, t.white, line);
+                centred(
+                    c,
+                    font,
+                    TOTALS_Y + 4.0 + 24.0 * i as f32,
+                    22.0,
+                    t.white,
+                    line,
+                );
             }
             if let Some(vitals) = recap.vitals {
                 // It blinks, and stays readable between.
@@ -399,13 +464,25 @@ fn paint(menu: &Menu, c: &mut Canvas, v: &View, lay: &Layout) {
         (Page::Menu, _) => {
             left(c, font, (24.0, 50.0), 22.0, w - 48.0, AMBER, v.text.status);
             for (i, line) in v.text.lines.iter().take(2).enumerate() {
-                left(c, font, (24.0, 80.0 + 27.0 * i as f32), 22.0, w - 48.0, t.text, line);
+                left(
+                    c,
+                    font,
+                    (24.0, 80.0 + 27.0 * i as f32),
+                    22.0,
+                    w - 48.0,
+                    t.text,
+                    line,
+                );
             }
         }
         _ => {
             ending(c, font, (w - 20.0, 12.0), 20.0, 260.0, AMBER, v.text.status);
             centred(c, font, 70.0, 34.0, AMBER, v.text.title);
-            let lines = v.text.lines.iter().flat_map(|l| wrap(font, 22.0, w - 48.0, l));
+            let lines = v
+                .text
+                .lines
+                .iter()
+                .flat_map(|l| wrap(font, 22.0, w - 48.0, l));
             for (i, line) in lines.take(6).enumerate() {
                 centred(c, font, 130.0 + 28.0 * i as f32, 22.0, t.text, &line);
             }
@@ -415,10 +492,18 @@ fn paint(menu: &Menu, c: &mut Canvas, v: &View, lay: &Layout) {
         let r = rect(r.x - lay.panel.x, r.y - lay.panel.y, r.w, r.h);
         let on = i == v.focus;
         c.fill(r, if on { t.focus } else { t.panel });
-        c.frame(r, if on { 4.0 } else { 2.0 }, if on { t.white } else { t.edge });
+        c.frame(
+            r,
+            if on { 4.0 } else { 2.0 },
+            if on { t.white } else { t.edge },
+        );
         let colour = if on { t.white } else { t.text };
         let (size, label) = fit(font, 28.0, r.w - 60.0, b.label);
-        let ly = if b.note.is_empty() { r.y + (r.h - size) / 2.0 } else { r.y + 8.0 };
+        let ly = if b.note.is_empty() {
+            r.y + (r.h - size) / 2.0
+        } else {
+            r.y + 8.0
+        };
         let x = r.x + (r.w - measure(font, size, &label)) / 2.0;
         c.text(font, x, ly, size, colour, &label);
         // A mark as well as the colour.
@@ -443,12 +528,26 @@ fn paint(menu: &Menu, c: &mut Canvas, v: &View, lay: &Layout) {
 }
 
 /// The recap's kills, in columns.
-fn paint_list(c: &mut Canvas, font: &Font, [dim, mid, bright]: [Rgba; 3], recap: &RecapText, first: usize) {
+fn paint_list(
+    c: &mut Canvas,
+    font: &Font,
+    [dim, mid, bright]: [Rgba; 3],
+    recap: &RecapText,
+    first: usize,
+) {
     const HEAD: f32 = LIST_Y - 24.0;
     c.fill(rect(12.0, HEAD - 6.0, PANEL_W - 24.0, 2.0), dim);
     let n = recap.rows.len();
     if let Some(heading) = recap.heading {
-        left(c, font, (ANIMAL.0, HEAD), 19.0, PANEL_W - 32.0, AMBER, heading);
+        left(
+            c,
+            font,
+            (ANIMAL.0, HEAD),
+            19.0,
+            PANEL_W - 32.0,
+            AMBER,
+            heading,
+        );
     } else if n > 0 {
         let mut names = alloc::vec![(ANIMAL, "ANIMAL"), (WEAPON, "WEAPON"), (RANGE, "RANGE")];
         if recap.trophies {
@@ -474,12 +573,20 @@ fn paint_row(c: &mut Canvas, font: &Font, [mid, bright]: [Rgba; 2], row: &RecapR
     let (x, w) = ANIMAL;
     // The tags follow the name; each keeps part of the column.
     let tags = row.tags.join(" ");
-    let tag_w = if tags.is_empty() { 0.0 } else { measure(font, 14.0, &tags).min(w * 0.45) + 8.0 };
+    let tag_w = if tags.is_empty() {
+        0.0
+    } else {
+        measure(font, 14.0, &tags).min(w * 0.45) + 8.0
+    };
     let after = x + left(c, font, (x, y), 20.0, w - tag_w, bright, &row.animal) + 8.0;
     if !tags.is_empty() {
         left(c, font, (after, y + 3.0), 15.0, x + w - after, AMBER, &tags);
     }
-    for ((x, w), s) in [WEAPON, RANGE, TROPHY].into_iter().zip([&row.weapon, &row.range, &row.trophy]) {
+    for ((x, w), s) in
+        [WEAPON, RANGE, TROPHY]
+            .into_iter()
+            .zip([&row.weapon, &row.range, &row.trophy])
+    {
         left(c, font, (x, y), 19.0, w, mid, s);
     }
     if !row.points.is_empty() {

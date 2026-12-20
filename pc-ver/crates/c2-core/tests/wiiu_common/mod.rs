@@ -79,12 +79,14 @@ pub fn original() -> Option<(PathBuf, crate::install::Install)> {
 
 /// The menu bits for the original's slots `slots` (bit n: AI 10 + n): the
 /// menu lists animals by price.
-pub fn slots(inst: &crate::install::Install, slots: u32) -> u64 {
+pub fn slots(inst: &crate::install::Install, slots: u32) -> crate::pick_mask::PickMask {
     inst.animals
         .iter()
         .enumerate()
-        .fold(0, |m, (i, a)| match a.pick {
-            crate::install::Pick::Slot(k) if slots & (1 << k) != 0 => m | 1 << i,
-            _ => m,
+        .fold(crate::pick_mask::PickMask::NONE, |mut m, (i, a)| {
+            if matches!(a.pick, crate::install::Pick::Slot(k) if slots & (1 << k) != 0) {
+                m.set(i, true);
+            }
+            m
         })
 }

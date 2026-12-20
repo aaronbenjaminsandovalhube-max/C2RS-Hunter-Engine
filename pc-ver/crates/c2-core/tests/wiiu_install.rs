@@ -1,5 +1,7 @@
 #![cfg(feature = "portable-load")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(dead_code)] // included console sources: some items are read only by the console build
+#![allow(clippy::chunks_exact_to_as_chunks)]
 //! The Wii U's installs (`c2-cook --target wiiu`), opened and hunted on the
 //! host as the console does: with C2_WIIU_INSTALLS set to install folders
 //! (separated by `:`), each one's menu lists, a hunt with every animal and
@@ -15,6 +17,8 @@ extern crate alloc;
     clippy::large_enum_variant,
     clippy::chunks_exact_to_as_chunks
 )]
+#[path = "../../../../wiiu-ver/perf-probe/src/pick_mask.rs"]
+mod pick_mask;
 #[path = "../../../../wiiu-ver/perf-probe/src/install.rs"]
 mod install;
 #[allow(dead_code)]
@@ -86,16 +90,12 @@ fn installs_open_and_hunt() {
             inst.trophy_room
         );
         assert!(!inst.areas.is_empty() && !inst.animals.is_empty() && !inst.weapons.is_empty());
-        let all = if inst.animals.len() >= 64 {
-            u64::MAX
-        } else {
-            (1u64 << inst.animals.len()) - 1
-        };
+        let all = pick_mask::PickMask::first(inst.animals.len());
         for area in 0..inst.areas.len() as u32 {
             let mut choice = hunt_setup::HuntChoice {
                 area,
                 animals: all,
-                weapons: (1 << inst.weapons.len()) - 1,
+                weapons: pick_mask::PickMask::first(inst.weapons.len()),
                 ..Default::default()
             };
             // A large game's every animal needs more models than a hunt
@@ -104,24 +104,29 @@ fn installs_open_and_hunt() {
                 let refused =
                     hunt_setup::load(Some(&inst), &choice, &hunt_setup::new_save(), 7).err();
                 assert_eq!(refused, Some(hunt_setup::TOO_MANY_MODELS), "{dir}");
-                choice.animals = (0..inst.animals.len().min(64)).fold(0, |picked, i| {
-                    let more = hunt_setup::HuntChoice {
-                        animals: picked | 1 << i,
-                        ..choice
-                    };
-                    if hunt_setup::too_many_models(&inst, &more) {
-                        picked
-                    } else {
-                        more.animals
-                    }
-                });
+                choice.animals =
+                    (0..inst.animals.len().min(64)).fold(pick_mask::PickMask::NONE, |picked, i| {
+                        let more = hunt_setup::HuntChoice {
+                            animals: {
+                                let mut m = picked;
+                                m.set(i, true);
+                                m
+                            },
+                            ..choice
+                        };
+                        if hunt_setup::too_many_models(&inst, &more) {
+                            picked
+                        } else {
+                            more.animals
+                        }
+                    });
                 println!(
                     "  {}: every animal is too many; hunting {} of {}",
                     inst.areas[area as usize].file,
-                    choice.animals.count_ones(),
+                    choice.animals.count(),
                     inst.animals.len()
                 );
-                assert!(choice.animals != 0, "{dir}: no animal fits");
+                assert!(!choice.animals.is_empty(), "{dir}: no animal fits");
             }
             let l = hunt_setup::load(Some(&inst), &choice, &hunt_setup::new_save(), 7)
                 .unwrap_or_else(|e| {
@@ -196,7 +201,7 @@ fn installs_open_and_hunt() {
             };
             let choice = hunt_setup::HuntChoice {
                 area: area as u32,
-                animals: 1,
+                animals: pick_mask::PickMask::from_u64(1),
                 ..Default::default()
             };
             let l =
@@ -234,7 +239,7 @@ fn a_locked_survival_budget_below_the_cheapest_attacker_still_starts() {
         let choice = hunt_setup::HuntChoice {
             mode: hunt_setup::MODE_SURVIVAL,
             survival: kind,
-            weapons: 1,
+            weapons: pick_mask::PickMask::from_u64(1),
             ..Default::default()
         };
         let l = hunt_setup::load(Some(&inst), &choice, &hunt_setup::new_save(), 9)

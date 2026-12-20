@@ -55,8 +55,8 @@ fn slots_are_plain_bits() {
     assert!(b("0").has(0) && !b("0").has(10));
     assert!(b("9").has(9) && !b("9").has(19));
     assert!(b("10").has(10) && !b("10").has(0));
-    assert!(b("511").has(511));
-    assert!(picked_bits("512").is_err());
+    assert!(b("1013").has(1013));
+    assert!(picked_bits("1024").is_err());
     assert!(picked_bits("x").is_err());
     assert_eq!(b("none"), Bits::NONE);
     assert_eq!(b(""), Bits::NONE);

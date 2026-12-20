@@ -629,9 +629,9 @@ impl Runtime {
         lua.set_memory_limit(sh.config.memory_limit)?;
         let watch = Rc::clone(sh);
         // The global hook, so coroutines the scripts make inherit it. It
-        // counts Lua instructions, so it cannot stop one long call into C:
-        // a pattern of `string.find`, `match`, `gmatch` or `gsub` that
-        // backtracks without end on a long string runs until it is done.
+        // counts Lua instructions, so it cannot stop one long call into C;
+        // the pattern functions, the one such call that can run long, are
+        // given a step budget instead (`pattern`).
         lua.set_global_hook(
             HookTriggers::new().every_nth_instruction(10_000),
             move |_, debug| match watch.deadline.get() {
@@ -651,6 +651,7 @@ impl Runtime {
             },
         )?;
         lua.set_app_data(Rc::clone(sh));
+        crate::pattern::install(&lua)?;
         Ok(lua)
     }
 

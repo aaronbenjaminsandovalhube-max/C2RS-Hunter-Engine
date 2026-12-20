@@ -9,6 +9,7 @@ use c2_core::dhc::{island_allows, island_hides, Tab};
 use c2_formats::item_keys::key_at;
 
 use super::{Id, Menu, EQUIPMENT_NAMES};
+use crate::pick_mask::PICKS;
 
 impl Menu {
     /// The key the island rules know item `id` by (`Name #2`: the second of
@@ -27,13 +28,17 @@ impl Menu {
 
     /// Whether the area's island lets item `id` be picked.
     pub(super) fn island_allows(&self, id: Id) -> bool {
-        let (Some(isl), Some((tab, key))) = (self.island(), self.island_key(id)) else { return true };
+        let (Some(isl), Some((tab, key))) = (self.island(), self.island_key(id)) else {
+            return true;
+        };
         island_allows(Some(isl), tab, &key)
     }
 
     /// Whether the area hides item `id`.
     fn hidden(&self, id: Id) -> bool {
-        let (Some(isl), Some((tab, key))) = (self.island(), self.island_key(id)) else { return false };
+        let (Some(isl), Some((tab, key))) = (self.island(), self.island_key(id)) else {
+            return false;
+        };
         island_hides(Some(isl), tab, &key)
     }
 
@@ -51,14 +56,14 @@ impl Menu {
     /// Drops the picked animals and weapons the area hides: picks the pages
     /// could not show, or take out again.
     pub(super) fn drop_hidden_picks(&mut self) {
-        for i in 0..self.animal_count().min(64) {
+        for i in 0..self.animal_count().min(PICKS) {
             if self.hidden(Id::Animal(i)) {
-                self.choice.animals &= !(1 << i);
+                self.choice.animals.set(i, false);
             }
         }
-        for i in 0..self.weapon_count().min(32) {
+        for i in 0..self.weapon_count().min(PICKS) {
             if self.hidden(Id::Weapon(i)) {
-                self.choice.weapons &= !(1 << i);
+                self.choice.weapons.set(i, false);
             }
         }
     }

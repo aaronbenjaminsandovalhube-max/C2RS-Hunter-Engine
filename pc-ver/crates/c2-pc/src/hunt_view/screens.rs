@@ -65,7 +65,7 @@ impl HuntView {
             return true;
         }
         let tab = layout::menu_tab(self.screen);
-        let shown = self.kit.is_none() && input.touch_mode;
+        let shown = self.kit.is_none() && self.touch_art.is_none() && input.touch_mode;
         if shown && !self.hunt.paused && tap.is_some_and(|at| layout::inside(at, tab)) {
             input.pad.press(Pad::Exit);
             // Not a shot.

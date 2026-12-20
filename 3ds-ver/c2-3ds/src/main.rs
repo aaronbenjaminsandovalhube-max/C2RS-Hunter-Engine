@@ -23,6 +23,7 @@ mod indexed;
 mod instance_rules;
 mod menu;
 mod pack_info;
+mod perf_ab;
 mod rules;
 mod save;
 mod save_notice;
@@ -530,6 +531,9 @@ fn menu(
         let pick = if m.terminal_active() || m.terminal_booting() {
             // The DHC OS terminal: lists and pages (`menu::terminal`).
             m.term_input(k, tap)
+        } else if m.missions_active() {
+            // The Missions tab: rows and the unlock question (`menu::missions`).
+            m.missions_input(k, tap)
         } else if m.guide_active() {
             // The Field Guide: lists and files (`menu::guide`).
             m.guide_input(k, tap);
@@ -801,6 +805,10 @@ fn hunt(
             Some(Tap::LeaveRoom) => pad.escape = true,
             // Over a dead hunter, as B.
             Some(Tap::MainMenu) => pad.cancel = true,
+            Some(Tap::MissionHud) => {
+                ui.mission_view = ui.mission_view.pressed(game.hunt.mission_hud_shown());
+            }
+            Some(Tap::MissionBack) => ui.mission_view = ui.mission_view.back(),
             Some(Tap::ModeSwitch) => pad.switch_mode = true,
             Some(Tap::AmmoSwitch) => {
                 if let Some(m) = game.hunt.swap_ammo() {

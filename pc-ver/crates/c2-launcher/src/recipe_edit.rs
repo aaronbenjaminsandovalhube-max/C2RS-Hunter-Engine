@@ -21,15 +21,22 @@ mod behavior;
 mod creature;
 mod entries;
 mod flee;
+#[cfg(feature = "hands-editor")]
 mod hands;
+#[cfg(feature = "hands-editor")]
 pub(crate) mod hands_import;
+#[cfg(feature = "hands-editor")]
 mod hands_read;
+#[cfg(feature = "hands-editor")]
 mod hands_session;
+#[cfg(feature = "hands-editor")]
 mod hands_view;
 mod hunt;
 mod instance;
 mod mission_map;
+mod mission_rules;
 mod missions;
+mod missions_touch;
 mod pick;
 mod predation;
 mod reuse;
@@ -303,6 +310,7 @@ impl Editor {
         self.extras.values_read(values);
     }
 
+    #[cfg(feature = "hands-editor")]
     pub(crate) fn hands_weapons_read(&mut self, list: Vec<c2_mods::hands_list::HandsWeapon>) {
         self.extras.hands.arrived(list);
     }
@@ -358,6 +366,25 @@ impl Editor {
         self.base_match = BaseMatch::Unchecked;
         self.take_base = true;
         self.extras.refresh_list();
+    }
+
+    /// An answer to one of the editor's pick requests.
+    pub fn picked(&mut self, intent: crate::pick::Intent, mut paths: Vec<PathBuf>) {
+        use crate::pick::Intent;
+        match intent {
+            Intent::BaseFolder => {
+                if let Some(p) = paths.pop() {
+                    self.set_game(p);
+                }
+            }
+            Intent::Pins(kind) => self.queue_pins(kind, paths),
+            Intent::EntryFolder(id) => {
+                if let Some(dir) = paths.pop() {
+                    self.draft.folders.insert(id, dir);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Folders to pin as `kind` entries, one after another.
@@ -502,67 +529,101 @@ impl Editor {
     /// Behavior and AI" (`predation`, `behavior`), the custom flee limits (`flee`), the
     /// hardcore hunt ruleset (`hunt`), the map editor for world zones
     /// (`world`), the spawn ecosystem (`ecosystem`), the DHC OS terminal's
-    /// rules (`dhc`) and the mission editor (`missions`), a panel each.
-    pub fn advanced_ui(&mut self, ui: &mut egui::Ui, handle: &mut crate::jobs::Handle) {
+    /// rules (`dhc`) and the mission editor (`missions`), a panel each. The
+    /// phone shows only the panels `advanced_panels` lists for it.
+    pub fn advanced_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        handle: &mut crate::jobs::Handle,
+        mode: crate::Mode,
+    ) {
         use crate::app::panel;
         let game = self.draft.game_dirs();
         let (r, extras, folders) = (&mut self.recipe, &mut self.extras, &self.draft.folders);
-        if game.is_empty() {
-            ui.label(
-                RichText::new("Choose the base game first (Base game page).").color(theme::red()),
-            );
-        } else {
-            panel(ui, |ui| extras.base_parts_ui(ui, r, &game, folders));
+        for (i, p) in advanced_panels(mode).iter().enumerate() {
+            if i > 0 {
+                ui.add_space(6.0);
+            }
+            match p {
+                AdvancedPanel::BaseParts if game.is_empty() => {
+                    ui.label(
+                        RichText::new("Choose the base game first (Base game page).")
+                            .color(theme::red()),
+                    );
+                }
+                AdvancedPanel::BaseParts => {
+                    panel(ui, |ui| extras.base_parts_ui(ui, r, &game, folders));
+                }
+                AdvancedPanel::MobileLayout => panel(ui, |ui| {
+                    ui.checkbox(
+                        &mut r.settings.mobile_card_layout,
+                        "Mobile card layout: six maps, dinosaurs or weapons per page",
+                    );
+                    ui.label("perfect for the modded dinosaurs that includes dinosaur summaries in the artwork png's!");
+                    ui.small(crate::touch::MOBILE_LAYOUT_NOTE.get());
+                }),
+                AdvancedPanel::Times => {
+                    panel(ui, |ui| rules::times_ui(ui, &mut r.settings.rules));
+                }
+                AdvancedPanel::Locks => {
+                    panel(ui, |ui| rules::locks_ui(ui, &mut r.settings.rules));
+                }
+                AdvancedPanel::Gear => {
+                    panel(ui, |ui| rules::gear_ui(ui, &mut r.settings.rules));
+                }
+                AdvancedPanel::Spawn => {
+                    panel(ui, |ui| extras.spawn_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Weapons => {
+                    panel(ui, |ui| extras.weapons_ui(ui, r, &game, folders, handle));
+                }
+                #[cfg(feature = "hands-editor")]
+                AdvancedPanel::Hands => {
+                    panel(ui, |ui| extras.hands_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Predation => {
+                    panel(ui, |ui| extras.predation_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Behavior => {
+                    panel(ui, |ui| extras.behavior_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Flee => {
+                    panel(ui, |ui| extras.flee_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Hunt => {
+                    panel(ui, |ui| extras.hunt_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::World => {
+                    panel(ui, |ui| extras.world_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Ecosystem => {
+                    panel(ui, |ui| extras.ecosystem_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Dhc => {
+                    panel(ui, |ui| extras.dhc_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Missions => {
+                    panel(ui, |ui| extras.missions_ui(ui, r, &game, folders, handle));
+                }
+            }
         }
-        ui.add_space(6.0);
-        panel(ui, |ui| {
-            ui.checkbox(
-                &mut r.settings.mobile_card_layout,
-                "Mobile card layout: six maps, dinosaurs or weapons per page",
-            );
-            ui.label("perfect for the modded dinosaurs that includes dinosaur summaries in the artwork png's!");
-            ui.small("Keeps full artwork, daylight and equipment options. Rebuild the Android package to apply.");
-        });
-        for section in [rules::times_ui, rules::locks_ui, rules::gear_ui] {
-            ui.add_space(6.0);
-            panel(ui, |ui| section(ui, &mut r.settings.rules));
-        }
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.spawn_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.weapons_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.hands_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.predation_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.behavior_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.flee_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.hunt_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.world_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.ecosystem_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.dhc_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.missions_ui(ui, r, &game, folders, handle));
     }
 
     /// Whether the weapon hands editor was asked for (from the Advanced
     /// page or an instance's Options): the launcher shows its page.
+    #[cfg(feature = "hands-editor")]
     pub fn hands_requested(&self) -> bool {
         self.extras.hands_wanted.is_some()
     }
 
     /// Asks for the weapon hands editor, at the first gun.
+    #[cfg(feature = "hands-editor")]
     pub fn open_hands(&mut self) {
         self.extras.hands_wanted = Some(None);
     }
 
     /// The weapon hands editor's page; true when it was closed.
+    #[cfg(feature = "hands-editor")]
     pub fn hands_page(&mut self, ui: &mut egui::Ui, handle: &mut crate::jobs::Handle) -> bool {
         let game = self.draft.game_dirs();
         self.extras
@@ -571,6 +632,7 @@ impl Editor {
 
     /// A rules file dropped on the editor: its preview opens (an error
     /// text when it can't be read, or the editor has changes not saved).
+    #[cfg(feature = "hands-editor")]
     pub fn hands_import_file(&mut self, path: PathBuf) -> Result<(), String> {
         if self.hands_unused() {
             return Err("Save the changed guns first, then import.".into());
@@ -588,6 +650,7 @@ impl Editor {
     }
 
     /// Whether the editor holds guns changed and not saved.
+    #[cfg(feature = "hands-editor")]
     pub fn hands_unused(&self) -> bool {
         self.extras
             .hands_editor
@@ -602,9 +665,100 @@ impl Editor {
     }
 }
 
+/// A panel of the Advanced page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AdvancedPanel {
+    BaseParts,
+    MobileLayout,
+    Times,
+    Locks,
+    Gear,
+    Spawn,
+    Weapons,
+    #[cfg(feature = "hands-editor")]
+    Hands,
+    Predation,
+    Behavior,
+    Flee,
+    Hunt,
+    World,
+    Ecosystem,
+    Dhc,
+    Missions,
+}
+
+/// The Advanced page's panels in `mode`, in page order. The phone keeps the
+/// ones that fit a narrow touch screen; the wide tables and map editors stay
+/// on the PC.
+pub(crate) fn advanced_panels(mode: crate::Mode) -> Vec<AdvancedPanel> {
+    use AdvancedPanel::*;
+    if mode == crate::Mode::Phone {
+        return vec![
+            BaseParts,
+            MobileLayout,
+            Times,
+            Locks,
+            Gear,
+            Weapons,
+            #[cfg(feature = "hands-editor")]
+            Hands,
+            Missions,
+        ];
+    }
+    vec![
+        BaseParts,
+        MobileLayout,
+        Times,
+        Locks,
+        Gear,
+        Spawn,
+        Weapons,
+        #[cfg(feature = "hands-editor")]
+        Hands,
+        Predation,
+        Behavior,
+        Flee,
+        Hunt,
+        World,
+        Ecosystem,
+        Dhc,
+        Missions,
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_phone_advanced_page_lists_only_its_panels() {
+        use AdvancedPanel::*;
+        let phone = advanced_panels(crate::Mode::Phone);
+        assert_eq!(
+            phone[..6],
+            [BaseParts, MobileLayout, Times, Locks, Gear, Weapons]
+        );
+        assert_eq!(
+            phone.len(),
+            if cfg!(feature = "hands-editor") { 8 } else { 7 }
+        );
+        assert_eq!(phone.last(), Some(&Missions));
+    }
+
+    #[test]
+    fn the_pc_advanced_page_keeps_every_panel_in_order() {
+        let pc = advanced_panels(crate::Mode::Full);
+        assert_eq!(
+            pc.len(),
+            if cfg!(feature = "hands-editor") {
+                16
+            } else {
+                15
+            }
+        );
+        assert_eq!(pc[5], AdvancedPanel::Spawn);
+        assert_eq!(pc.last(), Some(&AdvancedPanel::Missions));
+    }
 
     fn entry(id: &str) -> RecipeMod {
         RecipeMod {
@@ -735,5 +889,30 @@ mod job_tests {
         assert!(editor.recipe.standalones.is_empty());
         assert_eq!(editor.draft.folders.get("overlay"), Some(&dir));
         assert!(handle.poll().is_none());
+    }
+}
+
+/// Without the weapon hands editor (the Android app): the same calls, doing
+/// nothing, so the pages that open it need no second set of branches. The
+/// recipe's `[[settings.hands]]` entries stay as they are.
+#[cfg(not(feature = "hands-editor"))]
+impl Editor {
+    pub fn hands_requested(&self) -> bool {
+        false
+    }
+
+    pub fn open_hands(&mut self) {}
+
+    /// Closed at once.
+    pub fn hands_page(&mut self, _ui: &mut egui::Ui, _handle: &mut crate::jobs::Handle) -> bool {
+        true
+    }
+
+    pub fn hands_import_file(&mut self, _path: PathBuf) -> Result<(), String> {
+        Err("This build has no weapon hands editor.".into())
+    }
+
+    pub fn hands_unused(&self) -> bool {
+        false
     }
 }

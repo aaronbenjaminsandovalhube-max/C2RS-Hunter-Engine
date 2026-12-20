@@ -141,28 +141,36 @@ impl Launcher {
                     self.save();
                 }
                 ui.add_space(6.0);
-                if panel(ui, |ui| self.multiplayer_ui(ui)) {
+                if super::settings::shows_multiplayer(self.ui.mode, self.cfg.phone_multiplayer)
+                    && panel(ui, |ui| self.multiplayer_ui(ui))
+                {
                     self.save();
                 }
                 if let BaseAsk::ChooseApk = ask {
-                    if let Some(apk) = rfd::FileDialog::new()
-                        .add_filter("Android app", &["apk"])
-                        .pick_file()
-                    {
-                        self.base_from_apk(apk, true);
-                    }
+                    crate::pick::ask(
+                        crate::pick::Intent::BaseApk,
+                        crate::pick::Spec::new(crate::pick::Want::File)
+                            .filter("Android app", &["apk"]),
+                    );
                 }
             }
             Tab::Advanced => {
                 heading(ui, "Advanced");
+                let hide = if super::settings::has_advanced_switch(self.ui.mode) {
+                    " Hide this tab in Settings."
+                } else {
+                    ""
+                };
                 help(
                     ui,
-                    "Fine-tuning for modpack makers: what of the base game is kept, the times \
-                     of day, settings fixed for players, spawn rules and experimental options. \
-                     Nothing set here, the game plays as it was. Hide this tab in Settings.",
+                    &format!(
+                        "Fine-tuning for modpack makers: what of the base game is kept, the times \
+                         of day, settings fixed for players, spawn rules and experimental options. \
+                         Nothing set here, the game plays as it was.{hide}"
+                    ),
                 );
                 if let Some(e) = &mut self.ui.recipe_edit {
-                    e.advanced_ui(ui, &mut self.job);
+                    e.advanced_ui(ui, &mut self.job, self.ui.mode);
                     if e.hands_requested() {
                         self.ui.tab = Tab::Hands;
                     }
@@ -229,7 +237,7 @@ impl Launcher {
                     )
                     .clicked()
                 {
-                    if let Some(p) = rfd::FileDialog::new()
+                    if let Some(p) = crate::pick::FileDialog::new()
                         .add_filter("Android app", &["apk"])
                         .pick_file()
                     {
@@ -244,7 +252,7 @@ impl Launcher {
                     )
                     .clicked()
                 {
-                    let mut d = rfd::FileDialog::new();
+                    let mut d = crate::pick::FileDialog::new();
                     if let Some(s) = &self.cfg.ice_age {
                         d = d.set_directory(s);
                     }
@@ -279,7 +287,7 @@ impl Launcher {
             // greyed-out Save buttons on every page).
             if !changed && !new_file {
                 if ui
-                    .add_enabled(!working, egui::Button::new("← Back to instances"))
+                    .add_enabled(!working, egui::Button::new("Back to instances"))
                     .clicked()
                 {
                     exit = true;
@@ -289,7 +297,7 @@ impl Launcher {
                 return;
             }
             if changed {
-                ui.label(RichText::new("● Unsaved changes").color(theme::gold()));
+                ui.label(RichText::new("• Unsaved changes").color(theme::gold()));
             }
             if ui
                 .add_enabled(
@@ -326,12 +334,7 @@ impl Launcher {
             return;
         }
         if (save || exit && !cancel) && hands_unused {
-            self.ui.note = Some((
-                "Weapon hands changed in the editor and not saved were left out: press Save in \
-                 the editor to keep them."
-                    .into(),
-                theme::gold(),
-            ));
+            self.ui.note = Some((crate::touch::HANDS_UNSAVED.get().into(), theme::gold()));
         }
         if discard {
             self.discard_edit();

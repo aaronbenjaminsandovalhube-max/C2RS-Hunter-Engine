@@ -30,6 +30,9 @@
 
 use std::path::{Path, PathBuf};
 
+#[cfg(any(target_os = "android", test))]
+mod phone;
+
 use anyhow::{ensure, Result};
 
 /// Most animals and most weapons one hunt takes on a phone (owner,
@@ -40,6 +43,12 @@ pub const MAX_PICKS: usize = 8;
 pub const GAME_DIR: &str = "game";
 pub const ADDONS_DIR: &str = "addons";
 pub const SCRIPTS_DIR: &str = "scripts";
+
+/// The script mods' folder in the app's files folder `root`.
+pub fn scripts_dir(root: &Path) -> PathBuf {
+    root.join(SCRIPTS_DIR)
+}
+
 pub const BALANCE_FILE: &str = "balance.toml";
 /// Empty marker file: the instance offers survival (`--offer-survival`);
 /// the launcher's Android package writes it.
@@ -48,6 +57,10 @@ pub const SURVIVAL_FILE: &str = "offer-survival";
 /// the launcher's Android package writes it.
 pub const MULTIPLAYER_FILE: &str = "offer-multiplayer";
 pub const RECOVERY_DIR: &str = "c2rs-recovery";
+/// The launcher activity's choice for the game activity: the `c2-pc`
+/// arguments of the instance to play, one per line (`phone.rs`). The game
+/// reads it once and deletes it, so an ordinary start is not affected.
+pub const LAUNCH_ARGS_FILE: &str = "launch-args.txt";
 
 /// The `c2-pc` arguments for the files in `root`; an error says what is
 /// missing.
@@ -59,21 +72,13 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
         game.display()
     );
     let mut args: Vec<String> = vec!["play".into(), path_arg(&game)];
-    // A game with the phone's kit (`HUNTDAT/MOBILE`: built from a mobile
-    // APK, or any game with the UI-only overlay over it) has the phone's
-    // menus, and the player can still switch to the DHC OS terminal in the
-    // options. Without the kit a game is locked into the DHC OS menu.
-    if has_phone_kit(&game) {
-        args.push("--mobile-menu".into());
-    } else {
-        args.push("--dhc-only".into());
-    }
+    args.extend(menu_args(&game));
     args.extend(["--max-picks".into(), MAX_PICKS.to_string()]);
     let addons = root.join(ADDONS_DIR);
     if has_entries(&addons) {
         args.extend(["--mod".into(), path_arg(&addons)]);
     }
-    let scripts = root.join(SCRIPTS_DIR);
+    let scripts = scripts_dir(root);
     if has_entries(&scripts) {
         args.extend(["--script-mod".into(), path_arg(&scripts)]);
     }
@@ -92,21 +97,96 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
     Ok(args)
 }
 
+/// The arguments the launcher asked for (`LAUNCH_ARGS_FILE`), with the
+/// phone's flags: the menus the game offers (`has_phone_kit`) and the limit
+/// on picks. `text`'s first line is `play`, the second the game's folder.
+pub fn instance_args(text: &str) -> Vec<String> {
+    let mut args = dev_args(text);
+    let game = args.get(1).filter(|a| !a.starts_with("--")).cloned();
+    if args.first().map(String::as_str) == Some("play") {
+        if let Some(g) = game {
+            args.extend(menu_args(Path::new(&g)));
+        }
+        args.extend(["--max-picks".into(), MAX_PICKS.to_string()]);
+    }
+    args
+}
+
+/// Reads and deletes the launcher's request; none when it did not make one.
+fn take_launch_args(root: &Path) -> Option<Vec<String>> {
+    let file = root.join(LAUNCH_ARGS_FILE);
+    let text = std::fs::read_to_string(&file).ok()?;
+    let _ = std::fs::remove_file(&file);
+    let args = instance_args(&text);
+    (!args.is_empty()).then_some(args)
+}
+
+/// Written in the files folder when the player chooses "Don't show again"
+/// on the advisory that comes before the PC menu (`--pc-menu-advisory`).
+/// Relative: the app's working folder is the files folder.
+pub const ADVISORY_HIDDEN_FILE: &str = "pc-menu-advisory-hidden";
+
+/// The menu a game at `game` is played with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MenuKind {
+    /// The phone's menus (`HUNTDAT/MOBILE`: built from a mobile APK, or any
+    /// game with the UI-only overlay over it). The player can still switch
+    /// to the DHC OS terminal in the options.
+    Phone,
+    /// The PC's classic board, drawn from the game's own menu pictures,
+    /// with touch and pad input as on the PC.
+    Pc,
+    /// A game with neither is locked into the DHC OS menu.
+    Dhc,
+}
+
+fn menu_kind(game: &Path) -> MenuKind {
+    if has_phone_kit(game) {
+        MenuKind::Phone
+    } else if has_pc_menu(game) {
+        MenuKind::Pc
+    } else {
+        MenuKind::Dhc
+    }
+}
+
+/// The `c2-pc` arguments that choose the menu of the game at `game`.
+fn menu_args(game: &Path) -> Vec<String> {
+    match menu_kind(game) {
+        MenuKind::Phone => vec!["--mobile-menu".into()],
+        // No flag: without `--dhc-only` or `--mobile-menu` the game starts
+        // on the classic board, as on the PC.
+        MenuKind::Pc => vec!["--pc-menu-advisory".into(), ADVISORY_HIDDEN_FILE.into()],
+        MenuKind::Dhc => vec!["--dhc-only".into()],
+    }
+}
+
+/// The entry of `dir` called `name`, in any case.
+fn child_ci(dir: &Path, name: &str) -> Option<PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
+        })
+}
+
+/// Whether `game` has the PC's main menu picture (`HUNTDAT/MENU/MENUM.TGA`,
+/// any case).
+fn has_pc_menu(game: &Path) -> bool {
+    child_ci(game, "HUNTDAT")
+        .and_then(|h| child_ci(&h, "MENU"))
+        .and_then(|m| child_ci(&m, "MENUM.TGA"))
+        .is_some_and(|f| f.is_file())
+}
+
 /// Whether `game` plays with the phone's kit: `HUNTDAT/MOBILE` (any case),
 /// or the marker of a game built from a mobile APK.
 fn has_phone_kit(game: &Path) -> bool {
-    let child = |dir: &Path, name: &str| {
-        std::fs::read_dir(dir)
-            .ok()?
-            .flatten()
-            .map(|e| e.path())
-            .find(|p| {
-                p.file_name()
-                    .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
-            })
-    };
-    child(game, "HUNTDAT")
-        .and_then(|h| child(&h, "MOBILE"))
+    child_ci(game, "HUNTDAT")
+        .and_then(|h| child_ci(&h, "MOBILE"))
         .is_some_and(|m| m.is_dir())
         || game.join(c2_mods::mobile_base::SOURCE_APK).is_file()
 }
@@ -178,14 +258,14 @@ fn has_entries(dir: &Path) -> bool {
 ///
 /// Once per process: Android can start the activity again in the same
 /// process, and a second subscriber would panic.
-fn init_logging(root: &Path) {
+fn init_logging(root: &Path, file: &str) {
     static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| start_log(root));
+    ONCE.call_once(|| start_log(root, file));
 }
 
-fn start_log(root: &Path) {
+fn start_log(root: &Path, file: &str) {
     let filter = tracing_subscriber::EnvFilter::new("info,wgpu_core=warn,wgpu_hal=warn,naga=warn");
-    match std::fs::File::create(root.join("c2rs.log")) {
+    match std::fs::File::create(root.join(file)) {
         Ok(f) => tracing_subscriber::fmt()
             .with_env_filter(filter)
             .with_ansi(false)
@@ -199,7 +279,7 @@ fn start_log(root: &Path) {
 /// Runs the game from the files in `root`, with saves under `root/c2rs`;
 /// `private`: the app's own storage.
 pub fn run(root: PathBuf, private: Option<PathBuf>) -> Result<()> {
-    init_logging(&root);
+    init_logging(&root, "c2rs.log");
     let (reachable, private) = recovery_places(&root, private.as_deref());
     c2_pc::use_recovery_places(reachable, private);
     // `c2-pc`'s data folder is `$XDG_DATA_HOME/c2rs`; Android sets no home.
@@ -214,7 +294,9 @@ pub fn run(root: PathBuf, private: Option<PathBuf>) -> Result<()> {
     let dev_args = std::fs::read_to_string(root.join(DEV_ARGS_FILE))
         .ok()
         .map(|t| dev_args(&t));
-    let args = match dev_args.map_or_else(|| launch_args(&root), Ok) {
+    // The launcher's choice is read (and deleted) first, so it never lingers.
+    let launched = take_launch_args(&root);
+    let args = match dev_args.or(launched).map_or_else(|| launch_args(&root), Ok) {
         Ok(args) => args,
         // Nothing to play yet: offer to get it from the PC.
         Err(e) => {
@@ -226,6 +308,40 @@ pub fn run(root: PathBuf, private: Option<PathBuf>) -> Result<()> {
     tracing::info!("c2rs {}: {args:?}", env!("CARGO_PKG_VERSION"));
     c2_pc::set_from_pc_host(root, free_space);
     c2_pc::cli::run(args)
+}
+
+/// The system file picker's answer: the copies' paths (none when cancelled),
+/// or why they could not be copied. Called by `LauncherActivity.nativePicked`.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)] // looked up by name by the JVM
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_c2rs_LauncherActivity_nativePicked(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    paths: jni::objects::JObjectArray,
+    error: jni::objects::JString,
+) {
+    let n = env.get_array_length(&paths).unwrap_or(0).max(0);
+    // A local frame per call: the references read here are freed at its end.
+    let answer = env.with_local_frame(n * 2 + 16, |env| -> jni::errors::Result<_> {
+        let mut out = Vec::new();
+        for i in 0..n {
+            let obj = env.get_object_array_element(&paths, i)?;
+            let js = jni::objects::JString::from(obj);
+            let text = String::from(env.get_string(&js)?);
+            out.push(PathBuf::from(text));
+        }
+        let error = if error.is_null() {
+            None
+        } else {
+            Some(String::from(env.get_string(&error)?))
+        };
+        Ok((out, error))
+    });
+    match answer {
+        Ok((out, error)) => c2_launcher::phone_picked(out, error),
+        Err(e) => c2_launcher::phone_picked(Vec::new(), Some(e.to_string())),
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -240,12 +356,41 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     };
     let _ = std::fs::create_dir_all(&root);
     let private = app.internal_data_path();
+    // The launcher activity runs in a process of its own.
+    if phone::is_launcher_process() {
+        run_launcher(app, root);
+        std::process::exit(0);
+    }
     c2_pc::set_android_app(app);
     if let Err(e) = run(root, private) {
         tracing::error!("{e:#}");
     }
     // One event loop per process (winit): end it, so the next start is new.
     std::process::exit(0);
+}
+
+/// The launcher activity: the launcher's screens over the app's files folder,
+/// with the game started as the other activity.
+#[cfg(target_os = "android")]
+fn run_launcher(app: winit::platform::android::activity::AndroidApp, root: PathBuf) {
+    init_logging(&root, "c2rs-launcher.log");
+    // The launcher's data folder is `$XDG_DATA_HOME/c2rs`, the game's; Android
+    // sets no home and its default temporary folder is not writable.
+    std::env::set_var("XDG_DATA_HOME", &root);
+    let tmp = root.join("tmp");
+    let _ = std::fs::create_dir_all(&tmp);
+    std::env::set_var("TMPDIR", &tmp);
+    let _ = std::env::set_current_dir(&root);
+    let starter = app.clone();
+    let files = root.clone();
+    let host = c2_launcher::PhoneHost {
+        scripts: scripts_dir(&root),
+        files: root,
+        start_game: Box::new(move |args| phone::start_game(&starter, &files, args)),
+    };
+    if let Err(e) = c2_launcher::run_android(app, host) {
+        tracing::error!("launcher: {e}");
+    }
 }
 
 #[cfg(test)]
@@ -263,6 +408,34 @@ mod tests {
     fn dev_args_take_one_argument_per_line() {
         let args = dev_args("area\n  /x/AREA2.MAP \n\n--view\n384\n");
         assert_eq!(args, ["area", "/x/AREA2.MAP", "--view", "384"]);
+    }
+
+    #[test]
+    fn the_launchers_choice_gets_the_phone_flags_for_the_game_it_names() {
+        let kit = temp("launched-kit");
+        std::fs::create_dir_all(kit.join("HUNTDAT").join("MOBILE")).expect("kit");
+        let text = format!("play\n{}\n--mod\n/x/addon\n", kit.display());
+        let args = instance_args(&text);
+        assert_eq!(args[..2], ["play".to_string(), path_arg(&kit)]);
+        assert!(args.contains(&"--mobile-menu".to_string()));
+        assert!(!args.contains(&"--dhc-only".to_string()));
+        assert!(args.windows(2).any(|w| w == ["--mod", "/x/addon"]));
+        assert!(args.windows(2).any(|w| w == ["--max-picks", "8"]));
+        let plain = temp("launched-pc");
+        let text = format!("play\n{}\n", plain.display());
+        assert!(instance_args(&text).contains(&"--dhc-only".to_string()));
+        // Anything but a hunt is left as it is.
+        assert_eq!(instance_args("area\n/x\n"), ["area", "/x"]);
+    }
+
+    #[test]
+    fn the_launchers_choice_is_read_once() {
+        let root = temp("take");
+        assert_eq!(take_launch_args(&root), None);
+        std::fs::write(root.join(LAUNCH_ARGS_FILE), "play\n/g\n").expect("write");
+        assert!(take_launch_args(&root).is_some());
+        assert!(!root.join(LAUNCH_ARGS_FILE).exists());
+        assert_eq!(take_launch_args(&root), None);
     }
 
     #[test]
@@ -295,6 +468,32 @@ mod tests {
         assert!(args.contains(&"--dhc-only".to_string()));
         assert!(!args.contains(&"--mobile-menu".to_string()));
         assert!(args.windows(2).any(|w| w == ["--max-picks", "8"]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_pc_game_with_its_menu_pictures_starts_on_the_classic_board() -> Result<()> {
+        let root = temp("pc-board");
+        let menu = root.join(GAME_DIR).join("huntdat").join("menu");
+        std::fs::create_dir_all(&menu)?;
+        std::fs::write(menu.join("menum.tga"), "x")?;
+        let game = root.join(GAME_DIR);
+        assert_eq!(menu_kind(&game), MenuKind::Pc);
+        let args = launch_args(&root)?;
+        assert!(!args.contains(&"--dhc-only".to_string()));
+        assert!(!args.contains(&"--mobile-menu".to_string()));
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["--pc-menu-advisory", ADVISORY_HIDDEN_FILE]));
+        // The launcher's choice is treated the same way.
+        let text = format!("play\n{}\n", game.display());
+        assert!(instance_args(&text).contains(&"--pc-menu-advisory".to_string()));
+        // The kit wins over the PC pictures; neither locks the DHC OS menu.
+        std::fs::create_dir_all(game.join("huntdat").join("mobile"))?;
+        assert_eq!(menu_kind(&game), MenuKind::Phone);
+        let none = temp("pc-none");
+        std::fs::create_dir_all(none.join("HUNTDAT").join("MENU"))?;
+        assert_eq!(menu_kind(&none), MenuKind::Dhc);
         Ok(())
     }
 

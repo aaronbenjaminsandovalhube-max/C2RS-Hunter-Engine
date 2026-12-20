@@ -43,6 +43,12 @@ mod guide_layout;
 #[cfg(test)]
 #[path = "../../c2-3ds/src/menu/item_grid.rs"]
 mod item_grid;
+mod mission_skip;
+/// The 3DS Missions tab's logic and places, tested here on the host.
+#[cfg(test)]
+#[path = "../../c2-3ds/src/menu/missions_view.rs"]
+#[allow(dead_code)]
+mod missions_view;
 mod overlay_check;
 mod pack_budget;
 /// The 3DS's reading of INFO.TXT, for `--plan` and the tests of what is
@@ -109,6 +115,9 @@ const USAGE: &str = "usage:
   --areas    only these areas (default: all, plus the trophy room)
   --target   n3ds (New 3DS, default) or o3ds (Old 3DS / 2DS: smaller textures, shorter view)
   --force    write the pack even if it is over the target's memory budget
+  --skip-list FILE  write the missions the 3DS plan leaves out to FILE (one
+             per line: id, title, area, reason, tab-separated; empty if none)
+  --skip-list-only  with --skip-list: stop once it is written, no pack
   --no-sound a pack with no sounds at all (to measure what sound costs in
              memory and speed; the app starts without audio)
 
@@ -327,6 +336,10 @@ struct Args {
     /// switch; always for a game built from the APK).
     offer_survival: bool,
     out: Option<PathBuf>,
+    /// `--skip-list FILE`: where the skipped missions are written.
+    skip_list: Option<PathBuf>,
+    /// `--skip-list-only`: stop after writing it.
+    skip_list_only: bool,
 }
 
 fn parse_args() -> Result<Args> {
@@ -363,6 +376,8 @@ fn parse_args() -> Result<Args> {
             "--phone-game" => a.phone_game = Some(val()?.into()),
             "--phone-pictures" => a.phone_pictures = Some(val()?),
             "--out" => a.out = Some(val()?.into()),
+            "--skip-list" => a.skip_list = Some(val()?.into()),
+            "--skip-list-only" => a.skip_list_only = true,
             "--force" => a.force = true,
             "--no-sound" => a.no_sound = true,
             "--offer-survival" => a.offer_survival = true,
@@ -575,32 +590,21 @@ fn has_addons(a: &Args, game: &Path) -> bool {
         })
 }
 
-fn is_script_mod_dir(dir: &Path) -> bool {
-    dir.join("mod.json").is_file() || dir.join("main.lua").is_file()
-}
-
-fn dir_has_script_mods(dir: &Path) -> bool {
-    if is_script_mod_dir(dir) {
-        return true;
-    }
-    let Ok(entries) = std::fs::read_dir(dir.join("scripts")) else {
-        return false;
-    };
-    entries.flatten().any(|e| {
-        let p = e.path();
-        (p.is_dir() && is_script_mod_dir(&p))
-            || (p.is_file()
-                && p.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("lua")))
-    })
-}
-
 fn refuse_script_mods(dir: &Path) -> Result<()> {
-    if dir_has_script_mods(dir) {
-        bail!(
-            "{} contains script mods, which are not supported on 3DS or Wii U",
-            dir.display()
-        );
+    if let Some(why) = c2_mods::script_mod::refusal(dir) {
+        bail!("{why}");
+    }
+    Ok(())
+}
+
+/// Refuses the games (base, overlays and the recipe's own overlays) and each
+/// mod folder or `.zip` a recipe's mods were found in.
+fn refuse_recipe_script_mods(bases: &[PathBuf], found: &[c2_mods::recipe::Located]) -> Result<()> {
+    for dir in bases
+        .iter()
+        .chain(found.iter().filter_map(|l| l.root.as_ref()))
+    {
+        refuse_script_mods(dir)?;
     }
     Ok(())
 }
@@ -669,14 +673,9 @@ fn recipe_pack(
     report: bool,
 ) -> Result<c2_mods::Pack> {
     let game = bases;
-    let vanilla = c2_mods::vanilla(game)?;
     let found = c2_mods::recipe::locate(recipe, &a.mods_dirs);
-    for dir in bases
-        .iter()
-        .chain(found.iter().filter_map(|l| l.root.as_ref()))
-    {
-        refuse_script_mods(dir)?;
-    }
+    refuse_recipe_script_mods(bases, &found)?;
+    let vanilla = c2_mods::vanilla(game)?;
     for l in found.iter().filter(|l| !l.complete()) {
         eprintln!(
             "mod '{}': {} missing, {} different — get it from {}",
@@ -1985,6 +1984,30 @@ fn main() -> Result<()> {
             info += &format!("roam.{i} = {}\n", list.join(","));
         }
     }
+    // Missions the memory plan cannot hold stay off the 3DS (warned, never
+    // an error: the build goes on without them).
+    if let Some(i) = c
+        .entries
+        .iter()
+        .position(|(p, _)| p.eq_ignore_ascii_case(c2_formats::world::PATH))
+    {
+        let world = c2_formats::world::World::parse(&c.entries[i].1);
+        let plan_rules = crate::rules::Rules::load(&vfs)?;
+        let skips = mission_skip::skipped(&pack_info::PackInfo::parse(&info), &plan_rules, &world);
+        if !skips.is_empty() {
+            eprint!("{}", mission_skip::warning(&skips));
+            c.entries[i].1 = mission_skip::filtered(&world, &skips)
+                .to_text()
+                .into_bytes();
+        }
+        if let Some(f) = &a.skip_list {
+            std::fs::write(f, mission_skip::list_text(&skips))
+                .with_context(|| format!("writing {}", f.display()))?;
+        }
+    }
+    if a.skip_list_only && a.skip_list.is_some() {
+        return Ok(());
+    }
     c.entries.push(("C2RS/INFO.TXT".into(), info.into_bytes()));
     let bytes = write_pack_sharing(&c.entries, pack_weapons::shares_data);
     if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
@@ -2179,6 +2202,42 @@ mod tests {
         assert_eq!(downscale(&clear, 2, 2, 1, 1)[3], 0);
     }
 
+    /// Model texture goldens (docs/TEST-INVENTORY.md): a 256x256 model
+    /// texture cooks to the same bytes at each profile's size, so HDTEX-2
+    /// (any input size) leaves existing packs byte-identical.
+    #[test]
+    fn model_textures_cook_unchanged_from_256() {
+        assert_eq!((N3DS.model_tex, O3DS.model_tex), (128, 64));
+        let fnv = |b: &[u8]| {
+            b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| {
+                (h ^ u64::from(x)).wrapping_mul(0x0100_0000_01b3)
+            })
+        };
+        let mut seed = 0x5eed_c00cu32;
+        let texels: Vec<u16> = (0..256 * 256)
+            .map(|i| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                if i % 19 == 0 {
+                    0
+                } else {
+                    seed as u16 & 0x7fff
+                }
+            })
+            .collect();
+        let rgba = c2_core::color::image_to_rgba8(&texels, true);
+        let got: Vec<String> = [N3DS.model_tex, O3DS.model_tex]
+            .iter()
+            .map(|&side| format!("{:016x}", fnv(&downscale(&rgba, 256, 256, side, side))))
+            .collect();
+        assert_eq!(
+            got,
+            ["3d07b33df08a778c", "ebe94851662133ac"],
+            "cooked model textures changed"
+        );
+    }
+
     #[test]
     fn script_mod_instances_are_refused() -> Result<()> {
         let root = std::env::temp_dir().join(format!("c2-cook-script-test-{}", std::process::id()));
@@ -2205,6 +2264,57 @@ mod tests {
         };
         assert!(err.to_string().contains("script mods"), "{err}");
 
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[test]
+    fn script_mod_zips_are_refused() -> Result<()> {
+        use std::io::Write;
+        let root = std::env::temp_dir().join(format!("c2-cook-script-zip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root)?;
+        let make = |name: &str, entries: &[&str]| -> Result<PathBuf> {
+            let p = root.join(name);
+            let mut w = zip::ZipWriter::new(std::fs::File::create(&p)?);
+            for e in entries {
+                w.start_file(*e, zip::write::SimpleFileOptions::default())?;
+                w.write_all(b"x")?;
+            }
+            w.finish()?;
+            Ok(p)
+        };
+        let bad = make("bad.zip", &["HUNTDAT/_RES.TXT", "scripts/x.lua"])?;
+        let clean = make("clean.zip", &["HUNTDAT/_RES.TXT"])?;
+        assert!(refuse_script_mods(&bad).is_err());
+        assert!(refuse_script_mods(&clean).is_ok());
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[test]
+    fn recipe_script_mods_and_overlays_are_refused() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("c2-cook-script-rcp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let clean = root.join("clean/HUNTDAT");
+        let scripted = root.join("scripted");
+        std::fs::create_dir_all(&clean)?;
+        std::fs::create_dir_all(&scripted)?;
+        std::fs::write(scripted.join("main.lua"), "-- lua")?;
+        let located = |dir: &Path| c2_mods::recipe::Located {
+            id: "m".into(),
+            root: Some(dir.to_path_buf()),
+            ..Default::default()
+        };
+        let base = vec![root.join("clean")];
+        // A mod found under `--mods`, and a recipe overlay among the bases.
+        assert!(refuse_recipe_script_mods(&base, &[located(&root.join("clean"))]).is_ok());
+        let Err(err) = refuse_recipe_script_mods(&base, &[located(&scripted)]) else {
+            panic!("a script mod found for the recipe must be refused");
+        };
+        assert!(err.to_string().contains("script mods"), "{err}");
+        let with_overlay = vec![root.join("clean"), scripted];
+        assert!(refuse_recipe_script_mods(&with_overlay, &[]).is_err());
         let _ = std::fs::remove_dir_all(&root);
         Ok(())
     }

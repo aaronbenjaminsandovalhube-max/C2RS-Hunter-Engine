@@ -32,6 +32,15 @@ pub enum HuntKind {
     TrophyRoom,
 }
 
+/// Why a mission left alive banked nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unbanked {
+    /// The mission's trophies are off.
+    TrophiesOff,
+    /// Left early by the normal way out (`escape normal`).
+    Left,
+}
+
 /// One kill, named for the screen.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SummaryKill {
@@ -80,6 +89,9 @@ pub struct HuntSummary {
     pub account: i32,
     /// Distances are shown in feet.
     pub imperial: bool,
+    /// A mission left alive that keeps nothing: the hunt ends well, but its
+    /// kills' points and trophies are not kept.
+    pub mission_unbanked: Option<Unbanked>,
 }
 
 impl HuntSummary {
@@ -93,7 +105,7 @@ impl HuntSummary {
 
     /// Whether the trophies and points are kept.
     pub fn banked(&self) -> bool {
-        self.ending == Ending::Escaped
+        self.ending == Ending::Escaped && self.mission_unbanked.is_none()
     }
 
     /// The hunter's points after this hunt.
@@ -202,6 +214,9 @@ impl Hunt {
             death,
             account: self.room.score.saturating_sub(points),
             imperial: self.room.options.sys != 0,
+            mission_unbanked: (ending == Ending::Escaped)
+                .then(|| self.mission_unbanked())
+                .flatten(),
         }
     }
 

@@ -9,6 +9,7 @@ use crate::publish::tests::Temp;
 
 mod findings;
 mod new_instance;
+mod sources;
 
 /// Set in the child process: its scratch folder.
 const SCRATCH: &str = "C2_FIRST_RUN_SCRATCH";
@@ -89,6 +90,7 @@ impl Window {
     /// empty folder to search for games and downloads.
     fn past_notices(scratch: &Path) -> Self {
         let mut w = Self::start();
+        w.app.ui.sources.stage = None;
         for id in [VARIANTS_080, SAVES_084] {
             w.app.cfg.notices_seen.insert(id.to_string());
         }
@@ -150,7 +152,7 @@ impl Window {
         if self.drawn.iter().any(|(t, _)| t == "Cancel") {
             self.click("Cancel");
         } else {
-            self.click("← Back to instances");
+            self.click("Back to instances");
         }
     }
 
@@ -588,7 +590,7 @@ fn the_dhc_terminal_switch_applies_at_once_and_survives_cancel() {
             assert_eq!(std::fs::read_to_string(&settings).unwrap(), on);
             // The recipe is unchanged, so the bar offers only the way back.
             assert!(!w.shows("Save and exit"), "nothing to save in the recipe");
-            w.click("← Back to instances");
+            w.click("Back to instances");
             assert!(w.app.ui.recipe_edit.is_none(), "left the editor");
             assert_eq!(std::fs::read_to_string(&settings).unwrap(), on);
         },

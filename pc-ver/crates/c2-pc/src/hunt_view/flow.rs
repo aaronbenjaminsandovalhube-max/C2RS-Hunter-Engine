@@ -90,7 +90,8 @@ impl Flow {
             weapon: &weapon,
             best_score: crate::save::best_score(&self.books.rec),
         })?;
-        let room = completed.then(|| hunt.room.clone());
+        // A mission whose trophies are off keeps the room as it was.
+        let room = (completed && hunt.saves_room()).then(|| hunt.room.clone());
         let files = (self.books.sav.as_path(), self.books.rec.as_path());
         let id = lock(&self.books.queue).push(files, room, done.record, held);
         self.queued.push(id);
@@ -137,6 +138,17 @@ impl Flow {
         }
         self.done = true;
         Some(Step::Over)
+    }
+
+    /// Saves a hunt that was left alive without ending the view (a session
+    /// waits for the others' results).
+    #[cfg(feature = "multiplayer")]
+    pub fn bank(&mut self, hunt: &mut Hunt) {
+        if self.done || hunt.outcome().is_none() {
+            return;
+        }
+        self.finish(hunt, false);
+        self.save_quietly();
     }
 
     /// The next hunt on the same area (what couldn't be written stays).

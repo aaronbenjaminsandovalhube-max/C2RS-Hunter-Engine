@@ -22,7 +22,7 @@ pub(super) enum Opt {
     Header(&'static str),
 }
 
-pub(super) const GAME_OPTS: [Opt; 38] = [
+pub(super) const GAME_OPTS: [Opt; 39] = [
     Opt::Slider("Aggressiveness", |s| &mut s.options.agres),
     Opt::Slider("Density", |s| &mut s.options.dens),
     Opt::Slider("Sensitivity", |s| &mut s.options.sens),
@@ -30,6 +30,7 @@ pub(super) const GAME_OPTS: [Opt; 38] = [
     Opt::PcToggle("Blood", |p| &mut p.blood),
     Opt::PcToggle("Death animation", |p| &mut p.death_anim),
     Opt::PcToggle("All dinos huntable", |p| &mut p.all_huntable),
+    Opt::PcToggle("Allow all dinos to be trophies", |p| &mut p.all_trophies),
     Opt::PcSlider("Total number of secret dinos on map", |p| {
         &mut p.secret_dinos
     }),

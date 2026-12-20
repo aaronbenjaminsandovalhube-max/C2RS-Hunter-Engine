@@ -1,7 +1,9 @@
-//! Walking a mod's folder on disk. Linked folders are followed (a mod or
-//! one of its folders is often a link to where it was unpacked), but a walk
-//! ends: a link back to a folder already being walked, or to one holding
-//! it, is not entered, and depth and folder count are limited.
+//! Walking a mod's folder on disk. Linked folders are followed only when
+//! they stay inside the mod's root (a mod or one of its folders is often a
+//! link to where it was unpacked); links that lead outside are skipped by
+//! `DirBackend::new_confined`. A walk ends: a link back to a folder already
+//! being walked, or to one holding it, is not entered, and depth and folder
+//! count are limited.
 
 use std::path::{Path, PathBuf};
 
@@ -19,9 +21,40 @@ pub(crate) struct Walk {
     listed: usize,
     /// Set when a limit left a folder out.
     pub(crate) cut_short: bool,
+    /// The real path of the mod folder, when links must stay inside it.
+    confine: Option<PathBuf>,
+    /// Folders and files left out because a link led outside `confine`.
+    pub(crate) escaped: Vec<PathBuf>,
 }
 
 impl Walk {
+    /// A walk of the mod folder `dir` that does not follow a link to a
+    /// folder or file outside it.
+    pub(crate) fn confined(dir: &Path) -> Self {
+        Self {
+            confine: Some(dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf())),
+            ..Self::default()
+        }
+    }
+
+    /// Whether `p` stays inside the folder a confined walk started in; a
+    /// path that does not is recorded in `escaped`.
+    pub(crate) fn allows(&mut self, p: &Path) -> bool {
+        let Some(root) = &self.confine else {
+            return true;
+        };
+        if !p.symlink_metadata().is_ok_and(|m| m.is_symlink()) {
+            return true;
+        }
+        match p.canonicalize() {
+            Ok(real) if real.starts_with(root) => true,
+            _ => {
+                self.escaped.push(p.to_path_buf());
+                false
+            }
+        }
+    }
+
     /// Calls `visit` with what is in `dir`, sorted; `visit` recurses by
     /// calling this again for a folder in it. Not called for a folder that
     /// can't be read, one that leads back up the walk, or one past a limit.
@@ -29,6 +62,9 @@ impl Walk {
         let Ok(real) = dir.canonicalize() else {
             return;
         };
+        if !self.chain.is_empty() && !self.allows(dir) {
+            return;
+        }
         if self.chain.iter().any(|c| c.starts_with(&real)) {
             return;
         }

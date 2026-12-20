@@ -12,10 +12,57 @@ pub enum Outcome {
     Died,
 }
 
+/// How long a respawned multiplayer hunter cannot be struck, ms.
+pub const RESPAWN_SHIELD_MS: i32 = 10_000;
+
 impl Hunt {
-    /// How the hunt ended, once it has (death: 12 s after dying).
+    /// Starts the respawn shield: animals' strikes do not land for
+    /// [`RESPAWN_SHIELD_MS`].
+    pub fn grant_respawn_shield(&mut self) {
+        self.shield_ms = RESPAWN_SHIELD_MS;
+    }
+
+    /// Whether the hunter is dead and has not asked to leave: a session's
+    /// death waits for the host's respawn instead of ending the hunt.
+    pub fn death_pending(&self) -> bool {
+        self.death.is_some() && self.outcome.is_none()
+    }
+
+    /// A session hunter comes back to life where `pos` and `alpha` say: the
+    /// death and the exit are cleared and the weapon is put away, with the
+    /// herd, the clock and the score left as they are. The respawn shield is
+    /// the caller's to grant.
+    pub fn revive(&mut self, pos: Option<([f32; 3], f32)>) {
+        self.death = None;
+        self.herd.demo_index = None;
+        self.health = super::MAX_HEALTH;
+        self.exit_time = 0;
+        self.exit_prompt = false;
+        self.outcome = None;
+        self.bin_mode = false;
+        self.weapons.optic_mode = false;
+        self.weapons.state = super::weapons::WeaponState::Hidden;
+        self.weapons.ftime = 0;
+        self.weapons.ammo_in = 0;
+        self.weapons.flash = 0;
+        self.weapons.muzzle = None;
+        if let Some((pos, alpha)) = pos {
+            self.player.x = pos[0];
+            self.player.y = pos[1];
+            self.player.z = pos[2];
+            self.player.alpha = alpha;
+        }
+    }
+
+    /// Whether the respawn shield is up.
+    pub fn shielded(&self) -> bool {
+        self.shield_ms > 0
+    }
+
+    /// How the hunt ended, once it has (death: 12 s after dying, and in a
+    /// session not before the host lets the hunter respawn).
     pub fn outcome(&self) -> Option<Outcome> {
-        if self.death.is_some_and(|d| d.time > 12_000) {
+        if self.death.is_some_and(|d| d.time > 12_000) && !self.respawn_hold {
             return Some(Outcome::Died);
         }
         self.outcome
@@ -58,6 +105,13 @@ impl Hunt {
             self.exit_time = if self.health > 0 { wait } else { 1 };
             self.exit_prompt = false;
         }
+    }
+
+    /// Calls off an evacuation that has just been confirmed (a session's exit
+    /// is refused away from its extraction points).
+    pub fn cancel_exit(&mut self) {
+        self.exit_time = 0;
+        self.exit_prompt = false;
     }
 
     /// Whole seconds left of a pending evacuation, as the original counts

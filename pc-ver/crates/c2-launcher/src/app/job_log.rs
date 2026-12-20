@@ -20,16 +20,20 @@ pub(super) fn log_panel(ui: &mut egui::Ui, job: &Job, pop_out: &mut bool) {
                 ui.spinner();
             }
             Some(true) => {
-                ui.label(RichText::new("✓ Done").color(theme::text()));
+                ui.label(RichText::new("Done").color(theme::text()));
             }
             Some(false) => {
-                ui.label(RichText::new("⚠ Failed").color(theme::red()));
+                ui.label(RichText::new("Failed").color(theme::red()));
             }
         }
         ui.label(RichText::new(&job.title).color(theme::sand()).strong());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
-                .small_button(if *pop_out { "Dock" } else { "Pop out" })
+                .small_button(if *pop_out {
+                    "Dock"
+                } else {
+                    crate::touch::LOG_WINDOW.get()
+                })
                 .clicked()
             {
                 *pop_out = !*pop_out;
@@ -71,7 +75,7 @@ fn job_status(job: &Job) -> (&'static str, egui::Color32) {
 }
 
 fn export_log(job: &Job) -> Result<(), String> {
-    let Some(path) = rfd::FileDialog::new()
+    let Some(path) = crate::pick::FileDialog::new()
         .add_filter("Log file", &["log", "txt"])
         .set_file_name("c2rs-launcher.log")
         .save_file()

@@ -786,3 +786,4 @@ fn a_hunt_over_the_points_cannot_start() {
     t.act(Action::Deploy);
     assert!(t.remaining() >= 0);
 }
+mod missions;

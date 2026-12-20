@@ -201,6 +201,9 @@ impl Menu {
             if pad_file {
                 acts.push(Action::Inspect);
             }
+            if t.unlock_ask().is_some() && key(KeyCode::KeyH) {
+                acts.push(Action::HideWarning);
+            }
             if key(KeyCode::Tab) && !searching {
                 let back = input.held(KeyCode::ShiftLeft) || input.held(KeyCode::ShiftRight);
                 acts.push(if back { Action::Left } else { Action::Right });
@@ -251,6 +254,8 @@ impl Menu {
                 acts.push(match hit {
                     Hit::Row(i) => Action::Pick(i),
                     Hit::Tab(tab) => Action::Tab(tab),
+                    Hit::MissionTab(true) => Action::Right,
+                    Hit::MissionTab(false) => Action::Left,
                     Hit::Time => Action::CycleTime,
                     Hit::Tranq => Action::ToggleTranq,
                     Hit::Observer => Action::ToggleObserver,
@@ -390,6 +395,16 @@ impl Menu {
         let fresh_index = t.screen == TScreen::Specimens && screen_before != TScreen::Specimens;
         if let Some(o) = t.take_outcome() {
             self.terminal_outcome(o);
+        }
+        // Back from the Missions screen opened from the original menu.
+        if self.missions_from_classic
+            && self
+                .term
+                .as_ref()
+                .is_some_and(|v| v.term.screen == TScreen::Main)
+        {
+            self.missions_from_classic = false;
+            self.screen = Screen::Main;
         }
         self.beep(beep);
         // The record behind the files' kills and hunts, read when the

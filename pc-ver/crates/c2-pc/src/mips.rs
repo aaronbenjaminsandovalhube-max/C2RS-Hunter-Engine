@@ -144,4 +144,53 @@ mod tests {
         assert!(worst5 <= 1, "5-bit diff {worst5}");
         assert!(worst8 <= 8, "8-bit diff {worst8}");
     }
+
+    /// Model texture goldens (docs/TEST-INVENTORY.md): the whole mip chain
+    /// (Android) of a 256x256 model texture with cut-out texels is pinned, so
+    /// HDTEX's size buckets keep the 256 bucket's levels byte-identical.
+    #[test]
+    fn mip_chain_of_a_256_texture_is_unchanged() {
+        let fnv = |b: &[u8]| {
+            b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| {
+                (h ^ u64::from(x)).wrapping_mul(0x0100_0000_01b3)
+            })
+        };
+        let mut seed = 0x0bad_5eedu32;
+        let texels: Vec<u16> = (0..256 * 256)
+            .map(|i| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                if i % 23 == 0 {
+                    0
+                } else {
+                    seed as u16 & 0x7fff
+                }
+            })
+            .collect();
+        let mut level = c2_core::color::image_to_rgba8(&texels, true);
+        let (mut w, mut hashes) = (256usize, Vec::new());
+        for _ in 0..levels(256, 256) {
+            hashes.push(format!("{:016x}", fnv(&level)));
+            if w > 1 {
+                level = half(&level, w, w);
+                w /= 2;
+            }
+        }
+        assert_eq!(
+            hashes,
+            [
+                "ee27fcceed13586c",
+                "635ea0f4e15ea4b0",
+                "3727a75e52cc3764",
+                "85d34e44f126320d",
+                "a857d3e1ce95b8bf",
+                "61144a696067c00c",
+                "7fe9f1f43f93c765",
+                "ff0c8fc512f79a7a",
+                "4d25767f9dce13f5",
+            ],
+            "the 256x256 mip chain changed"
+        );
+    }
 }

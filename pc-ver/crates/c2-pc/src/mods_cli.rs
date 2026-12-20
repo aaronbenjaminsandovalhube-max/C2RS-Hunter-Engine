@@ -229,8 +229,8 @@ pub fn run(args: &[String], bases: Vec<PathBuf>, out: Option<&str>, write: bool)
 
 /// Verifies a recipe; returns the located mods, printing a report.
 /// `accept_base`: the player chose to use a game whose files differ from
-/// the recipe's base (another version of it); a missing or broken hash
-/// list and a game not built from the recipe's APK are never accepted.
+/// the recipe's base (another version of it), or whose hash list is missing
+/// or broken; a game not built from the recipe's APK is never accepted.
 /// `accept_overlays`: the ids of the pinned overlays the player chose to
 /// use although they differ ([`c2_mods::recipe::OverlayCheck`]).
 fn verify(
@@ -255,7 +255,12 @@ fn verify(
     let base_problem = match read_base(recipe_path, r) {
         Err(e) => {
             println!("  base '{name}': {e}");
-            Some(unreadable_base(&r.recipe.id, &e))
+            if accept_base {
+                println!("    used anyway, unchecked (--accept-base)");
+                None
+            } else {
+                Some(unreadable_base(&r.recipe.id, &e))
+            }
         }
         Ok(None) => None,
         Ok(Some(b)) => {
@@ -661,7 +666,12 @@ pub fn prepare_build(
     );
     pack.vfs.push("mobile menu layout", Box::new(layout));
     // What looks wrong in the recipe's settings (warnings only).
-    let names = c2_mods::validate::Names::read(&pack.vfs).ok();
+    let mut names = c2_mods::validate::Names::read(&pack.vfs).ok();
+    // The maps of the areas the missions use, for their pre-hunt checks.
+    if let (Some(n), Some(w)) = (names.as_mut(), r.settings.world.as_ref()) {
+        let areas: Vec<String> = w.missions.iter().map(|m| m.area.clone()).collect();
+        n.load_maps(&pack.vfs, &areas);
+    }
     let platform = c2_mods::validate::Platform::Pc;
     for w in c2_mods::validate::validate(&r, names.as_ref(), platform) {
         tracing::warn!("{}: {w}", recipe_path.display());
@@ -995,11 +1005,13 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_hash_list_is_refused_even_when_accepted() {
+    fn a_missing_hash_list_is_refused_unless_accepted() {
         let (dir, recipe, game) = fixture("nolist", false);
-        let refused = problem(&recipe, &game, true);
+        let refused = problem(&recipe, &game, false);
+        let accepted = problem(&recipe, &game, true);
         std::fs::remove_dir_all(&dir).expect("clean");
         assert!(refused.is_some_and(|e| e.contains("not found")));
+        assert_eq!(accepted, None);
     }
 
     /// An overlay folder beside the fixture's game, its `X.CAR` holding `data`.

@@ -10,6 +10,12 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["hands-editor"]
+# The weapon hands editor (a mouse-driven 3D picker, `recipe_edit/hands*.rs`).
+# The Android app leaves it out; recipes keep their `[[settings.hands]]` either way.
+hands-editor = []
+
 [dependencies]
 c2-core = { workspace = true, features = ["lan"] }
 c2-formats.workspace = true
@@ -18,10 +24,13 @@ c2-vfs.workspace = true
 c2-mods.workspace = true
 # Script mods' mod.json and checks, as the game reads them (`src/scripts.rs`).
 c2-script = { path = "../c2-script" }
-eframe.workspace = true
-rfd.workspace = true
 serde.workspace = true
+# The release data of the update check (`src/update.rs`).
+serde_json.workspace = true
 toml.workspace = true
+# The update check's HTTPS client (`src/update/http.rs`): pure-Rust rustls with
+# bundled roots (ring provider), no cookies, gzip or native TLS.
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
 zip.workspace = true
 # The version stamp in a compressed `.rpx` (`src/console_app.rs`).
 flate2 = "1.1"
@@ -31,3 +40,18 @@ sha2.workspace = true
 png.workspace = true
 getrandom = "0.4"
 if-addrs = "0.16"
+
+# The system file dialogs; Android has none (`src/pick.rs`).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe.workspace = true
+rfd.workspace = true
+
+# eframe's Android backend: the same NativeActivity glue the game app uses.
+# Its defaults are left out: `accesskit` needs the GameActivity backend, and
+# the X11 and Wayland features are for desktops. Keep the version equal to the
+# workspace's `eframe`.
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.38.0", default-features = false, features = ["android-native-activity", "default_fonts", "wgpu"] }
+android-activity = { version = "0.6.1", features = ["native-activity"] }
+# Opens links and the file picker on the phone (`src/phone.rs`, `src/pick.rs`).
+jni = "0.21.1"

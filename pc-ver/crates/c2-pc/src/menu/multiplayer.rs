@@ -126,6 +126,21 @@ struct SessionAssets {
     game_id: String,
 }
 
+/// Why this run cannot host, join or observe, as the menu says it.
+fn session_refusal() -> Option<String> {
+    #[cfg(feature = "lua")]
+    let scripts = crate::scripts::active();
+    #[cfg(not(feature = "lua"))]
+    let scripts = false;
+    c2_core::game::validate_session(
+        crate::cli::has_mods(),
+        scripts,
+        crate::cli::has_balance_file(),
+    )
+    .err()
+    .map(|why| format!("Multiplayer unavailable: {why}."))
+}
+
 impl Menu {
     /// Opens `Screen::Multiplayer` and starts LAN discovery.
     pub(super) fn open_multiplayer(&mut self) {
@@ -147,6 +162,9 @@ impl Menu {
         } else if let Some(d) = self.mp.discovery.as_mut() {
             d.refresh();
         }
+        if let Some(why) = session_refusal() {
+            self.mp.status = why;
+        }
         self.screen = Screen::Multiplayer;
     }
 
@@ -156,6 +174,10 @@ impl Menu {
             self.sign_in(0);
         }
         self.open_multiplayer();
+        // The screen says why; a launch argument is no reason to quit.
+        if session_refusal().is_some() {
+            return Ok(());
+        }
         let name = launch.player_name.unwrap_or_else(|| self.mp_player_name());
         let password = launch.password;
         match launch.mode {
@@ -191,7 +213,25 @@ impl Menu {
             .unwrap_or_else(|| "Hunter".to_owned())
     }
 
+    /// The `HELLO` draw distance for this client: its own hunt view and render range in cells.
+    /// The host's range is not known before the join and hnet fixes the value at connect, so the
+    /// local render range (the largest the player can draw) stands for both.
+    fn mp_view_distance(&self) -> u16 {
+        let o = self.me().map(|s| s.options);
+        let view = o.map_or(42, |o| 42 + o.view_r / 8 * 2);
+        let render = self
+            .pc
+            .render_cells(view)
+            .min(crate::settings::MAX_RENDER_CELLS);
+        c2_multiplayer::hunter::hello_view_distance(render, view)
+    }
+
     fn mp_assets(&self) -> Result<SessionAssets> {
+        // Hosting, joining and observing all start here: refuse in the
+        // lobby, not once the hunt has loaded.
+        if let Some(why) = session_refusal() {
+            anyhow::bail!(why);
+        }
         let area_path = self
             .areas
             .get(self.choice.area)
@@ -238,7 +278,8 @@ impl Menu {
                 mod_index: BASE_GAME_MOD,
                 species: Some(SpeciesClips {
                     clips,
-                    sounds: SoundMode::Derived,
+                    // The host sends every creature sound (clients derive none).
+                    sounds: SoundMode::Explicit,
                 }),
             });
         }
@@ -348,6 +389,7 @@ impl Menu {
             &assets.game_id,
             assets.base_hash,
         );
+        cfg.view_distance = self.mp_view_distance();
         let pw = self.mp.password.trim();
         if !pw.is_empty() {
             cfg.password = Some(pw.to_owned());
@@ -359,6 +401,7 @@ impl Menu {
             assets.species_ids,
             assets.weapon_refs,
             assets.call_refs,
+            Some(assets.ids),
         )?;
         self.mp.session = Some(LobbySession::Hunter(hunter));
         self.mp.tab = MpTab::Lobby;
@@ -377,6 +420,7 @@ impl Menu {
             &assets.game_id,
             assets.base_hash,
         );
+        cfg.view_distance = self.mp_view_distance();
         let pw = self.mp.password.trim();
         if !pw.is_empty() {
             cfg.password = Some(pw.to_owned());
@@ -411,8 +455,8 @@ impl Menu {
         } else {
             self.choice.dinos
         };
-        let mut weapons = if self.choice.weapons == 0 {
-            1
+        let mut weapons = if self.choice.weapons.is_empty() {
+            Bits::bit(0)
         } else {
             self.choice.weapons
         };
@@ -469,19 +513,15 @@ impl Menu {
             } else {
                 &info.player_weapons
             };
-            let mut mask = 0u128;
-            for r in loadout {
-                if let Some(idx) = weapon_refs.iter().position(|&i| i == r.0) {
-                    if idx < 128 {
-                        mask |= 1u128 << idx;
-                    }
-                }
-            }
-            if mask != 0 {
+            let mask = loadout_mask(&weapon_refs, loadout.iter().map(|r| r.0));
+            if !mask.is_empty() {
                 weapons = mask;
             }
         }
 
+        if let Some(plan) = self.map_plan(&map, &[0]) {
+            session.set_extraction((&plan).into());
+        }
         self.mp.pending_session = Some(session);
         let observer = self.mp.session.is_none() && !session_can_play(&self.mp.pending_session);
         self.start(map, time, targets, weapons, false, observer);
@@ -592,6 +632,15 @@ impl Menu {
                     .collect();
                 for (sender, text) in chat {
                     self.mp.push_chat(&sender, &text);
+                }
+                if let Some(why) = hunter.recipe_mismatch() {
+                    hunter
+                        .client_mut()
+                        .client_mut()
+                        .leave(c2_multiplayer::hnet_proto::types::Reason::IdTable, &why);
+                    self.mp.status = why;
+                    self.mp.tab = MpTab::Join;
+                    return;
                 }
                 match hunter.state() {
                     HunterState::Hunting => {
@@ -787,6 +836,10 @@ impl Menu {
             match self.mp.session.as_mut() {
                 Some(LobbySession::Host(host)) => {
                     let drops = host_drops.unwrap_or_default();
+                    // Supply drops (F4 in the hunt) are on in every hunt.
+                    let mut lobby = host.adapter().session().lobby().clone();
+                    lobby.flags.0 |= c2_multiplayer::hnet_proto::msg::LobbyFlags::SUPPLIES;
+                    let _ = host.set_lobby(lobby);
                     if let Err(e) = host.start_hunt(&drops, &[]) {
                         self.mp.status = format!("Start hunt failed: {e}");
                     }
@@ -825,29 +878,6 @@ impl Menu {
         let Some(area_path) = self.areas.get(self.choice.area) else {
             return fallback;
         };
-        let Ok(bytes) = std::fs::read(area_path) else {
-            return fallback;
-        };
-        let Ok(map) = c2_formats::map::parse(&bytes) else {
-            return fallback;
-        };
-        let Ok(grid) = grid_from_map(&map) else {
-            return fallback;
-        };
-        let terrain = Terrain {
-            grid,
-            rule: Rule::M,
-        };
-        let map_stem = area_path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("area1");
-        let world = area_path
-            .parent()
-            .and_then(|d| crate::area_view::find_file(d, "_WORLD.TXT"))
-            .and_then(|p| std::fs::read(p).ok())
-            .map(|b| World::parse(&b))
-            .unwrap_or_else(|| World::parse(&[]));
         let players: Vec<u8> = match &self.mp.session {
             Some(LobbySession::Host(host)) => {
                 let mut ids: Vec<u8> = host
@@ -864,15 +894,42 @@ impl Menu {
             }
             _ => vec![0],
         };
-        drop_plan_from_world(
+        self.map_plan(area_path, &players)
+            .map_or(fallback, |plan| plan.drops)
+    }
+
+    /// The drop and extraction plan `_WORLD.TXT` gives the map at `area_path`.
+    fn map_plan(
+        &self,
+        area_path: &std::path::Path,
+        players: &[u8],
+    ) -> Option<c2_multiplayer::host::MapDropPlan> {
+        let bytes = std::fs::read(area_path).ok()?;
+        let map = c2_formats::map::parse(&bytes).ok()?;
+        let grid = grid_from_map(&map).ok()?;
+        let terrain = Terrain {
+            grid,
+            rule: Rule::M,
+        };
+        let map_stem = area_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("area1");
+        let world = area_path
+            .parent()
+            .and_then(|d| crate::area_view::find_file(d, "_WORLD.TXT"))
+            .and_then(|p| std::fs::read(p).ok())
+            .map(|b| World::parse(&b))
+            .unwrap_or_else(|| World::parse(&[]));
+        Some(drop_plan_from_world(
             &world,
             map_stem,
+            Some(&map),
             &terrain,
-            &players,
-            [128.0, 0.0, 128.0],
-            0.0,
-        )
-        .drops
+            players,
+            ([128.0, 0.0, 128.0], 0.0),
+            hunt_seed(),
+        ))
     }
 
     pub(super) fn draw_multiplayer(&self, out: &mut Vec<Sprite>) {
@@ -1430,3 +1487,30 @@ const MP_ROSTER_VISIBLE_ROWS: usize = 10;
 const MP_CHAT_INPUT_RECT: Rect = (60.0, 444.0, 480.0, 32.0);
 const MP_ACTION_BTN: Rect = (556.0, 444.0, 184.0, 32.0);
 const MP_LEAVE_BTN: Rect = (556.0, 488.0, 184.0, 32.0);
+
+/// A per-hunt seed for shuffling the map's spawn markers.
+fn hunt_seed() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as u64)
+}
+
+/// The weapons-list bits of the loadout's references (`weapon_refs`: the
+/// id table's weapon entries, in list order).
+fn loadout_mask(weapon_refs: &[u16], loadout: impl Iterator<Item = u16>) -> Bits {
+    loadout
+        .filter_map(|r| weapon_refs.iter().position(|&i| i == r))
+        .collect()
+}
+
+#[cfg(test)]
+mod loadout_tests {
+    use super::*;
+
+    #[test]
+    fn the_loadout_mask_holds_weapons_past_127() {
+        let refs: Vec<u16> = (0..700).map(|i| i + 5).collect();
+        let m = loadout_mask(&refs, [5, 205, 605, 9999].into_iter());
+        assert_eq!(m.iter().collect::<Vec<_>>(), [0, 200, 600]);
+    }
+}

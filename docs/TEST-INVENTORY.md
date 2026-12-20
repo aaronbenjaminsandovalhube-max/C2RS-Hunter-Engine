@@ -92,6 +92,33 @@ real-data tests"). `real_data_report.py` counts them. Optional variables:
 `C2_REQUIRE_REAL_DATA` fails a skip; `C2_PROBE_REPORT_ONLY` and
 `C2_CTX_BASELINE` print findings without checking them.
 
+## Model texture goldens
+
+These tests pin the 256x256 model-texture output before HD textures (HDTEX, [DECISIONS.md](DECISIONS.md)) are
+added. Existing input must keep producing the same bytes, so a failure means vanilla or imported output changed.
+
+| Test | Pins | Runs in |
+|---|---|---|
+| `c2-core/tests/texture_golden.rs` | `PreparedModel::from_mesh` (full, keyed, short, tall and untextured textures, distance sprites); `mobile::car_from` from 128 to 1024 wide, non-square, 24-bit CRT and TGA; nearest-neighbour resampling; `TEXTURE_WIDTH`, `MODEL_TEXTURE_SIZE` and `SPRITE_SIZE` | CI (synthetic) |
+| `c2-pc` `mips::tests::mip_chain_of_a_256_texture_is_unchanged` | the Android mip chain of a 256x256 model texture | CI (synthetic) |
+| `c2-cook` `tests::model_textures_cook_unchanged_from_256` | the n3ds (128) and o3ds (64) cooked model texture | CI (synthetic) |
+| `c2-mods/tests/real_model_textures.rs` | every `.CAR`, `.3DF` and `.RSC` object and sprite of Carnivores 2 and Ice Age, and every character and area object, terrain tile set and sky of the phone APKs under `source/` | Local; `real_data_report.py` counts it |
+
+```
+cd pc-ver
+cargo test -p c2-core --test texture_golden
+cargo test -p c2-mods --test real_model_textures -- --nocapture
+cargo test -p c2-pc --lib mips::
+cd ../3ds-ver && cargo +stable test --locked -p c2-cook --bin c2-cook model_textures_cook
+```
+
+The real-data table, `c2-mods/tests/real_model_textures.txt`, holds hashes only: set, path, a hash of the bytes the
+import read, and three output hashes (16-bit texture, prepared RGBA8, prepared faces). A file of another release has
+no line and is reported as `C2-REAL-PARTIAL`, not as a change. To add the lines of new local files, run the test with
+`C2_BLESS_MODEL_TEXTURES=1`, which rewrites the table. Blessing also overwrites changed lines, so do not bless, or
+edit a synthetic table, to make a change pass. Record the reason in `DECISIONS.md` first. On a failure the synthetic
+tests print their whole table as it is now, with the changed lines marked.
+
 ## Ignored tests
 
 Run only with `-- --ignored` (or `--include-ignored`). Neither CI nor the audit
@@ -103,6 +130,7 @@ does.
 | A GPU adapter and `C2_ORIGINAL_DIR` | `c2-pc`: `hunt_view/view_tests.rs` | 1 |
 | A GPU adapter; synthetic game (`C2_MENU_SHOTS=DIR` writes screens as PNG) | `c2-pc`: `menu/settings_tests/`, `menu/listing_tests.rs` | 39 |
 | A Vulkan GPU | `c2-vr`: `animals_tests.rs`, `gpu.rs`, `shader_data_tests.rs`, `terrain_draw_tests.rs` | 5 |
+| `C2_HUNTER_CAR` (`hunter_model_tests.rs` also takes `C2_ORIGINAL_DIR`); the hunter rig on the game's model, a skin dump, and a body-to-arm skin check that fails until the skinning is fixed | `c2-multiplayer`: `rig/tests.rs` (1), `rig/hunter_model_tests.rs` (2) | 3 |
 | `C2_ORIGINAL_HUNTDAT`; timings and data dumps | `c2-core`: `wiiu_herbivore_hunt.rs` (2), `wiiu_menu.rs` (2), `wiiu_resident_scenery.rs` (1) | 5 |
 | Android SDK and a built APK (`C2RS_APK`, `C2RS_OUT`) | `c2-launcher`: `android/rename.rs` | 1 |
 | Local games and `C2_SOURCE_DIR`, `C2_PARITY_DIR` | `3ds-ver/c2-cook/tests/real_weapon_models.rs` | 1 |

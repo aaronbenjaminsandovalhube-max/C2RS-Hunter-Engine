@@ -65,6 +65,9 @@ pub struct Names {
     /// `charN` condition words in `_RES.TXT` past the game's huntable menu
     /// slots (they never hold in the original).
     pub stray_char_words: Vec<String>,
+    /// The map facts of the areas the mission checks read (empty: the maps
+    /// were not read, and those checks are not made).
+    pub maps: Vec<crate::mission_map::AreaFacts>,
 }
 
 impl Names {
@@ -87,7 +90,20 @@ impl Names {
             animals: names(b.animals),
             weapons: names(b.weapons),
             animal_facts,
+            maps: Vec::new(),
         })
+    }
+
+    /// Reads the map facts of `areas` (names as in [`Self::areas`]) for the
+    /// mission checks; an area whose map cannot be read is left out.
+    pub fn load_maps(&mut self, vfs: &Vfs, areas: &[String]) {
+        self.maps = self
+            .areas
+            .iter()
+            .zip(&self.map_names)
+            .filter(|(a, m)| !m.is_empty() && has(areas, a))
+            .map(|(a, m)| crate::mission_map::read(vfs, a, m))
+            .collect();
     }
 }
 

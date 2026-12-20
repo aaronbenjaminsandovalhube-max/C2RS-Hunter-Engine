@@ -673,6 +673,7 @@ fn tick_bench(game: &Path, area_n: u32) -> Result<()> {
         free_observer: false,
         observer: false,
         trophy: false,
+        all_trophies: false,
         score_factor: 1.0,
         dino_run_k: 1.0,
         blood: true,

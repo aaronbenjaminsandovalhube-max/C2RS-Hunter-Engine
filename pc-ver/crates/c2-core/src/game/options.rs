@@ -82,6 +82,9 @@ pub struct HuntOptions {
     /// The trophy room (`TrophyMode`): the area is `TROPHY.MAP` and the
     /// animals are the saved trophies, standing still.
     pub trophy: bool,
+    /// A kill of a land ambient with a trophy spot earns a trophy (off:
+    /// only scored animals do). Trophies already kept stay either way.
+    pub all_trophies: bool,
     /// Multiplies every kill's score (1 in the original; the 3DS's extra
     /// ammo gear lowers it).
     pub score_factor: f32,
@@ -161,6 +164,7 @@ impl Default for HuntOptions {
             observer: false,
             free_observer: false,
             trophy: false,
+            all_trophies: false,
             score_factor: 1.0,
             dino_run_k: 1.0,
             blood: true,
@@ -244,6 +248,15 @@ impl HuntOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn max_call_covers_the_top_menu_slot() {
+        // Slot 1013 is call id 1023, the last the target set holds.
+        assert_eq!(MAX_CALL, 1024);
+        let mut t = Bits::NONE;
+        t.set(1023);
+        assert!(t.has(MAX_CALL as usize - 1) && !t.has(MAX_CALL as usize));
+    }
 
     #[test]
     fn content_locks_fix_blood_and_the_death_animation_only() {

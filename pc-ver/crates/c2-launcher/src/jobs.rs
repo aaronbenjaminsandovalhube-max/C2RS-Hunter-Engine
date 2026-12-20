@@ -24,6 +24,7 @@ pub(crate) enum Completion {
     /// The recipe editor's instance values (`balance::read_instance`).
     RecipeBalance(Box<c2_mods::balance::Balance>),
     /// The hands editor's weapons (`balance::read_hands_weapons`).
+    #[cfg(feature = "hands-editor")]
     HandsWeapons(Vec<c2_mods::hands_list::HandsWeapon>),
     /// The recipe editor's variant choices (`variants::catalog`).
     VariantCatalog(Box<c2_mods::variants::Catalog>),
@@ -53,6 +54,8 @@ pub(crate) enum Completion {
     /// Another game closed: its id, seconds, and any error.
     PlayedOther(Box<(String, u64, Option<String>)>),
     Saved(Box<(c2_mods::recipe::Recipe, crate::config::RecipeUse)>),
+    /// What a look at the first-run paths found (`crate::sources`).
+    Sources(Box<crate::sources::Report>),
     ApkBase {
         out: PathBuf,
         for_recipe: bool,

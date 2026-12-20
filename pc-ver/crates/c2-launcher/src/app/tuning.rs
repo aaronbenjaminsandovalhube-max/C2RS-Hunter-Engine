@@ -72,12 +72,14 @@ impl Launcher {
             ("Scores and prices", &mut t.scoring),
             ("Animals' health", &mut t.animals),
         ] {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(format!("{name}:"));
-                ui.add_enabled_ui(have, |ui| {
-                    changed |= ui.radio_value(s, Source::Auto, "Auto (PC)").changed();
-                    changed |= ui.radio_value(s, Source::Pc, "PC").changed();
-                    changed |= ui.radio_value(s, Source::Mobile, "Phone").changed();
+                crate::app::phone_size(ui, |ui| {
+                    ui.add_enabled_ui(have, |ui| {
+                        changed |= ui.radio_value(s, Source::Auto, "Auto (PC)").changed();
+                        changed |= ui.radio_value(s, Source::Pc, "PC").changed();
+                        changed |= ui.radio_value(s, Source::Mobile, "Phone").changed();
+                    });
                 });
             });
         }
@@ -173,9 +175,11 @@ impl Launcher {
                      APK, its pictures are the phone's already.",
                     g.display()
                 ),
-                None => "The phone's pictures need a game built from your APK (\"Build from my \
-                         APK...\" on an instance's Base game page, or an Android recipe)."
-                    .into(),
+                None => format!(
+                    "The phone's pictures need a game built from your APK (\"{}\" on an \
+                     instance's Base game page, or an Android recipe).",
+                    crate::touch::APK_BUTTON.get()
+                ),
             },
         );
         changed

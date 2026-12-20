@@ -13,6 +13,7 @@ mod hardening;
 mod hunt;
 mod look;
 mod mods;
+mod patterns;
 
 /// A new, empty folder of this test's own, removed afterwards.
 pub(crate) struct Scratch(PathBuf);

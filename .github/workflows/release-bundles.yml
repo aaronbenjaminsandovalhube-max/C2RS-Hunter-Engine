@@ -5,11 +5,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to build (never a branch)
-        required: true
+        description: Existing release tag to build. Empty builds this branch as a dry run (attach must then be false)
+        required: false
         type: string
+        default: ''
       attach:
-        description: Attach to the existing release after reviewing validation
+        description: Attach to the tag's release after reviewing validation (requires a tag)
         type: boolean
         default: false
 permissions:
@@ -20,7 +21,19 @@ env:
   # watches newer stable Rust.
   RELEASE_RUST: "1.100.1"
 jobs:
+  check-inputs:
+    # Fails before the approval gate below when an attach run has no tag.
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag }}
+      ATTACH: ${{ inputs.attach }}
+    steps:
+      - name: Attach needs a tag
+        run: '[[ "$ATTACH" != "true" || -n "$TAG" ]] || { echo "::error::attach needs an existing release tag"; exit 1; }'
   bundle:
+    needs: check-inputs
     strategy:
       fail-fast: false
       matrix:
@@ -40,10 +53,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
         with:
           toolchain: ${{ env.RELEASE_RUST }}
+      - name: Configure git auth for the multiplayer library
+        shell: bash
+        env:
+          HERBIVORES_NET_TOKEN: ${{ secrets.HERBIVORES_NET_TOKEN }}
+        run: |
+          # Scoped to this one URL, so the token is never sent to another repository.
+          [[ -n "$HERBIVORES_NET_TOKEN" ]] || { echo "::error::the HERBIVORES_NET_TOKEN secret is not set"; exit 1; }
+          git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
       - run: python -m unittest discover -s tools -p test_release_bundle.py
@@ -56,8 +77,85 @@ jobs:
           name: release-${{ matrix.platform }}
           path: out/bundles/*
           if-no-files-found: error
+  android:
+    # The Android app (the launcher and the game, no game data), signed with the
+    # release key from repository secrets. Updates install over an older app
+    # only when signed by the same key (docs/RELEASING.md, "Android app").
+    needs: check-inputs
+    runs-on: ubuntu-22.04
+    # Only this workflow (release published, or a manual run) can reach the
+    # signing secrets: it has no pull_request trigger. Keep the secrets in a
+    # GitHub Environment named android-release with required reviewers, so a
+    # manual run from another branch, including a dry run, needs approval too.
+    environment: android-release
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
+        with:
+          toolchain: ${{ env.RELEASE_RUST }}
+          targets: aarch64-linux-android
+      - name: Configure git auth for the multiplayer library
+        shell: bash
+        env:
+          HERBIVORES_NET_TOKEN: ${{ secrets.HERBIVORES_NET_TOKEN }}
+        run: |
+          # Scoped to this one URL, so the token is never sent to another repository.
+          [[ -n "$HERBIVORES_NET_TOKEN" ]] || { echo "::error::the HERBIVORES_NET_TOKEN secret is not set"; exit 1; }
+          git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
+      - name: Version
+        env:
+          # A release or an attach run must match its tag. A dry run has no
+          # tag, so it only records the version.
+          STRICT: ${{ github.event_name == 'release' || inputs.attach }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' android-ver/Cargo.toml | head -1)
+          if [[ "$STRICT" == "true" ]]; then
+            [[ "$RELEASE_TAG" == "v$version" ]] || { echo "::error::tag $RELEASE_TAG is not v$version"; exit 1; }
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build and sign the APK
+        env:
+          KEYSTORE_B64: ${{ secrets.C2RS_KEYSTORE_B64 }}
+          C2RS_KS_PASS: ${{ secrets.C2RS_KEYSTORE_PASSWORD }}
+          C2RS_KEY_ALIAS: ${{ secrets.C2RS_KEY_ALIAS }}
+          C2RS_KEY_PASS: ${{ secrets.C2RS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ -n "$KEYSTORE_B64" ]] || { echo "::error::the C2RS_KEYSTORE_B64 secret is not set"; exit 1; }
+          # The keystore lives in a private folder in the runner's temporary
+          # area, never the checkout; the trap and the always() step below both
+          # remove it.
+          umask 077
+          ksdir=$(mktemp -d "$RUNNER_TEMP/c2rs-ks.XXXXXX")
+          chmod 700 "$ksdir"
+          echo "C2RS_KS_DIR=$ksdir" >> "$GITHUB_ENV"
+          export C2RS_KEYSTORE="$ksdir/release.jks"
+          trap 'rm -rf -- "$ksdir"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$C2RS_KEYSTORE"
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          ./android-ver/build-apk.sh
+          mkdir -p out/android
+          cp android-ver/target/c2rs.apk "out/android/c2rs-v${VERSION}-arm64.apk"
+      - name: Remove the keystore
+        if: always()
+        run: '[[ -z "${C2RS_KS_DIR:-}" ]] || rm -rf -- "$C2RS_KS_DIR"'
+        shell: bash
+      - name: Only the app is in it
+        run: python3 -I tools/check_android_apk.py "out/android/c2rs-v${VERSION}-arm64.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-android
+          path: out/android/*.apk
+          if-no-files-found: error
   attach:
-    needs: bundle
+    needs: [bundle, android]
     if: github.event_name == 'release' || inputs.attach
     runs-on: ubuntu-latest
     permissions:
@@ -70,4 +168,9 @@ jobs:
       RUN_ID: ${{ github.run_id }}
     steps:
       - run: gh run download "$RUN_ID" --pattern 'release-*' --dir bundles
-      - run: gh release upload "$RELEASE_TAG" bundles/release-windows/windows.zip bundles/release-linux/linux.tar
+      - name: Checksums
+        run: |
+          cd bundles
+          sha256sum release-windows/windows.zip release-linux/linux.tar release-android/c2rs-"$RELEASE_TAG"-arm64.apk | sed 's# .*/# #' > SHA256SUMS
+          cat SHA256SUMS
+      - run: gh release upload "$RELEASE_TAG" bundles/release-windows/windows.zip bundles/release-linux/linux.tar bundles/release-android/c2rs-"$RELEASE_TAG"-arm64.apk bundles/SHA256SUMS

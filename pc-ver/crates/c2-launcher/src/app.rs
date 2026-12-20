@@ -14,11 +14,25 @@ use crate::{find_tool, Mode};
 use job_log::{log_panel, log_popout_window};
 
 mod android;
+mod animals;
 mod builds;
 mod console_stale;
 mod dhc_hint;
 mod edit;
+#[cfg(feature = "hands-editor")]
 mod hands_offer;
+mod skip_probe;
+#[cfg(not(feature = "hands-editor"))]
+mod hands_offer {
+    //! Without the weapon hands editor a shared recipe's hands file is not offered.
+    use super::*;
+
+    impl Launcher {
+        pub(super) fn offer_hands(&mut self, _from: &Path, _to: &Path) {}
+
+        pub(super) fn hands_offer_dialog(&mut self, _ctx: &egui::Context) {}
+    }
+}
 mod home;
 mod job_log;
 mod lan;
@@ -26,17 +40,21 @@ mod menu;
 mod multiplayer;
 mod new_instance;
 mod other_games;
+mod phone;
+mod picks;
 mod picture;
 mod play;
 mod recipes;
 mod screen;
 mod settings;
 mod setup;
+mod sources;
 pub(crate) mod standalones;
 mod storage;
 mod survival;
 mod three_ds;
 mod tuning;
+mod update;
 mod update_notice;
 mod vanilla;
 mod wiiu;
@@ -85,6 +103,8 @@ pub struct Launcher {
     cfg: Config,
     ui: View,
     job: crate::jobs::Handle,
+    /// The update check's state (`app/update.rs`).
+    update: update::Stage,
 }
 
 /// Presentation data only; workers and completion receivers belong to jobs.
@@ -104,6 +124,7 @@ struct View {
     fixing: Option<home::Fixing>,
     dialog: Option<home::Dialog>,
     /// A weapon hands file that came with an imported recipe, to preview.
+    #[cfg(feature = "hands-editor")]
     hands_offer: Option<hands_offer::Offer>,
     /// The Install over adb confirmation is showing.
     adb_confirm: bool,
@@ -113,8 +134,12 @@ struct View {
     /// The 3DS or Wii U app is older than its source: the question before
     /// building with it.
     console_stale: Option<(crate::console_stale::Console, PathBuf)>,
+    /// The 3DS build's skipped-missions check, then its question.
+    skip_probe: Option<skip_probe::Probe>,
     /// The instance a phone UI overlay is being extracted for.
     apk_ui_for: Option<PathBuf>,
+    /// The phone's file chooser, while it is open (never on desktop).
+    chooser: Option<crate::chooser::Chooser>,
     storage: storage::Storage,
     /// Sending console builds over the local network; off at start.
     lan: crate::lan::Share,
@@ -127,6 +152,8 @@ struct View {
     multiplayer: multiplayer::MultiplayerLaunch,
     /// Whether the bottom job log is popped out into a separate window.
     log_window: bool,
+    /// The first-run screens, the repair prompt and what's new.
+    sources: sources::SourcesUi,
 }
 
 /// The egui style for the chosen look: colours, square or rounded frames,
@@ -138,6 +165,8 @@ pub(crate) fn style(ctx: &egui::Context) {
     v.window_corner_radius = corner;
     v.menu_corner_radius = corner;
     v.panel_fill = theme::bg();
+    // Disabled controls stay readable on a phone screen: dimmer, not faded out.
+    v.disabled_alpha = 0.7;
     v.window_fill = theme::panel();
     v.extreme_bg_color = theme::well();
     v.faint_bg_color = theme::panel();
@@ -182,6 +211,7 @@ pub(crate) fn style(ctx: &egui::Context) {
         }
     });
     screen::scroll_style(ctx);
+    screen::touch_style(ctx);
 }
 
 pub(crate) use screen::steam_game_mode;
@@ -218,7 +248,7 @@ fn art_picker(
             None => help(ui, "from the game's menu picture"),
         }
         if ui.button("Browse...").clicked() {
-            if let Some(p) = rfd::FileDialog::new()
+            if let Some(p) = crate::pick::FileDialog::new()
                 .add_filter(label, &["png"])
                 .pick_file()
             {
@@ -236,6 +266,30 @@ fn art_picker(
 
 pub(crate) fn help(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).color(theme::dim()));
+}
+
+/// A control's hint: a hover on the PC, and small text beside the control on
+/// the phone, which has no hover.
+pub(crate) fn hover_or_note(ui: &mut egui::Ui, control: egui::Response, text: &str) {
+    if crate::touch::phone() {
+        ui.small(RichText::new(text).color(theme::dim()));
+    } else {
+        control.on_hover_text(text);
+    }
+}
+
+/// Runs `add` with the phone's touch height for its buttons, fields and
+/// checkboxes (`interact_size`); on the PC, as it is.
+pub(crate) fn phone_size<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    if crate::touch::phone() {
+        ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = crate::touch::TOUCH;
+            add(ui)
+        })
+        .inner
+    } else {
+        add(ui)
+    }
 }
 
 /// A framed box like the game menus' panels.
@@ -320,22 +374,28 @@ impl Launcher {
             build_for: None,
             fixing: None,
             dialog: None,
+            #[cfg(feature = "hands-editor")]
             hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,
             console_stale: None,
+            skip_probe: None,
             apk_ui_for: None,
+            chooser: None,
             storage: Default::default(),
             lan: Default::default(),
             scripts: None,
             scripts_dir: crate::scripts::dir(),
             multiplayer: multiplayer::MultiplayerLaunch::default(),
             log_window: false,
+            sources: sources::SourcesUi::at_start(&mut cfg, new_player),
         };
+        let update = update::Stage::at_start(cfg.check_updates);
         Self {
             cfg,
             ui,
             job: Default::default(),
+            update,
         }
     }
 
@@ -354,6 +414,7 @@ impl Launcher {
                         editor.values_read(*values);
                     }
                 }
+                #[cfg(feature = "hands-editor")]
                 Ok(crate::jobs::Completion::HandsWeapons(list)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         editor.hands_weapons_read(list);
@@ -404,7 +465,9 @@ impl Launcher {
                     let (r, u) = *saved;
                     self.saving_done(r, u);
                 }
+                Ok(crate::jobs::Completion::Sources(report)) => self.sources_report(*report),
                 Err(e) => {
+                    self.sources_job_failed();
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         editor.failed(&e);
                     }
@@ -425,11 +488,11 @@ impl Launcher {
 
     /// This launcher builds for the 3DS (the full one, or the 3DS builder).
     fn shows_3ds(&self) -> bool {
-        self.ui.mode != Mode::WiiU
+        !matches!(self.ui.mode, Mode::WiiU | Mode::Phone)
     }
 
     fn shows_wiiu(&self) -> bool {
-        self.ui.mode != Mode::ThreeDs
+        !matches!(self.ui.mode, Mode::ThreeDs | Mode::Phone)
     }
 
     fn save(&mut self) {
@@ -451,7 +514,7 @@ impl Launcher {
     }
 
     fn can_start_operation(&mut self) -> bool {
-        if self.busy() {
+        if self.busy() || self.ui.skip_probe.is_some() {
             self.ui.note = Some((
                 "Wait for the current operation to finish.".into(),
                 theme::red(),
@@ -589,8 +652,21 @@ impl eframe::App for Launcher {
         if ctx.input(|i| i.viewport().close_requested()) {
             self.close_window();
         }
+        crate::pick::set_context(&ctx);
         self.poll_job();
-        self.dropped(dropped);
+        self.open_chooser();
+        // The phone's Back key closes the chooser, then the first-run page.
+        if ctx.input(|i| i.key_pressed(egui::Key::BrowserBack)) && self.ui.chooser.take().is_none()
+        {
+            self.leave_sources();
+        }
+        self.handle_picks();
+        if self.ui.sources.stage == Some(sources::Stage::Welcome) {
+            let at = ctx.input(|i| i.pointer.latest_pos());
+            self.dropped_on_welcome(dropped, at);
+        } else {
+            self.dropped(dropped);
+        }
         self.fix_step();
         self.lan_follow_outputs();
         let mut next = None;
@@ -630,21 +706,38 @@ impl eframe::App for Launcher {
         if self.busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
+        // The phone's system bars cover the window's edges: pad inside them.
+        let [pad_top, pad_bottom, pad_left, pad_right] = if self.ui.mode == Mode::Phone {
+            crate::phone::padding(crate::phone::system_insets(), ctx.pixels_per_point())
+        } else {
+            [0.0; 4]
+        };
+        let margin = |top: f32, bottom: f32| egui::Margin {
+            left: (8.0 + pad_left).round().min(127.0) as i8,
+            right: (8.0 + pad_right).round().min(127.0) as i8,
+            top: (8.0 + top).round().min(127.0) as i8,
+            bottom: (8.0 + bottom).round().min(127.0) as i8,
+        };
         egui::Panel::top("tabs")
-            .frame(egui::Frame::new().fill(theme::panel()).inner_margin(8.0))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::panel())
+                    .inner_margin(margin(pad_top, 0.0)),
+            )
             .show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("log")
-            .frame(egui::Frame::new().fill(theme::panel()).inner_margin(8.0))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::panel())
+                    .inner_margin(margin(0.0, pad_bottom)),
+            )
             .show(ui, |ui| {
                 if let Some((n, c)) = &self.ui.note {
                     ui.label(RichText::new(n).color(*c));
                 }
                 match self.job.current() {
                     Some(j) => log_panel(ui, j, &mut self.ui.log_window),
-                    None => help(
-                        ui,
-                        "Drop game folders, APKs or add-ons on an instance's Edit pages.",
-                    ),
+                    None => help(ui, crate::touch::FOOTER_HINT.get()),
                 }
             });
         if self.ui.tab.editing() {
@@ -675,6 +768,21 @@ impl eframe::App for Launcher {
             .is_some_and(|e| e.reading() || e.working());
         let enabled = !self.busy() || editor_job;
         egui::CentralPanel::default().show(ui, |ui| {
+            if self.ui.chooser.is_some() {
+                self.chooser_page(ui);
+                return;
+            }
+            if self.ui.sources.stage.is_some() {
+                // The first-run pages scroll like every other page, so the
+                // buttons at their foot are reachable on a short screen.
+                egui::ScrollArea::vertical()
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                    .auto_shrink(false)
+                    .show(ui, |ui| {
+                        self.sources_page(ui);
+                    });
+                return;
+            }
             // The hands editor fills the page and scrolls its own lists.
             if self.ui.tab == Tab::Hands {
                 ui.add_enabled_ui(enabled, |ui| self.page(ui));
@@ -690,6 +798,9 @@ impl eframe::App for Launcher {
         self.dialogs(&ctx);
         self.hands_offer_dialog(&ctx);
         self.update_notice(&ctx);
+        self.update_dialog(&ctx);
+        self.whats_new(&ctx);
+        self.repair_prompt(&ctx);
         if let Some(j) = self.job.current() {
             log_popout_window(&ctx, j, &mut self.ui.log_window, &mut self.ui.note);
         } else {
@@ -713,6 +824,7 @@ impl Launcher {
             Tab::WiiU => self.wiiu_tab(ui),
         }
         self.console_stale_confirm(ui.ctx());
+        self.skip_probe_ui(ui.ctx());
     }
 
     /// The title and the tabs of the current screen: Instances and
@@ -721,7 +833,7 @@ impl Launcher {
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new("CARNIVORES 2")
+                RichText::new("C2RS")
                     .size(22.0)
                     .color(theme::gold())
                     .strong(),
@@ -742,7 +854,7 @@ impl Launcher {
                 if self.ui.mode != Mode::WiiU {
                     t.push((Tab::Balance, "Balance"));
                 }
-                if self.cfg.show_advanced {
+                if settings::shows_advanced_tab(self.ui.mode, self.cfg.show_advanced) {
                     t.push((Tab::Advanced, "Advanced"));
                 }
                 t
@@ -778,6 +890,8 @@ impl Launcher {
                     .clicked()
                 {
                     self.ui.tab = t;
+                    // A tab leaves the first-run page it was drawn over.
+                    self.leave_sources();
                 }
             }
             if let Some((lan, port, _)) = self.ui.lan.running() {

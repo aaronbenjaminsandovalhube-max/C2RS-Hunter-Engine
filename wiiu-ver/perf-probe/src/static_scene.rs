@@ -26,7 +26,9 @@ impl TerrainCache {
                     area.map.height[i + SIDE],
                     area.map.height[i + SIDE + 1],
                 ];
-                let (low, high) = h.iter().fold((h[0], h[0]), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+                let (low, high) = h
+                    .iter()
+                    .fold((h[0], h[0]), |(lo, hi), &v| (lo.min(v), hi.max(v)));
                 bounds[i] = [
                     (f32::from(low) + f32::from(high)) * 32.0,
                     radii[(high - low) as usize],
@@ -117,7 +119,8 @@ impl TerrainCache {
                     a[corner] = [
                         uvs[corner][0],
                         uvs[corner][1],
-                        f32::from(area.light_map()[vi].max(c2_core::area::MIN_TERRAIN_LIGHT)) / 255.0,
+                        f32::from(area.light_map()[vi].max(c2_core::area::MIN_TERRAIN_LIGHT))
+                            / 255.0,
                         1.0,
                     ];
                 }
@@ -399,7 +402,11 @@ impl ResidentTerrain {
         let old = self.anchor.map(|c| (c.0 - WINDOW / 2, c.1 - WINDOW / 2));
         let changed = |axis: usize, s: i32| match old {
             Some(o) => {
-                let (n, o) = if axis == 0 { (low.0, o.0) } else { (low.1, o.1) };
+                let (n, o) = if axis == 0 {
+                    (low.0, o.0)
+                } else {
+                    (low.1, o.1)
+                };
                 slot_cell(n, s) != slot_cell(o, s)
             }
             None => true,
@@ -429,7 +436,10 @@ impl ResidentTerrain {
             let first = b as u32 * BLOCK_VERTICES;
             match written.last_mut() {
                 Some(r) if r.first + r.count == first => r.count += BLOCK_VERTICES,
-                _ => written.push(DrawRange { first, count: BLOCK_VERTICES }),
+                _ => written.push(DrawRange {
+                    first,
+                    count: BLOCK_VERTICES,
+                }),
             }
         }
         self.anchor = Some(cell);
@@ -461,17 +471,36 @@ impl ResidentTerrain {
         let flags = area.map.flags[i];
         let tex = (area.map.texture1[i] as usize).min(area.rsc.textures.len().saturating_sub(1));
         let uvs = &cache.uvs[tex][(flags & 3) as usize];
-        let corners = if flags & 0x10 != 0 { [0, 1, 2, 2, 1, 3] } else { [0, 1, 3, 0, 3, 2] };
+        let corners = if flags & 0x10 != 0 {
+            [0, 1, 2, 2, 1, 3]
+        } else {
+            [0, 1, 3, 0, 3, 2]
+        };
         for (n, corner) in corners.into_iter().enumerate() {
             let (ox, oz) = ((corner % 2) as i32, (corner / 2) as i32);
             let vi = (z + oz) as usize * SIDE + (x + ox) as usize;
-            let p = [(x + ox) as f32 * 256.0, f32::from(area.map.height[vi]) * 64.0, (z + oz) as f32 * 256.0, 1.0];
-            let a = [uvs[corner][0], uvs[corner][1], f32::from(area.light_map()[vi].max(c2_core::area::MIN_TERRAIN_LIGHT)) / 255.0, 1.0];
+            let p = [
+                (x + ox) as f32 * 256.0,
+                f32::from(area.map.height[vi]) * 64.0,
+                (z + oz) as f32 * 256.0,
+                1.0,
+            ];
+            let a = [
+                uvs[corner][0],
+                uvs[corner][1],
+                f32::from(area.light_map()[vi].max(c2_core::area::MIN_TERRAIN_LIGHT)) / 255.0,
+                1.0,
+            ];
             core::ptr::copy_nonoverlapping(p.as_ptr(), tp.add(n * 4), 4);
             core::ptr::copy_nonoverlapping(a.as_ptr(), ta.add(n * 4), 4);
         }
-        let Some((level, tex)) = water_cell(area, x, z) else { return; };
-        for (n, (ox, oz)) in [(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)].into_iter().enumerate() {
+        let Some((level, tex)) = water_cell(area, x, z) else {
+            return;
+        };
+        for (n, (ox, oz)) in [(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)]
+            .into_iter()
+            .enumerate()
+        {
             let p = [(x + ox) as f32 * 256.0, level, (z + oz) as f32 * 256.0, 1.0];
             let u = ((tex % 16) as f32 * 128.0 + 0.9465 + ox as f32 * 126.107) / 2048.0;
             let v = ((tex / 16) as f32 * 128.0 + 0.9465 + oz as f32 * 126.107) / 2048.0;
@@ -510,7 +539,10 @@ impl ResidentTerrain {
             {
                 continue;
             }
-            let range = DrawRange { first: b as u32 * BLOCK_VERTICES, count: BLOCK_VERTICES };
+            let range = DrawRange {
+                first: b as u32 * BLOCK_VERTICES,
+                count: BLOCK_VERTICES,
+            };
             push_range(terrain, &mut tn, range);
             tv += BLOCK_VERTICES;
             if block.water {
@@ -556,7 +588,10 @@ pub fn water_cell(area: &Area, x: i32, z: i32) -> Option<(f32, usize)> {
 // water quad. Blocks that straddle the window seam hold cells from both
 // edges; their sphere is larger but still conservative.
 fn block_bounds(area: &Area, cache: &TerrainCache, low: (i32, i32), block: usize) -> TerrainBlock {
-    let (bx, bz) = (block % BLOCKS_PER_SIDE * BLOCK, block / BLOCKS_PER_SIDE * BLOCK);
+    let (bx, bz) = (
+        block % BLOCKS_PER_SIDE * BLOCK,
+        block / BLOCKS_PER_SIDE * BLOCK,
+    );
     let mut min = [f32::MAX; 3];
     let mut max = [f32::MIN; 3];
     let mut water = false;
@@ -588,7 +623,11 @@ fn block_bounds(area: &Area, cache: &TerrainCache, low: (i32, i32), block: usize
     let center = core::array::from_fn(|k| (min[k] + max[k]) * 0.5);
     let half: [f32; 3] = core::array::from_fn(|k| (max[k] - min[k]) * 0.5);
     let radius = libm::sqrtf(half[0] * half[0] + half[1] * half[1] + half[2] * half[2]);
-    TerrainBlock { center, radius, water }
+    TerrainBlock {
+        center,
+        radius,
+        water,
+    }
 }
 
 // Resident scenery across cell crossings. A crossing drops the objects that
@@ -620,11 +659,17 @@ fn in_window(cell: (i32, i32), radius: i32, x: i32, z: i32) -> bool {
 // The widest ring radius whose objects (near-first order) fit `budget`
 // vertices, and how many of `cells` that is; None if not even the hunter's
 // own cell fits.
-fn fitting_radius(cells: &[usize], cell: (i32, i32), budget: usize,
-    faces: impl Fn(usize) -> usize) -> Option<(i32, usize)> {
+fn fitting_radius(
+    cells: &[usize],
+    cell: (i32, i32),
+    budget: usize,
+    faces: impl Fn(usize) -> usize,
+) -> Option<(i32, usize)> {
     let (mut vertices, mut ring_start, mut ring) = (0usize, 0usize, 0i32);
     for (n, &i) in cells.iter().enumerate() {
-        let r = ((i % SIDE) as i32 - cell.0).abs().max(((i / SIDE) as i32 - cell.1).abs());
+        let r = ((i % SIDE) as i32 - cell.0)
+            .abs()
+            .max(((i / SIDE) as i32 - cell.1).abs());
         if r != ring {
             ring = r;
             ring_start = n;
@@ -704,13 +749,25 @@ impl ResidentScenery {
         let radius = self.radius;
         let regrow = self.anchor.is_some() && radius < FULL_RADIUS && {
             candidates.update(objects, model_count, cell);
-            resident_vertex_count(candidates.cells.iter().map(|&i| faces(i)), capacity as usize).is_some()
+            resident_vertex_count(
+                candidates.cells.iter().map(|&i| faces(i)),
+                capacity as usize,
+            )
+            .is_some()
         };
-        if let Some(old) = self.anchor.filter(|old| !regrow && in_window(*old, radius, cell.0, cell.1)) {
+        if let Some(old) = self
+            .anchor
+            .filter(|old| !regrow && in_window(*old, radius, cell.0, cell.1))
+        {
             let mut free = self.free.clone();
             let mut tail = self.tail;
             for o in &self.objects {
-                if !in_window(cell, radius, (o.center[0] / 256.0) as i32, (o.center[2] / 256.0) as i32) {
+                if !in_window(
+                    cell,
+                    radius,
+                    (o.center[0] / 256.0) as i32,
+                    (o.center[2] / 256.0) as i32,
+                ) {
                     free.push(o.range);
                 }
             }
@@ -734,7 +791,12 @@ impl ResidentScenery {
             }
             if fits {
                 self.objects.retain(|o| {
-                    in_window(cell, radius, (o.center[0] / 256.0) as i32, (o.center[2] / 256.0) as i32)
+                    in_window(
+                        cell,
+                        radius,
+                        (o.center[0] / 256.0) as i32,
+                        (o.center[2] / 256.0) as i32,
+                    )
                 });
                 for &(i, first) in &self.entering {
                     let object = emit(i, first);
@@ -751,9 +813,17 @@ impl ResidentScenery {
         }
         candidates.update(objects, model_count, cell);
         self.invalidate();
-        let (radius, end) = match resident_vertex_count(candidates.cells.iter().map(|&i| faces(i)), capacity as usize) {
+        let (radius, end) = match resident_vertex_count(
+            candidates.cells.iter().map(|&i| faces(i)),
+            capacity as usize,
+        ) {
             Some(_) => (FULL_RADIUS, candidates.cells.len()),
-            None => fitting_radius(&candidates.cells, cell, capacity as usize - capacity as usize / 8, &faces)?,
+            None => fitting_radius(
+                &candidates.cells,
+                cell,
+                capacity as usize - capacity as usize / 8,
+                &faces,
+            )?,
         };
         self.radius = radius;
         let mut n = 0;
@@ -775,7 +845,11 @@ mod tests {
     use c2_formats::model::face_flags;
 
     fn face(flags: u16) -> c2_core::model::PreparedFace {
-        c2_core::model::PreparedFace { v: [0, 1, 2], uv: [[0.0; 2]; 3], flags }
+        c2_core::model::PreparedFace {
+            v: [0, 1, 2],
+            uv: [[0.0; 2]; 3],
+            flags,
+        }
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! The engine APK under another name and package, so that instances
 //! install side by side on one phone (each app has its own files folder).
 //!
-//! The manifest is `android-ver/AndroidManifest.xml` with the package and
+//! The manifest is `android-ver/AndroidManifest.instance.xml` (one game
+//! per app; the release app's `AndroidManifest.xml` has the launcher too) with the package and
 //! label replaced, linked by the SDK's `aapt2`; the engine library is
 //! copied over from `c2rs.apk` as it is (stored, as Android maps it from
 //! the APK), then the APK is aligned and signed with the debug key, as
@@ -12,7 +13,7 @@ use std::process::Command;
 
 use super::{LABEL, PACKAGE};
 
-const MANIFEST: &str = include_str!("../../../../../android-ver/AndroidManifest.xml");
+const MANIFEST: &str = include_str!("../../../../../android-ver/AndroidManifest.instance.xml");
 /// The engine library in the APK (android-ver/build-apk.sh).
 const LIB: &str = "lib/arm64-v8a/libc2_android.so";
 /// The launcher icon's resource name (`@mipmap/ic_launcher`).
@@ -83,7 +84,7 @@ pub fn manifest(label: &str, package: &str, icon: bool) -> Result<String, String
     let swap = |text: &str, from: &str, to: &str| {
         (text.matches(from).count() == 1)
             .then(|| text.replacen(from, to, 1))
-            .ok_or_else(|| format!("android-ver/AndroidManifest.xml has no single {from}"))
+            .ok_or_else(|| format!("android-ver/AndroidManifest.instance.xml has no single {from}"))
     };
     let m = swap(
         MANIFEST,
@@ -290,6 +291,22 @@ mod tests {
             .fold(0, |acc, n| acc * 100 + n);
         assert!(MANIFEST.contains(&format!("android:versionName=\"{name}\"")));
         assert!(MANIFEST.contains(&format!("android:versionCode=\"{code}\"")));
+    }
+
+    /// The release app's manifest carries the same version.
+    #[test]
+    fn the_release_manifest_has_the_same_version_as_the_instance_manifest() {
+        let release = include_str!("../../../../../android-ver/AndroidManifest.xml");
+        for key in ["android:versionName", "android:versionCode"] {
+            let value = |text: &str| {
+                text.split(key)
+                    .nth(1)
+                    .and_then(|t| t.split('"').nth(1))
+                    .map(str::to_owned)
+            };
+            assert!(value(MANIFEST).is_some());
+            assert_eq!(value(release), value(MANIFEST), "{key}");
+        }
     }
 
     #[test]

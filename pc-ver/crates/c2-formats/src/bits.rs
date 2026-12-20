@@ -1,4 +1,4 @@
-//! A set of small numbers (bits 0..512): picked menu slots and hunt targets.
+//! A set of small numbers (bits 0..1024): picked menu slots and hunt targets.
 //! The original packs these into a 32-bit word (AI numbers 10..); combined
 //! games list far more animals than a `u128` holds once slot + 10 is taken.
 
@@ -8,12 +8,12 @@ use core::ops::{BitAnd, BitOr, BitOrAssign};
 
 /// Bits `0..Bits::LEN`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub struct Bits([u64; 8]);
+pub struct Bits([u64; 16]);
 
 impl Bits {
-    pub const LEN: usize = 512;
-    pub const NONE: Bits = Bits([0; 8]);
-    pub const ALL: Bits = Bits([u64::MAX; 8]);
+    pub const LEN: usize = 1024;
+    pub const NONE: Bits = Bits([0; 16]);
+    pub const ALL: Bits = Bits([u64::MAX; 16]);
 
     /// Just bit `i` (none past [`Bits::LEN`]).
     pub fn bit(i: usize) -> Self {
@@ -88,7 +88,10 @@ impl Bits {
 
 impl From<u128> for Bits {
     fn from(v: u128) -> Self {
-        Bits([v as u64, (v >> 64) as u64, 0, 0, 0, 0, 0, 0])
+        let mut w = [0; 16];
+        w[0] = v as u64;
+        w[1] = (v >> 64) as u64;
+        Bits(w)
     }
 }
 
@@ -140,8 +143,20 @@ mod tests {
         assert_eq!(b.up(5).iter().collect::<Vec<_>>(), [15, 305]);
         b.clear(10);
         assert_eq!(b, Bits::bit(300));
-        assert!(!Bits::bit(600).has(600));
+        assert!(!Bits::bit(1024).has(1024));
         assert_eq!(Bits::from(1u128 << 100), Bits::bit(100));
         assert_eq!(Bits::first(3).iter().count(), 3);
+    }
+
+    #[test]
+    fn top_slot_and_u128_round_trip() {
+        let mut b = Bits::NONE;
+        b.set(1013);
+        assert!(b.has(1013) && !b.has(1012) && b.count() == 1);
+        b.clear(1013);
+        assert!(b.is_empty());
+        let v = (1u128 << 127) | (1 << 64) | 5;
+        let b = Bits::from(v);
+        assert_eq!(b.iter().collect::<Vec<_>>(), [0, 2, 64, 127]);
     }
 }

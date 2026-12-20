@@ -26,6 +26,7 @@ pub mod manifest;
 pub mod map_group;
 mod menu_merge;
 pub mod mission;
+pub mod mission_map;
 pub mod mobile;
 mod mobile_anims;
 pub mod mobile_base;
@@ -38,6 +39,7 @@ pub mod res_merge;
 pub mod resolve;
 pub mod resource_check;
 pub mod rules;
+pub mod script_mod;
 pub mod skin_pictures;
 pub mod species;
 pub mod standalone;
@@ -55,7 +57,8 @@ use std::path::PathBuf;
 pub use hnet_mods;
 pub use manifest::Manifest;
 pub use pack::{
-    build, build_with, expand_addons, load_mod, materialize, vanilla, BuildOptions, ModSource, Pack,
+    build, build_with, expand_addons, load_mod, materialize, materialize_with_budget, vanilla,
+    BuildOptions, ModSource, Pack,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -82,6 +85,8 @@ pub enum ModError {
     Recipe(String),
     #[error("{0} is not empty and was not built by c2rs; refusing to overwrite it")]
     NotAPack(PathBuf),
+    #[error("the archives hold more than {limit} bytes once unpacked; refusing to build the pack")]
+    PackTooLarge { limit: u64 },
     #[error("standalone games: {0}")]
     Standalone(String),
     /// Add-ons over a game with others merged into it (`combined_base`).

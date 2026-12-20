@@ -63,9 +63,9 @@ impl Menu {
                 self.choice.dinos.clear(i);
             }
         }
-        for i in 0..self.columns.get(2).map_or(0, |c| c.names.len().min(128)) {
+        for i in 0..self.columns.get(2).map_or(0, |c| c.names.len()) {
             if self.hides(2, i) {
-                self.choice.weapons &= !(1u128 << i);
+                self.choice.weapons.clear(i);
             }
         }
         if self.choice.focus.is_some_and(|(c, i)| self.hides(c, i)) {

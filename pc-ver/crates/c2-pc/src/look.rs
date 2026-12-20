@@ -172,6 +172,9 @@ pub(crate) struct Look {
     /// Thunder to play now, by the strike's distance (units); the hunt
     /// view's audio takes them.
     pub thunder: Vec<f32>,
+    /// Strikes the scripts made (x, z in the shared frame), for a hosted
+    /// session to tell its clients; the hunt view takes them.
+    pub struck: Vec<[f64; 2]>,
     /// HUD parts scripts changed, by name ([`HUD_PARTS`]).
     pub hud: HashMap<String, HudLook>,
     /// Creatures' tints by character uid: r, g, b and strength, 0 to 1.
@@ -208,6 +211,7 @@ impl Default for Look {
             sky: None,
             bolts: Vec::new(),
             thunder: Vec::new(),
+            struck: Vec::new(),
             hud: HashMap::new(),
             tints: HashMap::new(),
             follow: None,

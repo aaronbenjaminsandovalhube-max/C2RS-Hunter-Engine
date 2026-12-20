@@ -128,7 +128,7 @@ impl Launcher {
             ("All files", "/home/you/Games/Carnivores 2/Carnivores2.exe")
         };
         if field(ui, "Program", &mut f.program, hint, true) {
-            let mut d = rfd::FileDialog::new();
+            let mut d = crate::pick::FileDialog::new();
             if cfg!(windows) {
                 d = d.add_filter(kind, &["exe", "bat", "cmd"]);
             }
@@ -165,7 +165,7 @@ impl Launcher {
             "the program's own folder",
             true,
         ) {
-            let mut d = rfd::FileDialog::new();
+            let mut d = crate::pick::FileDialog::new();
             if let Some(dir) = start_dir(&f.folder).or_else(|| start_dir(&f.program)) {
                 d = d.set_directory(dir);
             }
@@ -178,7 +178,7 @@ impl Launcher {
         if let Some(p) = &problem {
             ui.label(RichText::new(p).color(theme::red()));
         } else if let Some(w) = &warning {
-            ui.label(RichText::new(format!("⚠ {w}")).color(theme::warn()));
+            ui.label(RichText::new(format!("Warning: {w}")).color(theme::warn()));
         }
         let mut done = false;
         ui.horizontal(|ui| {

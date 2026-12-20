@@ -41,6 +41,7 @@ impl Hunt {
             self.opts.dynamic_night = None;
             self.hooks = None;
         }
+        self.shield_ms = (self.shield_ms - dt).max(0);
         if !self.queued.is_empty() {
             out.append(&mut self.queued);
         }
@@ -202,13 +203,25 @@ impl Hunt {
                 DinoEvent::KillHunter {
                     index,
                     kind,
-                    scream,
+                    victim: Some(other),
+                    ..
                 } => {
-                    // An observer is never a kill, whatever reached him.
-                    // Nor does a strike land mid-dodge (hardcore hunt).
-                    if !self.opts.observer && !self.dodging() && !self.spared(index) {
-                        self.kill_hunter(area, Some(index), kind, scream, out);
+                    if self.spared(index) {
+                        continue;
                     }
+                    out.push(GameEvent::RemoteHunterKilled {
+                        other,
+                        killer: index,
+                        kind,
+                    });
+                }
+                DinoEvent::KillHunter {
+                    index,
+                    kind,
+                    scream,
+                    victim: None,
+                } => {
+                    self.strike_hunter(area, index, kind, scream, out);
                 }
                 DinoEvent::BloodTrail { pos } if self.opts.blood => {
                     self.effects.blood_trail(area, &mut self.rng, pos);
@@ -306,7 +319,7 @@ impl Hunt {
         }
         let every = self.opts.afraid_every.max(1);
         if self.takt.is_multiple_of(every) {
-            self.check_afraid(area, dt * every as i32);
+            self.check_afraid_with(area, dt * every as i32, others);
         }
         self.prof.mark(5);
         if self.opts.trophy {
@@ -322,6 +335,7 @@ impl Hunt {
         self.survival_step(area, dt, out);
         self.teleport_step(area, dt, out);
         self.hardcore_step(area, dt, out);
+        self.mission_step(dt, out);
         if (self.opts.observer || self.opts.trophy) && self.health > 0 {
             self.health = self.rules.max_health;
         }

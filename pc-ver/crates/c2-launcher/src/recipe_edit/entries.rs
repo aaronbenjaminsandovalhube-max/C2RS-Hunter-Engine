@@ -12,9 +12,12 @@ impl Editor {
     pub fn addons_ui(&mut self, ui: &mut egui::Ui) {
         help(
             ui,
-            "Add-ons load over the base game in order, and later ones win where two change the \
-             same thing. Standalone games are combined beside it, and Pick parts keeps only the \
-             parts you want. Drop folders on the window to add them.",
+            &format!(
+                "Add-ons load over the base game in order, and later ones win where two change the \
+                 same thing. Standalone games are combined beside it, and Pick parts keeps only the \
+                 parts you want. {}",
+                crate::touch::ADDONS_DROP.get()
+            ),
         );
         ui.add_space(6.0);
         if self.draft.game.is_none() {
@@ -59,7 +62,13 @@ impl Editor {
         panel(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(kind.label()).color(theme::sand()).strong());
-                ui.label(RichText::new(kind.hint()).color(theme::dim()).small());
+                let hint = RichText::new(kind.hint()).color(theme::dim());
+                // The phone keeps the body size: small text is hard to read there.
+                ui.label(if crate::touch::phone() {
+                    hint
+                } else {
+                    hint.small()
+                });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .add_enabled(can_add, egui::Button::new("Choose from list..."))
@@ -138,17 +147,19 @@ impl Editor {
             move_add_on(&mut self.recipe, &id, by);
         }
         if let Some(id) = browse {
-            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                self.draft.folders.insert(id, dir);
-            }
+            crate::pick::ask(
+                crate::pick::Intent::EntryFolder(id),
+                crate::pick::Spec::new(crate::pick::Want::Folder),
+            );
         }
         if choose {
             self.open_reuse(kind);
         }
         if add {
-            if let Some(dirs) = rfd::FileDialog::new().pick_folders() {
-                self.queue_pins(kind, dirs);
-            }
+            crate::pick::ask(
+                crate::pick::Intent::Pins(kind),
+                crate::pick::Spec::new(crate::pick::Want::Folders),
+            );
         }
     }
 }
@@ -219,7 +230,7 @@ fn entry_row(
                     folder_cell(ui, folder);
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.menu_button("⋯", |ui| {
+                    ui.menu_button("More", |ui| {
                         if ui.button("Choose its folder...").clicked() {
                             act = Some(RowAct::Browse);
                             ui.close();
@@ -249,14 +260,14 @@ fn entry_row(
                     .on_hover_text("Options");
                     if kind == Kind::AddOn {
                         if ui
-                            .add_enabled(i + 1 < n, egui::Button::new("⏷").frame(false))
+                            .add_enabled(i + 1 < n, egui::Button::new("Down").frame(false))
                             .on_hover_text("Load later")
                             .clicked()
                         {
                             act = Some(RowAct::Shift(1));
                         }
                         if ui
-                            .add_enabled(i > 0, egui::Button::new("⏶").frame(false))
+                            .add_enabled(i > 0, egui::Button::new("Up").frame(false))
                             .on_hover_text("Load earlier")
                             .clicked()
                         {
@@ -291,7 +302,7 @@ fn entry_row(
 /// hover), or a warning when it is unset or gone.
 fn folder_cell(ui: &mut egui::Ui, folder: Option<&PathBuf>) {
     let (text, col, hover) = match folder {
-        None => ("⚠ No folder chosen".to_string(), theme::red(), None),
+        None => ("No folder chosen".to_string(), theme::red(), None),
         Some(f) => {
             let name = f.file_name().map_or_else(
                 || f.display().to_string(),
@@ -305,7 +316,7 @@ fn folder_cell(ui: &mut egui::Ui, folder: Option<&PathBuf>) {
                 )
             } else {
                 (
-                    format!("⚠ {name} is missing"),
+                    format!("{name} is missing"),
                     theme::red(),
                     Some(f.display().to_string()),
                 )

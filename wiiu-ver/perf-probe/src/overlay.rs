@@ -14,7 +14,13 @@
 use crate::menu::{Menu, PIC_MAP_FRAME, PIC_PLAQUE_HUNT, PIC_PLAQUE_ROOM};
 use crate::ui::{measure, rect, Canvas, Rect, Rgba, HEIGHT, WIDTH};
 use alloc::{format, string::String, vec::Vec};
-use c2_core::{area::Area, dhc::hunt_end::countdown, game::radar::{RadarKind, MYSTERY_PIXELS}, game::{Hunt, HEALTH_BAR_ALPHA, HEALTH_BAR_BACK}, save_queue::NOTICE};
+use c2_core::{
+    area::Area,
+    dhc::hunt_end::countdown,
+    game::radar::{RadarKind, MYSTERY_PIXELS},
+    game::{Hunt, HEALTH_BAR_ALPHA, HEALTH_BAR_BACK},
+    save_queue::NOTICE,
+};
 
 /// The overlay texture (pixels) and its scale: the TV's pixels per logical
 /// unit, so the text is as sharp on the TV as the menus.
@@ -55,8 +61,18 @@ const SCOPE_TEX: (usize, usize) = (180, 240);
 const REGIONS: [Rect; REGION_COUNT] = [
     // The scope's half mask at one texel a pixel (both halves read it),
     // right of the map frame; a black patch each for the sides.
-    rect(200.0, 360.0, SCOPE_TEX.0 as f32 / SCALE, SCOPE_TEX.1 as f32 / SCALE),
-    rect(200.0, 360.0, SCOPE_TEX.0 as f32 / SCALE, SCOPE_TEX.1 as f32 / SCALE),
+    rect(
+        200.0,
+        360.0,
+        SCOPE_TEX.0 as f32 / SCALE,
+        SCOPE_TEX.1 as f32 / SCALE,
+    ),
+    rect(
+        200.0,
+        360.0,
+        SCOPE_TEX.0 as f32 / SCALE,
+        SCOPE_TEX.1 as f32 / SCALE,
+    ),
     rect(24.0, 610.0, 8.0, 8.0),
     rect(36.0, 610.0, 8.0, 8.0),
     rect(0.0, 0.0, 280.0, 142.0),
@@ -151,7 +167,12 @@ fn scope_pixels(menu: &Menu) -> Option<Vec<Rgba>> {
     if &head[..4] != b"C2SC" || (w, h) != SCOPE_TEX {
         return None;
     }
-    Some(d.get(8..8 + w * h * 4)?.chunks_exact(4).map(|p| [p[0], p[1], p[2], p[3]]).collect())
+    Some(
+        d.get(8..8 + w * h * 4)?
+            .chunks_exact(4)
+            .map(|p| [p[0], p[1], p[2], p[3]])
+            .collect(),
+    )
 }
 
 /// The hunt state the overlay reads.
@@ -178,7 +199,14 @@ impl Overlay {
     /// Redraw the regions that changed into `c` (the whole texture) and
     /// write a quad per visible region into `pos` / `uv` (NDC, texture
     /// coordinates). Returns (quads, whether any pixel changed).
-    pub fn draw(&mut self, menu: &Menu, v: &View, c: &mut Canvas, pos: &mut [f32], uv: &mut [f32]) -> (usize, bool) {
+    pub fn draw(
+        &mut self,
+        menu: &Menu,
+        v: &View,
+        c: &mut Canvas,
+        pos: &mut [f32],
+        uv: &mut [f32],
+    ) -> (usize, bool) {
         let mut changed = false;
         let mut quads = 0;
         // A screen drew over the regions: all of them start again.
@@ -206,7 +234,12 @@ impl Overlay {
                 continue;
             }
             let (src, dst) = self.place(menu, v, region, lines);
-            quad(&mut pos[quads * QUAD_FLOATS..], &mut uv[quads * QUAD_FLOATS..], src, dst);
+            quad(
+                &mut pos[quads * QUAD_FLOATS..],
+                &mut uv[quads * QUAD_FLOATS..],
+                src,
+                dst,
+            );
             quads += 1;
         }
         (quads, changed)
@@ -216,7 +249,15 @@ impl Overlay {
     /// texture when `key` (everything it says) changes, and each of
     /// `pieces` shows a part of it (texture) somewhere (screen), as
     /// `place` does. Returns what `draw` returns.
-    pub fn draw_screen(&mut self, c: &mut Canvas, pos: &mut [f32], uv: &mut [f32], key: String, paint: impl FnOnce(&mut Canvas), pieces: &[(Rect, Rect)]) -> (usize, bool) {
+    pub fn draw_screen(
+        &mut self,
+        c: &mut Canvas,
+        pos: &mut [f32],
+        uv: &mut [f32],
+        key: String,
+        paint: impl FnOnce(&mut Canvas),
+        pieces: &[(Rect, Rect)],
+    ) -> (usize, bool) {
         let changed = self.screen.as_ref() != Some(&key);
         if changed {
             c.set_clip(None);
@@ -226,7 +267,12 @@ impl Overlay {
         }
         let pieces = &pieces[..pieces.len().min(MAX_QUADS)];
         for (n, &(src, dst)) in pieces.iter().enumerate() {
-            quad(&mut pos[n * QUAD_FLOATS..], &mut uv[n * QUAD_FLOATS..], src, dst);
+            quad(
+                &mut pos[n * QUAD_FLOATS..],
+                &mut uv[n * QUAD_FLOATS..],
+                src,
+                dst,
+            );
         }
         (pieces.len(), changed)
     }
@@ -240,10 +286,22 @@ impl Overlay {
             KILL if h.trophy_body.is_some() && !h.opts.trophy => return None,
             KILL => {
                 let (name, score, range, tranq) = v.notice.kill.as_ref()?;
-                let dist = if v.units_us { format!("Range: {:.0} ft", range / 0.3) } else { format!("Range: {range:.0} m") };
+                let dist = if v.units_us {
+                    format!("Range: {:.0} ft", range / 0.3)
+                } else {
+                    format!("Range: {range:.0} m")
+                };
                 let bonus = v.notice.night_bonus.unwrap_or(if v.night { 10 } else { 0 });
-                let points = if bonus != 0 { format!("+{score} points (night +{bonus}%)") } else { format!("+{score} points") };
-                let how = if *tranq { "Tranquilized (+25%, no trophy)" } else { "Killed" };
+                let points = if bonus != 0 {
+                    format!("+{score} points (night +{bonus}%)")
+                } else {
+                    format!("+{score} points")
+                };
+                let how = if *tranq {
+                    "Tranquilized (+25%, no trophy)"
+                } else {
+                    "Killed"
+                };
                 alloc::vec![name.clone(), points, dist, String::from(how)]
             }
             MESSAGE => alloc::vec![v.notice.message.clone()?],
@@ -255,11 +313,17 @@ impl Overlay {
             // Its key: every dot (blips move a pixel at a time) and the
             // mobile look's cone (in 2 degree steps).
             MAP => {
-                let cone = if v.map_mobile { (h.player.alpha.to_degrees() / 2.0) as i32 } else { 0 };
-                alloc::vec![map_dots(v).iter().fold(format!("{cone}/"), |mut k, (x, y, c)| {
-                    k.push_str(&format!("{x},{y},{}/", c[1]));
-                    k
-                })]
+                let cone = if v.map_mobile {
+                    (h.player.alpha.to_degrees() / 2.0) as i32
+                } else {
+                    0
+                };
+                alloc::vec![map_dots(v)
+                    .iter()
+                    .fold(format!("{cone}/"), |mut k, (x, y, c)| {
+                        k.push_str(&format!("{x},{y},{}/", c[1]));
+                        k
+                    })]
             }
             HINTS => alloc::vec![hints(v)?],
             SCOPE_L | SCOPE_R | SIDE_L | SIDE_R if v.masked => alloc::vec![String::new()],
@@ -274,10 +338,17 @@ impl Overlay {
                 alloc::vec![format!("{:?}", h.scope_cross_rgba())]
             }
             NOTICE_REGION if v.menu.save_failing() => alloc::vec![String::from(NOTICE)],
-            HEALTH => alloc::vec![format!("{}", (h.health_bar()?.fraction() * HEALTH_STEPS) as u32)],
+            HEALTH => alloc::vec![format!(
+                "{}",
+                (h.health_bar()?.fraction() * HEALTH_STEPS) as u32
+            )],
             STATUS => {
                 let s = h.survival.as_ref()?;
-                let wave = if s.wave == 0 { String::from("Get ready") } else { format!("Wave {}", s.wave) };
+                let wave = if s.wave == 0 {
+                    String::from("Get ready")
+                } else {
+                    format!("Wave {}", s.wave)
+                };
                 alloc::vec![wave, format!("Kills: {}", h.kills.len())]
             }
             _ => return None,
@@ -304,7 +375,9 @@ impl Overlay {
                 if let Some(bar) = v.hunt.health_bar() {
                     // From the region's corner, past the 1.5 unit edge.
                     let at = bar.rects_at(r.x + 1.5, r.y, WIDTH * 0.25, HEIGHT);
-                    for ([x, y, w, h], [red, green, blue]) in [(at.back, HEALTH_BAR_BACK), (at.fill, bar.rgb())] {
+                    for ([x, y, w, h], [red, green, blue]) in
+                        [(at.back, HEALTH_BAR_BACK), (at.fill, bar.rgb())]
+                    {
                         c.fill(rect(x, y, w, h), [red, green, blue, HEALTH_BAR_ALPHA]);
                     }
                 }
@@ -315,7 +388,12 @@ impl Overlay {
                     self.scope = scope_pixels(menu);
                 }
                 if let Some(px) = &self.scope {
-                    c.blit_px((r.x * SCALE) as usize, (r.y * SCALE) as usize, SCOPE_TEX.0, px);
+                    c.blit_px(
+                        (r.x * SCALE) as usize,
+                        (r.y * SCALE) as usize,
+                        SCOPE_TEX.0,
+                        px,
+                    );
                 }
             }
             MAP => {
@@ -344,13 +422,25 @@ impl Overlay {
                             let a = libm::atan2f(fx, -fy) - p.alpha;
                             let a = libm::atan2f(libm::sinf(a), libm::cosf(a));
                             if a.abs() <= half {
-                                c.fill_px(ox + cx as i32 + dx, oy + cy as i32 + dy, 1, 1, [255, 217, 26, 115]);
+                                c.fill_px(
+                                    ox + cx as i32 + dx,
+                                    oy + cy as i32 + dy,
+                                    1,
+                                    1,
+                                    [255, 217, 26, 115],
+                                );
                             }
                         }
                     }
                 }
                 for (x, y, col) in map_dots(v) {
-                    c.fill_px(ox + x, oy + y, if col[3] == 254 { 1 } else { 2 }, if col[3] == 254 { 1 } else { 2 }, [col[0], col[1], col[2], 255]);
+                    c.fill_px(
+                        ox + x,
+                        oy + y,
+                        if col[3] == 254 { 1 } else { 2 },
+                        if col[3] == 254 { 1 } else { 2 },
+                        [col[0], col[1], col[2], 255],
+                    );
                 }
             }
             HINTS => {
@@ -362,17 +452,36 @@ impl Overlay {
                 c.fill(b, BOX);
                 let mut x = b.x + 12.0 * k;
                 for (n, t) in parts.iter().enumerate() {
-                    x += c.text(font, x, b.y + (b.h - size * k) * 0.5, size * k, if n % 2 == 0 { GOLD } else { LIGHT }, t);
+                    x += c.text(
+                        font,
+                        x,
+                        b.y + (b.h - size * k) * 0.5,
+                        size * k,
+                        if n % 2 == 0 { GOLD } else { LIGHT },
+                        t,
+                    );
                 }
             }
             PLAQUE => {
-                let pic = if v.hunt.opts.trophy { PIC_PLAQUE_ROOM } else { PIC_PLAQUE_HUNT };
+                let pic = if v.hunt.opts.trophy {
+                    PIC_PLAQUE_ROOM
+                } else {
+                    PIC_PLAQUE_HUNT
+                };
                 let (w, h) = plaque_size(menu, v);
                 let k = w / 210.0;
                 match menu.picture(pic) {
                     Some(img) => {
                         let src = rect(0.0, 0.0, img.w as f32, img.h as f32);
-                        c.image_cached(&mut menu.tiles().borrow_mut(), 1000 + pic as u32, img, src, rect(r.x, r.y, w, h), crate::ui::Clip::None, 1.0)
+                        c.image_cached(
+                            &mut menu.tiles().borrow_mut(),
+                            1000 + pic as u32,
+                            img,
+                            src,
+                            rect(r.x, r.y, w, h),
+                            crate::ui::Clip::None,
+                            1.0,
+                        )
                     }
                     None => {
                         c.fill(rect(r.x, r.y, w, h), [40, 32, 20, 255]);
@@ -403,7 +512,11 @@ impl Overlay {
                 let b = rect(r.x + r.w - bw, r.y, bw, bh);
                 c.fill(b, BOX);
                 for (i, l) in lines.iter().enumerate() {
-                    let col = if region == STATUS || i == 1 { GOLD } else { LIGHT };
+                    let col = if region == STATUS || i == 1 {
+                        GOLD
+                    } else {
+                        LIGHT
+                    };
                     c.text(font, b.x + 12.0, b.y + 8.0 + i as f32 * 26.0, size, col, l);
                 }
             }
@@ -412,14 +525,28 @@ impl Overlay {
                 let b = rect(r.x + 90.0, r.y + 2.0, r.w - 180.0, r.h - 4.0);
                 c.fill(b, BOX);
                 c.text_centered(font, rect(b.x, b.y + 2.0, b.w, 32.0), 26.0, GOLD, &lines[0]);
-                c.text_centered(font, rect(b.x, b.y + 36.0, b.w, 20.0), 17.0, LIGHT, &lines[1]);
+                c.text_centered(
+                    font,
+                    rect(b.x, b.y + 36.0, b.w, 20.0),
+                    17.0,
+                    LIGHT,
+                    &lines[1],
+                );
             }
             _ => {
                 let size = if region == MESSAGE { 34.0 } else { 24.0 };
                 let w = measure(font, size, &lines[0]).min(r.w - 24.0) + 32.0;
                 let b = rect(r.x + (r.w - w) * 0.5, r.y + 4.0, w, r.h - 8.0);
                 c.fill(b, BOX);
-                let col = if region == MESSAGE || v.ask.is_some() || v.hunt.exit_prompt || v.hunt.paused { GOLD } else { LIGHT };
+                let col = if region == MESSAGE
+                    || v.ask.is_some()
+                    || v.hunt.exit_prompt
+                    || v.hunt.paused
+                {
+                    GOLD
+                } else {
+                    LIGHT
+                };
                 c.text_centered(font, b, size, col, &lines[0]);
             }
         }
@@ -433,13 +560,25 @@ impl Overlay {
             PLAQUE => {
                 let (w, h) = plaque_size(menu, v);
                 let src = rect(r.x, r.y, w, h);
-                let x = if v.hunt.opts.trophy { WIDTH - w - 16.0 } else { (WIDTH - w) * 0.5 };
+                let x = if v.hunt.opts.trophy {
+                    WIDTH - w - 16.0
+                } else {
+                    (WIDTH - w) * 0.5
+                };
                 (src, rect(x, HEIGHT - h - 12.0, w, h))
             }
             MAP => {
                 // The PC's: centred, at twice the original's size on 1080 lines.
                 let (w, h) = (FRAME.0 as f32 * 2.0 / SCALE, FRAME.1 as f32 * 2.0 / SCALE);
-                (r, rect((WIDTH - w) * 0.5, HEIGHT * 0.5 - (FRAME.1 as f32 * 0.5 + 6.0) * 2.0 / SCALE, w, h))
+                (
+                    r,
+                    rect(
+                        (WIDTH - w) * 0.5,
+                        HEIGHT * 0.5 - (FRAME.1 as f32 * 0.5 + 6.0) * 2.0 / SCALE,
+                        w,
+                        h,
+                    ),
+                )
             }
             HINTS => (r, rect((WIDTH - r.w) * 0.5, HEIGHT - r.h - 4.0, r.w, r.h)),
             NOTICE_REGION => (r, rect(12.0, HEIGHT - r.h - 4.0, r.w, r.h)),
@@ -456,13 +595,25 @@ impl Overlay {
                 if region == SCOPE_L {
                     (src, rect(WIDTH * 0.5 - half, 0.0, half, HEIGHT))
                 } else {
-                    (rect(src.x + src.w, src.y, -src.w, src.h), rect(WIDTH * 0.5, 0.0, half, HEIGHT))
+                    (
+                        rect(src.x + src.w, src.y, -src.w, src.h),
+                        rect(WIDTH * 0.5, 0.0, half, HEIGHT),
+                    )
                 }
             }
             SIDE_L | SIDE_R => {
-                let side = (WIDTH * 0.5 - HEIGHT * SCOPE_TEX.0 as f32 / SCOPE_TEX.1 as f32).max(0.0) + 1.0;
+                let side =
+                    (WIDTH * 0.5 - HEIGHT * SCOPE_TEX.0 as f32 / SCOPE_TEX.1 as f32).max(0.0) + 1.0;
                 let src = rect(r.x + 2.0, r.y + 2.0, 4.0, 4.0);
-                (src, rect(if region == SIDE_L { 0.0 } else { WIDTH - side }, 0.0, side, HEIGHT))
+                (
+                    src,
+                    rect(
+                        if region == SIDE_L { 0.0 } else { WIDTH - side },
+                        0.0,
+                        side,
+                        HEIGHT,
+                    ),
+                )
             }
             CROSS_H | CROSS_V => {
                 // The patch's middle (no blending with its cleared edge);
@@ -471,7 +622,11 @@ impl Overlay {
                 let [x, y] = v.cross.unwrap_or([0.0, 0.0]);
                 let (sx, sy) = ((x + 1.0) * 0.5 * WIDTH, (1.0 - y) * 0.5 * HEIGHT);
                 let (w, t) = (WIDTH / 12.0, 1.0);
-                let dst = if region == CROSS_H { rect(sx - w, sy, 2.0 * w, t) } else { rect(sx, sy - w, t, 2.0 * w) };
+                let dst = if region == CROSS_H {
+                    rect(sx - w, sy, 2.0 * w, t)
+                } else {
+                    rect(sx, sy - w, t, 2.0 * w)
+                };
                 (src, dst)
             }
             KILL | STATUS => {
@@ -479,14 +634,26 @@ impl Overlay {
                 let src = rect(r.x + r.w - bw, r.y, bw, bh);
                 // The notice above the corner HUD (weapon and ammo); the
                 // survival's wave top right, under the health bar.
-                let top = if v.hunt.health_bar().is_some() { 32.0 } else { 16.0 };
-                let y = if region == KILL { HEIGHT * 0.87 - bh - 8.0 } else { top };
+                let top = if v.hunt.health_bar().is_some() {
+                    32.0
+                } else {
+                    16.0
+                };
+                let y = if region == KILL {
+                    HEIGHT * 0.87 - bh - 8.0
+                } else {
+                    top
+                };
                 (src, rect(WIDTH - bw - 16.0, y, bw, bh))
             }
             // The countdown stays at the top, clear of the hunt.
             PROMPT if lines.len() == 2 => (r, rect((WIDTH - r.w) * 0.5, 20.0, r.w, r.h)),
             _ => {
-                let y = if region == MESSAGE { HEIGHT * 0.25 - r.h * 0.5 } else { HEIGHT * 0.40 };
+                let y = if region == MESSAGE {
+                    HEIGHT * 0.25 - r.h * 0.5
+                } else {
+                    HEIGHT * 0.40
+                };
                 (r, rect((WIDTH - r.w) * 0.5, y, r.w, r.h))
             }
         }
@@ -494,15 +661,25 @@ impl Overlay {
 }
 
 fn box_size(menu: &Menu, lines: &[String], size: f32) -> (f32, f32) {
-    let w = lines.iter().map(|l| measure(menu.font(), size, l)).fold(0.0, f32::max) + 24.0;
+    let w = lines
+        .iter()
+        .map(|l| measure(menu.font(), size, l))
+        .fold(0.0, f32::max)
+        + 24.0;
     (w.min(REGIONS[KILL].w), lines.len() as f32 * 26.0 + 14.0)
 }
 
 /// The plaque picture's size on the screen: the original's 210 wide
 /// (`TROPHY_G.TGA` 210x106, `TROPHY.TGA` 210x124), a third bigger.
 fn plaque_size(menu: &Menu, v: &View) -> (f32, f32) {
-    let pic = if v.hunt.opts.trophy { PIC_PLAQUE_ROOM } else { PIC_PLAQUE_HUNT };
-    let (w, h) = menu.picture(pic).map_or((210.0, 106.0), |i| (i.w as f32, i.h as f32));
+    let pic = if v.hunt.opts.trophy {
+        PIC_PLAQUE_ROOM
+    } else {
+        PIC_PLAQUE_HUNT
+    };
+    let (w, h) = menu
+        .picture(pic)
+        .map_or((210.0, 106.0), |i| (i.w as f32, i.h as f32));
     let k = 280.0 / w;
     (280.0, (h * k).min(REGIONS[PLAQUE].h))
 }
@@ -511,16 +688,33 @@ fn plaque_size(menu: &Menu, v: &View) -> (f32, f32) {
 /// `\u{1}`.
 fn plaque_lines(v: &View, slot: usize) -> Option<Vec<String>> {
     let b = v.hunt.room.bodies.get(slot)?;
-    let info = v.hunt.herd.species.get(usize::try_from(b.ctype).ok()?).map(|s| &s.info)?;
+    let info = v
+        .hunt
+        .herd
+        .species
+        .get(usize::try_from(b.ctype).ok()?)
+        .map(|s| &s.info)?;
     let weapon = usize::try_from(b.weapon).map_or("", |w| v.menu.weapon_name(w));
     let (sc, us) = (b.scale, v.units_us);
     let (weight, len, range) = if us {
-        (format!("{:.2}t", info.mass * sc * sc / 0.907), format!("{:.2}ft", info.length * sc / 0.3), format!("{:.1}ft", b.range / 0.3))
+        (
+            format!("{:.2}t", info.mass * sc * sc / 0.907),
+            format!("{:.2}ft", info.length * sc / 0.3),
+            format!("{:.1}ft", b.range / 0.3),
+        )
     } else {
-        (format!("{:.2}T", info.mass * sc * sc), format!("{:.2}m", info.length * sc), format!("{:.1}m", b.range))
+        (
+            format!("{:.2}T", info.mass * sc * sc),
+            format!("{:.2}m", info.length * sc),
+            format!("{:.1}m", b.range),
+        )
     };
     let (d, m, y) = (b.date & 255, (b.date >> 10) & 255, b.date >> 20);
-    let date = if us { format!("{m}.{d}.{y}") } else { format!("{d}.{m}.{y}") };
+    let date = if us {
+        format!("{m}.{d}.{y}")
+    } else {
+        format!("{d}.{m}.{y}")
+    };
     let time = format!("{}:{:02}", (b.time >> 10) & 255, b.time & 255);
     let lock = if b.locked() { "  (locked)" } else { "" };
     let area = v.menu.area_numbered(b.area());
@@ -559,7 +753,11 @@ fn prompt(v: &View) -> Option<String> {
         return Some(String::from("Leaving the hunt..."));
     }
     if h.exit_prompt {
-        return Some(String::from(if h.survival.is_some() { "End the survival?   A: yes   B: no   Y: restart" } else { "Leave the hunt?   A: yes   B: no   Y: restart" }));
+        return Some(String::from(if h.survival.is_some() {
+            "End the survival?   A: yes   B: no   Y: restart"
+        } else {
+            "Leave the hunt?   A: yes   B: no   Y: restart"
+        }));
     }
     if h.paused {
         return Some(String::from("Paused   D-pad Right: resume   +: leave"));
@@ -570,7 +768,10 @@ fn prompt(v: &View) -> Option<String> {
     if !h.opts.trophy {
         return None;
     }
-    let locked = h.trophy_body.and_then(|s| h.room.bodies.get(s)).is_some_and(|b| b.locked());
+    let locked = h
+        .trophy_body
+        .and_then(|s| h.room.bodies.get(s))
+        .is_some_and(|b| b.locked());
     Some(String::from(match v.ask {
         Some(Ask::Remove) => "Remove this trophy?   A: yes   B: no",
         Some(Ask::Lock) if locked => "Unlock this trophy?   A: yes   B: no",
@@ -583,11 +784,30 @@ fn prompt(v: &View) -> Option<String> {
 // Six vertices: `src` (texture, logical units at SCALE) shown at `dst`
 // (screen, logical 1280x720).
 fn quad(pos: &mut [f32], uv: &mut [f32], src: Rect, dst: Rect) {
-    let (x0, x1) = (dst.x / WIDTH * 2.0 - 1.0, (dst.x + dst.w) / WIDTH * 2.0 - 1.0);
-    let (y0, y1) = (1.0 - dst.y / HEIGHT * 2.0, 1.0 - (dst.y + dst.h) / HEIGHT * 2.0);
-    let (u0, u1) = (src.x * SCALE / TEX_W as f32, (src.x + src.w) * SCALE / TEX_W as f32);
-    let (v0, v1) = (src.y * SCALE / TEX_H as f32, (src.y + src.h) * SCALE / TEX_H as f32);
-    let corners = [(x0, y0, u0, v0), (x1, y0, u1, v0), (x1, y1, u1, v1), (x0, y0, u0, v0), (x1, y1, u1, v1), (x0, y1, u0, v1)];
+    let (x0, x1) = (
+        dst.x / WIDTH * 2.0 - 1.0,
+        (dst.x + dst.w) / WIDTH * 2.0 - 1.0,
+    );
+    let (y0, y1) = (
+        1.0 - dst.y / HEIGHT * 2.0,
+        1.0 - (dst.y + dst.h) / HEIGHT * 2.0,
+    );
+    let (u0, u1) = (
+        src.x * SCALE / TEX_W as f32,
+        (src.x + src.w) * SCALE / TEX_W as f32,
+    );
+    let (v0, v1) = (
+        src.y * SCALE / TEX_H as f32,
+        (src.y + src.h) * SCALE / TEX_H as f32,
+    );
+    let corners = [
+        (x0, y0, u0, v0),
+        (x1, y0, u1, v0),
+        (x1, y1, u1, v1),
+        (x0, y0, u0, v0),
+        (x1, y1, u1, v1),
+        (x0, y1, u0, v1),
+    ];
     for (i, (x, y, u, v)) in corners.into_iter().enumerate() {
         pos[i * 4..i * 4 + 4].copy_from_slice(&[x, y, 0.0, 1.0]);
         uv[i * 4..i * 4 + 4].copy_from_slice(&[u, v, 1.0, 0.0]);
@@ -623,12 +843,22 @@ fn map_base(menu: &Menu, area: &Area) -> Vec<Rgba> {
 fn map_dots(v: &View) -> Vec<(i32, i32, Rgba)> {
     let h = v.hunt;
     let p = &h.player;
-    let (cx, cy) = (((p.x as i32 / 512) * 2) as f32 / 4.0, ((p.z as i32 / 512) * 2) as f32 / 4.0);
+    let (cx, cy) = (
+        ((p.x as i32 / 512) * 2) as f32 / 4.0,
+        ((p.z as i32 / 512) * 2) as f32 / 4.0,
+    );
     let mut out = Vec::new();
-    let (ring, n) = if v.map_mobile { ([255, 217, 26, 254], 128) } else { ([0, 143, 0, 254], 48) };
+    let (ring, n) = if v.map_mobile {
+        ([255, 217, 26, 254], 128)
+    } else {
+        ([0, 143, 0, 254], 48)
+    };
     for i in 0..n {
         let a = i as f32 / n as f32 * core::f32::consts::TAU;
-        let (x, y) = (cx + libm::cosf(a) * MAP_RANGE, cy + libm::sinf(a) * MAP_RANGE);
+        let (x, y) = (
+            cx + libm::cosf(a) * MAP_RANGE,
+            cy + libm::sinf(a) * MAP_RANGE,
+        );
         out.push((x as i32 + 1, y as i32 + 1, [0, 31, 0, 254]));
         out.push((x as i32, y as i32, ring));
     }
@@ -636,7 +866,9 @@ fn map_dots(v: &View) -> Vec<(i32, i32, Rgba)> {
     // green, authored marks in their colour (a "?" when `Mystery`), other
     // huntables blue, a tracker hit in its own colour.
     for c in h.herd.chars.iter() {
-        let Some(d) = h.radar_dot(c, false) else { continue };
+        let Some(d) = h.radar_dot(c, false) else {
+            continue;
+        };
         if d.kind != RadarKind::Tracked && (!h.opts.radar || c.health <= 0) {
             continue;
         }
@@ -653,7 +885,15 @@ fn map_dots(v: &View) -> Vec<(i32, i32, Rgba)> {
         }
     }
     out.push((cx as i32 + 1, cy as i32 + 1, [64, 0, 0, 255]));
-    out.push((cx as i32, cy as i32, if v.map_mobile { [255, 217, 26, 255] } else { [247, 0, 0, 255] }));
+    out.push((
+        cx as i32,
+        cy as i32,
+        if v.map_mobile {
+            [255, 217, 26, 255]
+        } else {
+            [247, 0, 0, 255]
+        },
+    ));
     out
 }
 
@@ -667,15 +907,35 @@ fn hints(v: &View) -> Option<String> {
     let armed = !h.weapons.info.is_empty();
     let mut parts: Vec<(&str, &str)> = Vec::new();
     if h.opts.trophy {
-        parts.extend([("L stick ", "Walk   "), ("R stick ", "Look   "), ("+ ", "Leave")]);
+        parts.extend([
+            ("L stick ", "Walk   "),
+            ("R stick ", "Look   "),
+            ("+ ", "Leave"),
+        ]);
     } else {
         if armed {
-            parts.extend([("ZR ", "Fire   "), ("ZL ", "Holster   "), ("Y ", "Next gun   ")]);
+            parts.extend([
+                ("ZR ", "Fire   "),
+                ("ZL ", "Holster   "),
+                ("Y ", "Next gun   "),
+            ]);
         }
         if h.survival.is_none() {
             parts.extend([("X ", "Call   "), ("Down ", "Animal   ")]);
         }
-        parts.extend([("A ", "Jump   "), ("B ", "Sprint   "), ("Up ", "Crouch   "), ("R ", "Map   "), ("+ ", "Menu")]);
+        parts.extend([
+            ("A ", "Jump   "),
+            ("B ", "Sprint   "),
+            ("Up ", "Crouch   "),
+            ("R ", "Map   "),
+            ("+ ", "Menu"),
+        ]);
     }
-    Some(parts.iter().map(|(b, a)| format!("{b}\u{1}{a}")).collect::<Vec<_>>().join("\u{1}"))
+    Some(
+        parts
+            .iter()
+            .map(|(b, a)| format!("{b}\u{1}{a}"))
+            .collect::<Vec<_>>()
+            .join("\u{1}"),
+    )
 }

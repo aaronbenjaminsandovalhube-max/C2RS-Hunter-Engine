@@ -29,6 +29,7 @@ use crate::hunt::Game;
 
 mod debrief;
 mod extras;
+mod mission_hud;
 
 const LEFT_W: f32 = 72.0;
 const RIGHT_X: f32 = 248.0;
@@ -96,6 +97,10 @@ pub enum Tap {
     LeaveRoom,
     /// DHC OS off: the death prompt's way to the main menu.
     MainMenu,
+    /// A mission hunt: open the mission status screen.
+    MissionHud,
+    /// The mission status screen's Back.
+    MissionBack,
 }
 
 pub struct Ui {
@@ -120,6 +125,8 @@ pub struct Ui {
     /// This frame's DHC OS screen, and its countdown to leaving.
     pub screen: Option<scene::Scene>,
     pub banner: Option<Vec<scene::Item>>,
+    /// A mission hunt: the hunt screen or the mission status screen.
+    pub mission_view: c2_core::game::HudView,
     /// The save notice's lower edge: above the hint bar when it shows.
     notice_bottom: f32,
 }
@@ -183,6 +190,7 @@ impl Ui {
             scope: load(vfs, "C2RS/SCOPE.TX"),
             screen: None,
             banner: None,
+            mission_view: Default::default(),
             notice_bottom: TOP_H as f32,
         }
     }
@@ -194,6 +202,11 @@ impl Ui {
         }
         if !game.setup.dhc_terminal && classic_end::menu_tap(&game.hunt, x, y) {
             return Some(Tap::MainMenu);
+        }
+        if self.screen.is_none() {
+            if let Some(t) = mission_hud::tap(self.mission_view, &game.hunt, x, y) {
+                return t;
+            }
         }
         if let Some(t) = extras::tap(&game.hunt, x, y) {
             return Some(t);
@@ -256,6 +269,10 @@ impl Ui {
         }
         if h.opts.trophy {
             self.draw_trophy(gpu, game, message);
+            return;
+        }
+        if self.mission_view.now(h.mission_hud_shown()) == c2_core::game::HudView::Status {
+            mission_hud::draw(&mut self.c, gpu, h);
             return;
         }
         let c = &mut self.c;
@@ -469,6 +486,7 @@ impl Ui {
             pt,
         );
         extras::labels(c, gpu, h);
+        mission_hud::button(c, gpu, h);
     }
 
     /// Overlays on the top screen, after the world. `debug` (fps, memory)

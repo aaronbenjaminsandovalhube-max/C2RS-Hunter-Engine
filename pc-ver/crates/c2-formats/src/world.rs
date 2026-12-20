@@ -108,6 +108,8 @@ pub struct World {
     pub caps: Caps,
     /// The spawn ecosystem's distances from the hunter.
     pub safety: Safety,
+    /// Rules on every mission ([`crate::mission::MissionRules`]).
+    pub mission_rules: crate::mission::MissionRules,
     pub areas: Vec<Area>,
 }
 
@@ -301,6 +303,7 @@ impl World {
                         mission_open = true;
                     }
                 }
+                "mission_rule" => w.mission_rules.line(rest),
                 "min_extraction_gap" => {
                     if let Some(v) = rest.parse::<f32>().ok().filter(|v| v.is_finite()) {
                         w.min_extraction_gap = Some(v.clamp(GAP_RANGE.0, GAP_RANGE.1));
@@ -366,6 +369,7 @@ impl World {
         }
         self.caps.write(&mut s);
         self.safety.write(&mut s);
+        self.mission_rules.write(&mut s);
         for a in self.areas.iter().filter(|a| !a.is_empty()) {
             s.push_str(&format!("area {}\n", a.map));
             if let Some(id) = &a.fixed_start {
@@ -432,6 +436,7 @@ mod tests {
                 species: vec![("Tyrannosaurus Rex".into(), 80)],
                 ..Safety::default()
             },
+            mission_rules: Default::default(),
             areas: vec![
                 Area {
                     map: "area1".into(),

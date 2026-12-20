@@ -10,6 +10,8 @@ use anyhow::{Context, Result};
 use c2_core::area::Area;
 use c2_core::game::{GameEvent, Hunt};
 use c2_formats::map::Map;
+use c2_multiplayer::extraction::ExtractionPoints;
+use c2_multiplayer::feed::{scoreboard, ScoreRow, SessionEvent};
 use c2_multiplayer::hnet::session::HostPhase;
 use c2_multiplayer::hnet_proto::ground::{Rule, Terrain};
 use c2_multiplayer::hnet_proto::interp::WorldView;
@@ -65,7 +67,18 @@ pub struct ObserverSession {
     chat_log: Vec<ChatLine>,
     cached_state: ObserverState,
     pending_shots: Vec<ShotSeen>,
+    /// Hunt events the session produced itself (the host's kill of this hunter).
+    pending_events: Vec<GameEvent>,
     drop_point: Option<([f32; 3], f32)>,
+    /// What the others did, for the kill feed and the results.
+    session_events: Vec<SessionEvent>,
+    /// The map's extraction points and whether the exit is limited to them.
+    extraction: ExtractionPoints,
+    /// Where this hunter's own supply bag lies (C2RS local), until picked up.
+    own_bag: Option<[f32; 3]>,
+    /// When the last supply drop was asked for (the host allows one per
+    /// `SUPPLY_INTERVAL_MS`; refused here first).
+    last_supply: Option<std::time::Instant>,
 }
 
 impl ObserverSession {
@@ -107,7 +120,12 @@ impl ObserverSession {
             chat_log: Vec::new(),
             cached_state,
             pending_shots: Vec::new(),
+            pending_events: Vec::new(),
             drop_point: None,
+            session_events: Vec::new(),
+            extraction: ExtractionPoints::default(),
+            own_bag: None,
+            last_supply: None,
         })
     }
 
@@ -119,7 +137,12 @@ impl ObserverSession {
             chat_log: Vec::new(),
             cached_state,
             pending_shots: Vec::new(),
+            pending_events: Vec::new(),
             drop_point: None,
+            session_events: Vec::new(),
+            extraction: ExtractionPoints::default(),
+            own_bag: None,
+            last_supply: None,
         }
     }
 
@@ -131,7 +154,12 @@ impl ObserverSession {
             chat_log: Vec::new(),
             cached_state,
             pending_shots: Vec::new(),
+            pending_events: Vec::new(),
             drop_point: None,
+            session_events: Vec::new(),
+            extraction: ExtractionPoints::default(),
+            own_bag: None,
+            last_supply: None,
         }
     }
 
@@ -210,6 +238,20 @@ impl ObserverSession {
                     })
                     .collect();
                 let shots = hunter.last_output().shots_seen.clone();
+                let me = hunter.client().player();
+                let killed = hunter
+                    .last_output()
+                    .hunter_killed
+                    .iter()
+                    .any(|k| Some(k.victim) == me);
+                if let (true, Some(area)) = (killed, area) {
+                    // A creature killed this hunter on the host: the death runs here.
+                    hunt.killed_by_host(area, c2_core::dino::hunt::KILL, &mut self.pending_events);
+                }
+                let evs = hunter.last_output().session_events();
+                self.hear_calls(&evs);
+                self.hear_world(hunt);
+                self.session_events.extend(evs);
                 self.push_chat(lines);
                 self.pending_shots.extend(shots);
                 Ok(())
@@ -232,13 +274,223 @@ impl ObserverSession {
                     .iter()
                     .map(|(_, seen, _)| seen.clone())
                     .collect();
+                let evs = host.last_output().session_events();
+                self.hear_calls(&evs);
+                self.session_events.extend(evs);
                 self.push_chat(lines);
                 self.pending_shots.extend(shots);
                 Ok(())
             }
         };
+        hunt.respawn_hold = self.respawn_held();
         self.refresh_state();
         res
+    }
+
+    /// Other hunters' calls are heard where they were made.
+    fn hear_calls(&mut self, events: &[SessionEvent]) {
+        let me = self.local_player();
+        for ev in events {
+            let SessionEvent::Call(c) = ev else { continue };
+            if Some(c.player) == me {
+                continue;
+            }
+            let idx = match &self.inner {
+                SessionInner::Hunter(h) => h.call_index(c.call),
+                SessionInner::Host(h) => h.call_index(c.call),
+                SessionInner::Observer(_) => None,
+            };
+            let Some(idx) = idx else { continue };
+            let u = c.pos.to_units();
+            let (x, z) = c2_core::frame::local(f64::from(u[0]), f64::from(u[2]));
+            self.pending_events.push(GameEvent::Call {
+                call: 10 + idx as i32,
+                variant: usize::from(c.variant),
+                pos: Some([x, u[1], z]),
+            });
+        }
+    }
+
+    /// Calls a supply drop at `at` (C2RS local); the bag is picked up by walking to it.
+    pub fn request_supply(&mut self, at: [f32; 3]) -> Result<()> {
+        if self.own_bag.is_some() {
+            anyhow::bail!("a supply bag is already waiting");
+        }
+        let since = self.last_supply.map(|t| t.elapsed().as_millis());
+        if let Some(wait) = supply_wait_ms(since) {
+            anyhow::bail!("the helicopter is not back yet ({} s)", wait.div_ceil(1000));
+        }
+        match &mut self.inner {
+            SessionInner::Hunter(h) => h
+                .client_mut()
+                .send_supply_drop(at)
+                .context("supply drop refused")?,
+            SessionInner::Host(h) => h.local_supply_drop(at)?,
+            SessionInner::Observer(_) => anyhow::bail!("observers cannot call supplies"),
+        }
+        self.own_bag = Some(at);
+        self.last_supply = Some(std::time::Instant::now());
+        Ok(())
+    }
+
+    /// Where this hunter's own supply bag lies.
+    pub fn own_bag(&self) -> Option<[f32; 3]> {
+        self.own_bag
+    }
+
+    /// Takes the bag when the hunter stands at it, telling the others; whether it was taken.
+    pub fn pick_up_bag(&mut self, pos: [f32; 3]) -> bool {
+        let Some(bag) = self.own_bag else {
+            return false;
+        };
+        let d = (bag[0] - pos[0]).hypot(bag[2] - pos[2]);
+        if d > 3.0 * c2_core::CELL {
+            return false;
+        }
+        let sent = match &mut self.inner {
+            SessionInner::Hunter(h) => h
+                .client_mut()
+                .send_action(c2_multiplayer::hnet_proto::msg::Action::SupplyPickedUp, 0)
+                .is_ok(),
+            SessionInner::Host(h) => h.local_supply_picked_up().is_ok(),
+            SessionInner::Observer(_) => false,
+        };
+        if sent {
+            self.own_bag = None;
+        }
+        sent
+    }
+
+    /// Takes what the others did since the last call (kills, extractions, calls,
+    /// the hunt's end).
+    pub fn drain_session_events(&mut self) -> Vec<SessionEvent> {
+        std::mem::take(&mut self.session_events)
+    }
+
+    /// The local player's id (the host player's in host mode).
+    pub fn local_player(&self) -> Option<u8> {
+        match &self.inner {
+            SessionInner::Observer(obs) => obs.client.client().player(),
+            SessionInner::Hunter(h) => h.client().player(),
+            SessionInner::Host(_) => Some(HOST_PLAYER_ID),
+        }
+    }
+
+    /// The roster ranked for the scoreboard.
+    pub fn scoreboard(&self) -> Vec<ScoreRow> {
+        let local = self.local_player();
+        match &self.inner {
+            SessionInner::Observer(obs) => {
+                let roster: Vec<_> = obs.client.client().roster().values().cloned().collect();
+                scoreboard(&roster, local)
+            }
+            SessionInner::Hunter(h) => {
+                let roster: Vec<_> = h.client().client().roster().values().cloned().collect();
+                scoreboard(&roster, local)
+            }
+            SessionInner::Host(host) => scoreboard(&host.adapter().session().roster(), local),
+        }
+    }
+
+    /// Display name of `player` in this session.
+    pub fn player_label(&self, player: u8) -> String {
+        match &self.inner {
+            SessionInner::Observer(obs) => obs
+                .client
+                .client()
+                .roster()
+                .get(&player)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| format!("Player {player}")),
+            SessionInner::Hunter(h) => h.player_name(player),
+            SessionInner::Host(host) => host.player_name(player),
+        }
+    }
+
+    /// The species index (the herd's `ctype`) a wire species ref stands for.
+    pub fn species_ctype(&self, species: Ref) -> Option<usize> {
+        match &self.inner {
+            SessionInner::Observer(obs) => obs.client.species().ctype_for(species),
+            SessionInner::Hunter(h) => h.client().species().ctype_for(species),
+            SessionInner::Host(host) => host.ctype_of(species),
+        }
+    }
+
+    /// Ends the hunt for everyone (host only).
+    pub fn end_hunt_for_all(&mut self) -> Result<()> {
+        match &mut self.inner {
+            SessionInner::Host(host) => host.end_hunt(),
+            _ => Ok(()),
+        }
+    }
+
+    /// Tells the clients of lightning at (`x`, `z`) in the shared frame (a host only).
+    pub fn share_lightning(&mut self, x: f64, z: f64) {
+        if let SessionInner::Host(host) = &mut self.inner {
+            let _ = host.adapter_mut().send_lightning(x, z, 1.0);
+        }
+    }
+
+    /// What a client hears of the host's world this step: its creatures'
+    /// sounds at the puppets, and lightning as a bolt and thunder by distance.
+    fn hear_world(&mut self, hunt: &Hunt) {
+        let SessionInner::Hunter(h) = &self.inner else {
+            return;
+        };
+        let out = h.last_output();
+        self.pending_events
+            .extend(c2_multiplayer::world_fx::puppet_sound_events(
+                &out.creature_sounds,
+                &hunt.herd,
+            ));
+        let p = &hunt.player;
+        for l in &out.lightning {
+            let (at, distance) = c2_multiplayer::world_fx::strike_for(l, [p.x, p.y, p.z]);
+            crate::look::with(|look| {
+                if look.bolts.len() < 16 {
+                    look.bolts.push(at);
+                }
+                if look.thunder.len() < 16 {
+                    look.thunder.push(distance);
+                }
+            });
+        }
+    }
+
+    /// The remote players a host can mute, kick or ban (empty for a client).
+    pub fn moderation_rows(&self) -> Vec<(u8, String, bool)> {
+        match &self.inner {
+            SessionInner::Host(h) => h.moderation_rows(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Mutes, kicks or bans a player (a host only); the line to show.
+    pub fn moderate(&mut self, action: c2_multiplayer::moderation::ModAction) -> Result<String> {
+        match &mut self.inner {
+            SessionInner::Host(h) => h.moderate(action),
+            _ => anyhow::bail!("only the host moderates"),
+        }
+    }
+
+    /// Whether this is the host of the session.
+    pub fn is_host(&self) -> bool {
+        matches!(self.inner, SessionInner::Host(_))
+    }
+
+    /// Sets the map's extraction points.
+    pub fn set_extraction(&mut self, extraction: ExtractionPoints) {
+        self.extraction = extraction;
+    }
+
+    /// Where the hunter may leave.
+    pub fn extraction(&self) -> &ExtractionPoints {
+        &self.extraction
+    }
+
+    /// Takes the hunt events the session itself produced this step.
+    pub fn drain_events(&mut self) -> Vec<GameEvent> {
+        std::mem::take(&mut self.pending_events)
     }
 
     fn push_chat(&mut self, lines: Vec<ChatLine>) {
@@ -301,8 +553,24 @@ impl ObserverSession {
     }
 
     /// Sets the local player's initial spawn `(pos, alpha)` from `HUNT_START` drops.
+    /// The point is also where the hunter re-enters after a death.
     pub fn set_drop_point(&mut self, pos: [f32; 3], alpha: f32) {
         self.drop_point = Some((pos, alpha));
+        match &mut self.inner {
+            SessionInner::Hunter(hunter) => hunter.client_mut().set_respawn_point(pos),
+            SessionInner::Host(host) => host.set_respawn_point(pos),
+            SessionInner::Observer(_) => {}
+        }
+    }
+
+    /// Whether a dead local hunter still waits for the host's respawn, so the hunt
+    /// is not restarted yet.
+    pub fn respawn_held(&self) -> bool {
+        match &self.inner {
+            SessionInner::Hunter(hunter) => hunter.client().respawn_held(),
+            SessionInner::Host(host) => host.respawn_held(),
+            SessionInner::Observer(_) => false,
+        }
     }
 
     /// Returns the initial spawn `(pos, alpha)` if set from `HUNT_START`.
@@ -361,7 +629,7 @@ impl ObserverSession {
                     ids: Some(s.ids().clone()),
                     player,
                     player_weapons,
-                    drops: Vec::new(),
+                    drops: host.drops().to_vec(),
                 }
             }
         }
@@ -453,5 +721,25 @@ fn map_host_phase(phase: HostPhase) -> ObserverState {
         HostPhase::Closed => {
             ObserverState::Ended(Reason::SessionEnded, "Host session closed".to_owned())
         }
+    }
+}
+
+/// How long a supply drop must still wait (`None`: it may be called), given
+/// the ms since the last call.
+fn supply_wait_ms(since_last_ms: Option<u128>) -> Option<u32> {
+    let interval = u128::from(c2_multiplayer::hnet_proto::limits::SUPPLY_INTERVAL_MS);
+    let left = interval.saturating_sub(since_last_ms?);
+    (left > 0).then_some(left as u32)
+}
+
+#[cfg(test)]
+mod supply_tests {
+    use super::supply_wait_ms;
+
+    #[test]
+    fn supply_drops_wait_out_the_hosts_interval() {
+        assert_eq!(supply_wait_ms(None), None);
+        assert_eq!(supply_wait_ms(Some(1_000)), Some(9_000));
+        assert_eq!(supply_wait_ms(Some(10_000)), None);
     }
 }

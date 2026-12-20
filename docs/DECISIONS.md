@@ -1,5 +1,163 @@
 # Decisions and deviations
 
+## 2026-12-19 — The mission HUD on the 3DS and the Wii U
+
+- **Shared logic.** `c2_core::game::mission_hud` reads the running hunt (`Hunt::mission_status`: the title, each kill
+  requirement's progress from the hunt's own counter, the time left, the entry and exit counts, the locked guns and
+  equipment, whether the kills are met), turns it into the status lines, and holds the view switch (`HudView`) and
+  when the button shows (`Hunt::mission_hud_shown`: a mission hunt still going, the hunter alive). No new counters.
+  `MissionPlan` gained the mission's title and equipment for the screen. Both consoles draw these lines; they share
+  no drawing code.
+- **Behaviour.** A touch button over the map, in mission hunts only; it swaps the 3DS bottom screen or the GamePad for
+  the status screen, and Back swaps it back. The hunt keeps running, and the limit with it (it pauses with the game).
+  The status screen takes every touch; Back is the only way out, and it also ends when the mission does. The top
+  screen and the TV are unchanged. The 3DS draws it in the terminal look (`ui/mission_hud.rs`); the Wii U draws it
+  into its own texture (`src/mission_hud.rs`, `c2_mission_hud_draw` / `c2_mission_hud_touch`) shown as one quad on the
+  GamePad's hunt screen only.
+- **Not settled by the spec.** The button's place, the line wording, and that "entries and exits" are counts, not
+  names, are this build's choice.
+
+## 2026-12-19 — Missions on the Wii U
+
+- **Entry.** The Wii U has no DHC OS terminal, so Missions is a title-page entry of its own (`MISSIONS` in the
+  terminal look, `Missions` in the classic look), listed after the trophy room, and only when the game's
+  `HUNTDAT/_WORLD.TXT` has a mission whose map, animals and weapons the menu lists (`menu_missions.rs`). The page is
+  the shared terminal's Missions screen (`c2_core::dhc::terminal`, over `dhc::missions`) driven by the pad (D-pad,
+  A, B, L and R for the tabs, X for "Hide next time") and by GamePad touch (tabs, rows, scroll buttons, the
+  question's buttons). Tiers, locks, prices, the spending floor, the unlock warning and its per-hunter flag are the
+  PC's, not copies; rows draw the guns, gear, the animals' menu pictures (dimmed once completed) and a bar that is
+  empty, green when completed and red when tried and failed, in the recipe's colours.
+- **No 3DS skip.** The memory skip is `c2-cook`'s for the 3DS pack. The Wii U reads the pack's `_WORLD.TXT` whole and
+  leaves out only a mission the game lacks the map, an animal or a weapon for (or one past a pick mask), as PC does.
+- **Saving.** An unlock lowers `Save::score` and adds the record's `unlocked` line and the hide flag through the
+  same hunter files as trophies and kills (`trophy00.sav`, `trophy00.rec`); they are marked waiting and written at
+  once on the SD card, and a failed write is kept and retried like a hunt's. A mission's end goes into the record by
+  `Hunt::take_record`, as a hunt's does.
+- **Playing.** A mission sets the hunt choice to its locked loadout over the player's own settings (which come back
+  after, and which `settings.txt` keeps unchanged), starts at one of its entries and runs `Hunt::start_mission`; a
+  restart plays it again. Nothing on the hunt's screen shows kill progress or time left yet (no platform has the
+  mission HUD); the title says how the mission ended.
+- **Not verified.** Only the menu logic and drawing run on the host. The Wii U build and the hardware screen are
+  untested (`testing-needed`).
+
+## 2026-12-19 — Missions: an escape option, and an honest recap
+
+- **Escape.** A mission can allow the normal way out. `escape = "fail"` (the default, today's behaviour) makes
+  leaving before the mission is done a failed try. `escape = "normal"` lets the hunter leave at any point as in an
+  ordinary hunt: no failed mark, no points spent or refunded, nothing written to the trophy room, the best time
+  unchanged, and the mission can be tried again. Dying and the time limit still fail it. The per-mission key
+  overrides the recipe-wide `[settings.world.mission_rules] escape`, written to `_WORLD.TXT` as
+  `mission_rule escape <value>` and `escape <value>` in the mission. An unknown value is a warning and `fail`.
+  The completion rule (walk into an extraction point within 6 cells once the kills are met) is unchanged. Requested
+  by the owner; the default is unchanged.
+- **Recap.** A mission left alive that keeps nothing (trophies off, or left early) no longer reports its kills as
+  banked: the recap says "NO POINTS BANKED" with the reason. Normal hunts are unchanged.
+
+## 2026-12-19 — Missions: one-time unlock, spending floor, headless play
+
+- **Corrects** the "Types" bullet of the entry below. A hard mission's price (flat 200 plus its locked gear's
+  balance prices) is paid once, to unlock it, and is permanent. Playing, replaying and failing cost nothing; there
+  is no debit on deploy and none on failure. Easy missions cost nothing to play. The recipe switches still apply
+  (all free, all hard free, hard open, per-tier price; an easy price above 0 is an unlock too). The permanent model
+  is for missions only: DHC OS gear, weapon and permit picks stay a per-hunt budget (a level that kills raise),
+  and the hunt's points never go down.
+- **Spending floor.** An unlock is refused if it would take the account below the cheapest map plus the cheapest
+  dinosaur plus the cheapest gun (`Missions::spending_floor`, from the balance prices in the catalog, never
+  hard-coded; maps have prices and the first may be free, so the map part can be 0). The notice names the floor.
+  Only the unlock path uses it; no DHC OS code path was touched. Saves already below the floor are unchanged and
+  simply cannot unlock.
+- **Warning.** Before an unlock is paid the terminal asks, "Warning, spending points will be a permanent
+  expenditure of funds for the missions", with a "Hide next time" box. The choice is per hunter, kept in the
+  hunter's record (`mission_warning<TAB>hide`, `c2_core::dhc::missions::State`), so it follows the hunter across
+  platforms through the existing save path. The dialog and flag logic are in `c2-core` (`terminal/unlock.rs`); PC
+  and Android draw it. Console terminals show no dialog until their tabs exist.
+- **Unlock record.** The record's `mission` line gains an optional sixth field, `unlocked` (1); older five-field
+  lines read as locked. The unlock and the debited `Save::score` go through the pending queue together.
+- **Completion is a walk-in.** The mission hunt does not use the hardcore ship: that code needs the hardcore
+  ruleset's zone and rules state, and a mission must not depend on the recipe's hardcore switch. The hunter
+  completes a mission by reaching an exit point (6 cells) once the kills are met; an area without extraction
+  points completes when the kills are met.
+- **Failure.** Death, the limit running out and leaving early fail a mission (recorded as tried-and-failed); retry
+  is free. The limit pauses with the game. Tranquilized animals do not count as kills.
+- **Locked loadout.** The hunt starts with only the mission's weapons (a lock naming no carried weapon leaves the
+  hunter armed) and only its equipment (none listed: none). A mission whose map, animals or weapons the built
+  game's lists lack is not offered.
+- **Trophies.** The trophy room is saved only if the mission's `trophies` and the recipe-wide switch are on. With
+  them off the kills' points are not banked either; ship trophy pickups do not run.
+- **Placement.** `fixed_start`/`fixed_exit` resolution moved to `c2_formats::placement` (`Area::start_markers`,
+  `exit_markers`, `mission_entries`, `mission_exits`); multiplayer uses it and missions share it. Single-player
+  scope is missions only; regular and hardcore hunts are unchanged (they pick their own start).
+- **Menus.** `MISSIONS` is in the original PC menu next to `SURVIVAL` (not in the phone kit's menus, which have no
+  such button), opening the terminal's Missions screen; Back returns to the original menu. Offered only when the
+  pack has a playable mission and a hunter is signed in.
+- **Dinosaur pictures** come from the menu pictures the game already loads for its lists (no new asset path).
+- **Not built.** The 3DS and Wii U Missions tabs (the 3DS has no terminal; the console UI is owner-checked) and VR.
+
+## 2026-12-19 — Missions run on every platform, with easy and hard types
+
+- **Platforms.** Missions are not PC-only. PC and Android list them in the DHC OS terminal; 3DS and Wii U get a
+  Missions tab in their menus, reading the same `_WORLD.TXT` data. A mission that the 3DS memory plan cannot hold is
+  left out of the 3DS pack; the build warns, names the skipped missions and goes on. Skipped missions do not appear
+  in the 3DS list. VR keeps no missions.
+- **Types.** Easy missions cost no points. Hard missions cost points from the hunter's account (`Save::score`).
+  A hard mission costs a flat 200 plus the balance price of its locked weapons and equipment; completing a
+  mission awards no points. (Corrected above: the price is paid once, to unlock, not on each deploy.)
+- **Switches** (`[settings.world.mission_rules]`, written to `_WORLD.TXT` as `mission_rule <key> <value>` lines):
+  hard missions after every easy one (default on), hard missions open from the start (off), all missions free
+  (off), all hard missions free (off), per-tier flat price (0 / 200), recipe-wide trophies (on; off overrides every
+  mission), and the completed-bar and tried-and-failed colours (`#rrggbb`, green and red). The colours live in
+  the mission rules, not in the DHC OS theme slots, so they travel in `_WORLD.TXT` to every platform.
+- **Trophies.** A mission's own `trophies` flag defaults to off: missions are fixed challenges and make no
+  trophy-room entry unless the mission asks for one.
+- **Records.** Per hunter and mission: completed, tried-and-failed and best time, kept as `mission` lines in the
+  hunter's record (`trophy0N.rec`, `c2_core::record`), so they ride the existing pending queue, recovery and the
+  console `Card` path with no new file.
+- **3DS skip.** `c2-cook` plans each mission like a hunt on its area (`c2-3ds` `budget.rs`: its animals picked,
+  its weapons carried, its kill count as the animals wanted) and leaves out a mission that does not fit or whose
+  named kills exceed a species' plan limit; it warns and the build goes on. Equipment has no memory figure and
+  never causes a skip. The Wii U is not part of the rule.
+- **Staged landing (done: see above).** The terminal's Missions screen, the PC rows and the record are in place; the entry is
+  offered only when the platform calls `Terminal::offer_missions`, which no platform does until the mission hunt
+  (start/exit placement and play) lands.
+- **Supersedes** the earlier "no points" design in `todo/ui.md` (Phase 9) and the "terminal only" note in the
+  MODDING.md Missions section, which will be updated when the feature lands.
+- **Deferred.** The hover-tank mission in `futureplans.md` is not part of this work.
+
+## 2026-12-19 - The mission editor on the phone
+
+- **Supersedes** the missions part of "Android launcher: Advanced panels, Balance page" (2026-12-18), which kept
+  missions PC-only. The phone's Advanced tab now ends with the Missions panel (`AdvancedPanel::Missions`).
+- **Touch form** (`c2-launcher` `recipe_edit/missions_touch.rs`, used when `touch::phone()`): a searchable list of
+  cards (name, area, time of day and limit, animals, weapons, equipment, a count of validator findings), with
+  Edit, Duplicate and Remove per card (Remove asks for a second tap). One mission opens below a Back button with
+  its fields stacked: id, name, area, time of day, entry and exit points, animals, kills (count by drag or tap,
+  animal or "any of its animals"), time limit, weapons, equipment and "unlocked by". Lists are tick rows in place
+  of pop-up menus; findings are text under the fields.
+- **Same data.** It edits the PC editor's `[[settings.world.missions]]`; validation (`c2_mods::mission::check`)
+  and the add, duplicate and remove helpers are the PC editor's.
+- **Still PC-only.** The map editor: entry and exit points are drawn on the PC, and the phone picks among the
+  points already in the recipe. The per-mission map picture is not shown on the phone.
+- **Hardware check.** Listed in `testing-needed.md`; not checked on a device.
+
+## 2026-12-18 — The phone launcher opens links itself, picks files with the system picker, and edits weapon hands in full
+
+- **Links.** The Android build leaves eframe's `links` feature out, so egui's links and `open_url` do nothing on
+  the phone. `c2-launcher` `link.rs` opens a web page on the phone with a VIEW intent from the launcher's activity
+  (`phone::open_url`), and on the desktop with egui. The recipe page lists each missing download page with an
+  "Open" button, and "Open next page" steps through them one at a time. A page counts as opened once the browser
+  has it. Other egui links outside the recipe page still do nothing on the phone (update page, instance pages).
+- **Picker.** The system file picker (Storage Access Framework) is offered in the in-app chooser for file
+  requests. Java (`SafPicker.java`) copies the picked file into the app's `picked` folder, which is cleared at the
+  next pick, and the copy's path goes back to the launcher. A pick waits while
+  a job runs (an APK build reads its copy) and while another pick is pending. Folder picks stay in the chooser: a copied folder
+  would double the storage of a game or mod folder, so folder access needs a decision on copy size first.
+- **Weapon hands on the phone.** The editor is full on the phone (import, preview, Save, bake), not a reduced
+  view. Touch: a tap hides or shows the part under the finger, two fingers move together to turn the gun, and a
+  pinch zooms. The gun buttons replace the arrow keys. Supersedes the "desktop only" line of the weapon hands
+  editor decision ("The editor itself is desktop only (mouse picking)").
+- **Correction.** The hands-fix investigation of 2026-12-18 reported that `launcher-android` was 99 commits
+  behind main. It is not: `origin/launcher-android` is fully contained in `main`, so there is no branch to merge.
+
 ## 2026-12-15 — DHC OS menu colours are named slots in the recipe
 
 - **Decision.** The terminal's colours are the 19 slots of `c2_formats::dhc_theme`, overridden by
@@ -10952,6 +11110,20 @@ The third part, on the second (above): everything script API 1 has that the firs
 - **Code layout** (item 6 of the review of part 2): `c2-pc`'s `scripts/hunt_host.rs` keeps the host; its hooks (`wants`, `run_hook`) and the session (`Session`, the rules conversion, the species edits, `fights`) are in `hunt_host/hooks.rs` and `hunt_host/session.rs`; `c2-script`'s species handle is in `species.rs`. A move only, in a commit of its own.
 - **Conformance:** `core_weather` and `core_misc` run in CI with the other three. Their copies (and the other three, and `script-api-1.json`) are from the shared suite's revision that lists every base game in its test mods' `games`, so `mods.list.games` holds in C2RS too. C2RS's `.gitignore` refuses every `.wav`; one exception lets in `core_misc`'s own test beep.
 
+## 2026-12-12 — The Android launcher: one APK, two activities, one process each
+
+`c2-launcher` runs on Android as the app's icon, over the game's own package, so a phone holds one app that lists instances and plays them (MP-4). Choices:
+
+- **Two activities, two processes.** A winit event loop runs once per process, so the launcher (eframe) is `android:process=":launcher"` and the game stays the platform `NativeActivity`. `android_main` picks by process name. With `hasCode="false"` the manifest cannot hold two components, as they cannot share the class name `android.app.NativeActivity`; the launcher's component is a one-line `NativeActivity` subclass (`android-ver/java/`) built to a dex by `build-apk.sh` (`javac`, `d8`). This ends the Java-free manifest; nothing else of the app is Java. Android has no other way to start a second NativeActivity of one package.
+- **Starting a game.** The launcher writes the instance's `c2-pc play` arguments to `files/launch-args.txt` and starts the game activity over JNI (`Intent.setClassName`); the game reads and deletes the file and adds the phone flags (`--mobile-menu` or `--dhc-only`, `--max-picks`) for the game it names. A start with no file is the earlier behaviour: `files/game/`, or **Get from PC**. The old dev `args.txt` still wins. The file is an interim for selection by intent extras.
+- **One icon.** The game activity is no longer an icon (`exported="false"`); the launcher's **Play the installed game** and **Get a game from the PC** cover the earlier use. Per-instance apps the desktop launcher builds keep the single-activity manifest (`AndroidManifest.instance.xml`, same version), so they are unchanged.
+- **Phone mode** (`Mode::Phone`): Play, Play Vanilla, instance list and editing of Base game and Add-ons; no builds for other devices, VR, tools folder, LAN sharing or the Balance and Advanced pages (wide tables; their settings stay in the recipe). `find_tool` finds nothing on Android, so no external program is run.
+- **Weapon hands editor** (`recipe_edit/hands*.rs`, a mouse-driven 3D picker) is the default-on `hands-editor` feature of `c2-launcher`, off in the Android build. Recipes keep their `[[settings.hands]]` entries; the hands are still baked into packages (`hands.rs`) and read by the game.
+- **File pickers.** `rfd` has no Android backend, so `pick::FileDialog` is `rfd` on desktop and a stub on Android that finds nothing. The Storage Access Framework picker (copying the picked document into the app's folder) is not built.
+- **eframe on Android** takes `default-features = false` with `android-native-activity`, `default_fonts` and `wgpu`: its defaults need GameActivity (`accesskit`) or a desktop. The game side uses NativeActivity, so the launcher must too.
+- **Script mods use the app's `scripts` folder.** `scripts::dir()` is the one place that picks the folder: `PhoneHost.scripts` (`files/scripts`, from `c2_android::scripts_dir`, the folder the game reads) on the phone, `<data>/scripts` on desktop. Settings shows the panel whenever the launcher plays (`Mode::plays`), with `touch::SCRIPT_MODS_HELP` for the phone.
+- **Release signing.** `build-apk.sh` signs with `C2RS_KEYSTORE` (`C2RS_KEY_ALIAS`, `C2RS_KS_PASS`, `C2RS_KEY_PASS`, read by `apksigner` from the environment) and falls back to the debug key for local builds. CI decodes a base64 keystore secret into the runner's temporary folder and removes it after the step. No key is in the tree.
+
 ## 2026-12-13 - Script mods, part 4: the review's last notes, smaller files, the launcher
 
 The fourth and last part of script API 1 in C2RS: the six notes from the review of part 3, a move-only split of the five files that had grown well past the size of the others, script mods in the launcher, and a check of the Android build.
@@ -10974,7 +11146,7 @@ Multiplayer plays C2RS with the shared network library's protocol. This entry re
 
 - **Crate and feature: `c2-multiplayer`.** `net` already names the pack-identity module of the LAN transfer (MP-1), so the new code does not use it. The adapter crate and the `c2-pc` feature are added with the first phase that links the library, after the maintainer approves the new crate (`docs/DEVELOPMENT.md` section 8). No phase before that adds a crate, a dependency or network code.
 - **Lua ids are wire-only.** Script mods keep the ids they have today (`c2:t-rex`, a name-based id); the adapter maps species, weapons and maps to the canonical names of the protocol at the network boundary, and the protocol's aliases accept the names C2RS has.
-- **The host sets the rules of a session.** Gameplay options (predation, eco, ammo, sway, teleport, run speed, survival, hardcore, balance files, the day cycle, pausing) are decided by the host, not by each player: movement of the protocol's session mode, no day cycle, no pausing the session's tick, teleport and sway changes off, 3DS-friendly off, survival and hardcore off. A session refuses add-ons, script mods and balance files until the protocol's mod support exists in C2RS.
+- **The host sets the rules of a session.** Gameplay options (predation, eco, ammo, sway, teleport, run speed, survival, hardcore, balance files, the day cycle, pausing) are decided by the host, not by each player: movement of the protocol's session mode, no day cycle, no pausing the session's tick, teleport and sway changes off, 3DS-friendly off, survival and hardcore off. A session refuses add-ons, script mods and balance files until the protocol's mod support exists in C2RS. The refusal is said where the player can act on it: the multiplayer menu shows the reason and hosts, joins and observes nothing, and the launcher warns when multiplayer is on with balance changes.
 - **Wii U is out of scope for now:** multiplayer is PC first, then Android. The earlier MP-8 line ("PC first, then Android and Wii U") is superseded; the Wii U is revisited later. The consoles still compile the shared `c2-core`, so every change there keeps the single-hunter path equal in behaviour and in cost.
 - **Release (superseded 2026-12-14, see "Release plan" below):** it ships with the Lua script mods in the next release only if the library is published by then; otherwise the groundwork phases (ungated conversion, puppet flag, uids, ungated look and synthetic writer) ship alone, or the release waits. Decided when the library's state is known.
 - **Terminology:** "World" stays the user-facing name of a map group. The protocol and its library use "world" for other things (a setting class, the weather record, `world_at`); the adapter maps them, and no C2RS identifier or UI text calls them worlds. `_WORLD.TXT` and `c2_formats::world` keep their names.
@@ -11169,3 +11341,541 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
   picture: there are no game folders to take one from. **+ Other game** is above the grid beside
   **+ New instance**, and stays in the New box, which shows only when there is neither an instance nor another
   game.
+
+## Remote hunters are drawn with a runtime-skinned hunter model
+
+- The public repository holds the skeleton and clip code (`c2_multiplayer::rig`): a fixed humanoid joint set, its
+  placement from the mesh's proportions, and procedural joint angles for the shared figure's clips (idle, walk,
+  run, crouch, swim, fall, aim, shoot, reload, call, binoculars, die, dead), keyed by the figure clip and time
+  from the net layer, so every player sees the same pose.
+- The mesh is the game's own `HUNTER1.CAR`, read at runtime from the player's own install when a multiplayer hunt
+  loads. It is not committed, shipped or copied into any tracked file.
+- The skin (which joints move each vertex, and by how much) is computed at model load: each vertex follows its
+  nearest bones in the rest pose, blended near a joint. No stored skin map is needed. A mesh that is not shaped
+  like a standing person is refused.
+- When the file is missing, fails to load or is refused, no model is drawn and the small marker remains the
+  fallback; it also stands in for a hunter beyond the model's draw range.
+- The vanilla model carries only death clips, so the other clips are procedural rather than recorded. The
+  existing `HFIG` UV skin map and `figure::bake_*` code are not used by this path.
+- The host derives its remote hunters' clips from their newest states and accepted shots; clients take them from
+  the net layer's sample buffer, so a client sees the host's hunter too.
+
+## 2026-12-17 - Multiplayer P2: sounds, spectating, moderation, recipe check
+
+- Species are marked explicit-sound in the session id table, so the host sends each creature sound (at most eight a
+  tick, from its own audio events) and clients derive none from clips. Lightning from the host's scripts is sent as
+  a strike; the client draws the bolt and plays thunder by its own distance from it.
+- A dead session hunter watches the living ones from behind (`,` and `.`, or taps on the screen's sides); the
+  respawn flow is unchanged. With respawn off the hunt stays open until the player confirms the exit.
+- The host's player panel (F6, or PLAYERS in touch mode) mutes, kicks and bans through the hnet host controls;
+  kicks and bans need a second request.
+- Recipes work in sessions when both sides run the same one (content mods are allowed; `--mod` script mods and
+  balance files stay refused). The hunter compares the host's id table with its own after joining and leaves with a
+  clear message when a dinosaur is missing or a weapon sits in another place. No recipe hash exists in the lobby; the
+  check cannot see equal ids with different stats.
+
+## 2026-12-17 - Multiplayer review fixes
+
+- A session hunter's death does not run through the single-player end of a hunt (the end screens, a restart or
+  returning to the menu). The hunt stays open, waits for the host to let the hunter back in, then `Hunt::revive`
+  puts the hunter at its drop point under the respawn shield with the herd, time and score kept. Only a confirmed
+  exit or the results end it.
+- A death the hunt ran itself (a host creature's kill reaching a client) is reported to the host from the life
+  machine, not from the event queue, so the report cannot miss a frame.
+- Wire creature ids are the herd's stable uids; the host maps them with `index_of_uid`, never slot plus one.
+- Supply drops are forced on in every session Start. A client refuses a second call inside the host's interval
+  (`SUPPLY_INTERVAL_MS`, 10 s) before sending it.
+- Kills are shown once, in the kill feed; the chat copies ("Kill confirmed", the host's "killed" line) are dropped.
+
+## 2026-12-17 — Remote hunter model: found through `_RES.TXT`, range follows the view
+
+- Standalone packs (Anachronous and others) ship the hunter as `MODELS\hunter.car`, named by the AI 0 character
+  in `_RES.TXT`, and have no `HUNTER1.CAR`. The multiplayer figure loader now reads that file first and falls
+  back to `HUNTER1.CAR`, the same way the hunt resolves its own hunter.
+- A hunter is drawn as the model out to the view distance (at least 3000 units), so a hunter that is visible
+  with a long view distance is no longer the marker.
+
+## 2026-12-17 — Local hunter's legs in first person (multiplayer builds)
+
+- Looking down on foot shows the local hunter's legs: the leg faces of the remote hunter model (faces whose
+  vertices follow a thigh, shin or foot bone, plus the pelvis below the hip), posed from the local stance and
+  speed through the shared clip table (NETWORK 8.10). They fade in between 0.35 and 0.5 rad of downward pitch
+  and are hidden in binoculars and scope, when following a creature, dead, swimming or underwater.
+- The rig lives in the feature-gated `c2-multiplayer`, so the legs exist only in builds with `multiplayer` and
+  need a session's loaded hunter model. Single player has none until the rig moves into a shared crate.
+
+## 2026-12-17 — Touch control themes and the drawn default
+
+- The touch controls take their pictures from one `TouchTheme` with three sources: the phone game's art
+  (`Apk`), a sprite sheet (`Sheet`) and buttons drawn in code with text labels (`Drawn`). Layout and hit areas
+  (`touch_geom`, `touch_layout`) are shared, so every source draws where the touch answers.
+- The sheet spec, checks, bare-PNG import, drawn buttons and the generated template live in
+  `c2_formats::touch_theme` (feature `touch-theme`, off for the consoles) so the launchers use the same code as
+  the game. Drawing to the screen is `c2-pc`'s `touch_theme`.
+- Sheet spec v1: 1024x1024 or 2048x2048 PNG; the normal row uses the APK `GUI` atlas's own regions; the pressed
+  row is ours, below it (the pressed state is a picture, not only an alpha). One weapon region for every weapon
+  (the game draws the number). A transparent region falls back to the drawn button. A bare `.png` is accepted and
+  wrapped into a theme folder; `.zip` is later.
+- A theme is `<data folder>/touch-themes/<id>/` (`theme.toml`, `sheet.png`), shared by all instances; the game
+  finds it beside the `instances` folder. The choice is the instance's `touch_theme` setting in `c2rs.cfg`, else
+  `touch-themes/default.txt` (the default for all instances, written by the launcher), else the game's own:
+  the APK's art when the game has it, otherwise drawn. A name that is not installed counts as unset.
+- A PC-origin game on Android gets the touch hunt with drawn buttons (the gate is "has the kit or is Android",
+  `touch_theme::kitless_touch`). The touch settings rows show there too. The map button sits at the compass's
+  place, the weapon button taps to the next gun and holds for the picker (as the phone's), the pickers are drawn
+  hexagons with names instead of pictures. The DHC OS screens remain the pause, exit and settings menu, as for
+  every Android game built from a PC install; its MENU tab gives way to the drawn one.
+- Themes are never shipped or exported with instances; art repainted from the APK is for personal use.
+
+## Multiplayer drop points stay on dry land
+
+A map with no `_WORLD.TXT` spawn markers used to drop every hunter at cell (0, 0), the map corner, which can be open water. Drop points now come from the map's own landing cells (the original game's start spots, `OMap` 254), shuffled by the hunt seed. Marker and landing positions move to the nearest dry cell that has dry neighbours, and fall back to the nearest dry cell to the map centre. Dry means no water flag, no water index, not `NO_WAY`, and inside the walkable cell range.
+
+## Main-menu actions and region ids
+
+`menu/actions.rs` holds `MainAction`, `MenuEntry` and `region_action(kit, region)`, the one place that maps board region ids to actions. The original `MAIN_MAP.RAW` uses 1 to 6 (hunt, options, trophy, credits, quit, statistics); MEE 1.2 maps add 7 (survival) and 8 (multiplayer), and the phone kit's boards use 7 (survive), 8 (more) and 9 (back). Without the kit, 8 now routes to multiplayer instead of opening the empty MORE page. Clicks on an action the game does not offer (no survival, multiplayer off) are ignored. The survival and multiplayer rectangles drawn over boards that have no region for them still work as before.
+
+`hardcore_applies()` asks `hardcore_entry()` (whether the menu has its own Hardcore Hunt entry) instead of the terminal look directly. Only the terminal has such an entry, so behaviour is unchanged: the original and phone menus, and `--classic`, keep applying an instance's hardcore ruleset to every hunt. A classic or phone Hardcore Hunt button is not added: it would change the instance-locked ruleset those menus preserve. `LuaMods`, `Missions` and `Custom` are reserved actions that no menu offers yet.
+
+## First-run source folders
+
+The launcher asks once where the player's own copies of the four base games are (`c2-launcher` `sources`, `app/sources.rs`): Carnivores 2 (PC folder), Ice Age (PC folder), Dinosaur Hunter (APK) and Ice Age (APK), by tile (drop or Choose a path) or by one source folder scanned up to three folders deep (hidden folders and links skipped, 20,000 entries at most). The launcher reads and hash-checks; it never copies game files. The same code runs on the phone launcher (`Mode::Phone`, the in-app chooser answers the path requests), so the Android launcher has the same welcome, confirm and repair screens.
+
+- **Recognition is by content.** A PC folder is Ice Age by its rules (`is_ice_age_dir`), else Carnivores 2; it counts as verified when `check_game` matches the pinned `recipes/bases/*.toml` list. An APK is recognised by its pinned `sha256`; hashing runs as a background job. A game named on the wrong tile is accepted under its own title with a note. An APK of an unknown version named on its own tile is used as chosen (unverified); an unknown APK found by a scan is not listed.
+- **A confirm step comes before anything is created.** Every game found has a Yes/No switch; only the games switched Yes get an instance and a remembered path. A game an instance already plays starts No. Nothing is created automatically.
+- **One folder, two titles is accepted once.** Paths are de-duplicated by canonical path; the extra tile is noted, not rejected.
+- **Remembered paths** are `Config::sources` in `launcher.toml` (an APK also keeps its size). The remembered APK is a build-only overlay for Android builds (`Sources::android_overlay`, offered as "Use my remembered APK" beside "Select Android APK now"); it is never applied to Windows, 3DS or Wii U builds, and the PC base is never copied into an APK build (the APK overlay stays the `HUNTDAT/MOBILE` model).
+- **Repair prompt.** At start, a remembered path that is missing, or an APK whose size changed, or a folder with no `HUNTDAT`, raises a prompt: Choose a new path, Remove, or Ask me later (session only). Nothing is cleared silently. APKs are not re-hashed at start.
+- **Existing users skip the welcome page.** "Existing" means the data folder already held launcher settings or saves (`update_notice::new_player`), not "has instances": bundled recipes mean everyone has instances. They see one pop-up, "Hey, there's been a ton of updates. Check out what's new?", whose button shows the newest section of `CHANGELOG.md` (compiled in, so it works offline and on the phone). Its marker is a `notices_seen` entry, so a new player never sees it. Settings > Folders reopens the welcome page.
+- **Other is a Play entry only (for now).** A scan lists stand-alone mods (a folder with `HUNTDAT`, a `.exe` beside it, files differing from the original) as `OtherGame` entries, switched Yes/No like the rest. They are not a build base in this change. A stand-alone's `HUNTDAT` is already a full game the build pipeline can read, and a recipe can already name one as its base (`Base.credit`/`url`, hash list) for builds; the first-run screen does not set that up, because a third-party game as a base carries its own redistribution terms and needs its hash list and credit written by the recipe author, which a folder name cannot supply. Making Other a base later means: a hash list per game (or a `pin_game` of the folder), `RecipeUse.game` pointing at it, and a confirm toggle "Use as a base game".
+- **Wording** for these screens is in `source_text.rs` only, so a translation pass changes one module.
+
+## Product name: C2RS Hunter Engine
+
+The product is **C2RS Hunter Engine**, shortened to **C2RS** where space is short: launcher and game window titles, the in-game menu title, the 3DS CIA title ("C2RS (homebrew) - name"), the Wii U package author, the OpenXR application name, the Steam Deck desktop entry and the README H1. "Carnivores 2" stays only in descriptive text, such as the site headline and page-title suffix ("Carnivores 2, rebuilt in Rust to expand what was originally capable"). Third-party game and mod titles, and the base game's name in code, data and recipes, are unchanged. The Android label (`c2rs`) and the site title ("C2RS Hunter Engine") already used this name. An existing Steam Deck install keeps its old desktop entry until the installer is run again, and a non-Steam shortcut already added to Steam keeps its old title.
+
+## 2026-12-18 — Script-mod refusal is one shared rule in c2-mods
+
+- **Decision.** The 3DS and Wii U builders refuse script-mod instances (the 2026-12-12 "Script mods (Lua)"
+  entry said they should). The rule is `c2_mods::script_mod` (`script_mod_reason`, `refusal`): a folder or
+  `.zip` is a script mod when its root, or the one folder it is wrapped in, has `main.lua` or `mod.json`, or a
+  `scripts/` folder with a `.lua` file or a folder holding `main.lua` or `mod.json`. The launcher
+  (`console_script_mod_blocker`, `RecipeInput::new`) and `c2-cook` call it; the two earlier copies are removed.
+- **Covered.** `.zip` mods are checked by archive entry names. `c2-cook --recipe` refuses the game, the
+  recipe's own overlays and each mod folder or `.zip` found under `--mods`, before any pack work. The launcher's
+  global `scripts/` folder does not block a build; consoles never run it. Per-instance scripts (SCRIPTS-SCAN)
+  must call the same function.
+- **Tests.** Synthetic folders, zips and recipe-found roots written at test time (`c2-mods`, `c2-cook`).
+
+## 2026-12-18 — glTF models: converted to `.CAR`, `.glb` with embedded PNG only
+
+- **Decision.** glTF is converted into the existing `.CAR` model type (`c2_formats::car::Car`), as the mobile
+  import already does (`mobile.rs`, `car_from`). The renderer, cooker and consoles take the result unchanged.
+- **Subset.** Binary `.glb` only, with embedded buffers and a PNG base-colour texture; triangles;
+  `POSITION`, `TEXCOORD_0` and indices. External `.gltf`, JPEG, KTX2/Basis, Draco and meshopt are refused with
+  a clear error. Z is flipped on conversion (glTF is right-handed, +Y up), with a test pinning handedness.
+- **Where.** A std-only `gltf` feature on `c2-formats`, so the 3DS build of `c2-formats` stays `no_std`. The
+  cooker parses glTF on the PC; consoles never see it.
+- **Reader.** A small own reader on the existing `serde_json` and `png` dependencies. The `gltf` crate is not
+  added.
+- **Conversion details.** `c2_formats::gltf::car_from_glb` applies node transforms, multiplies by
+  `Options::scale` (default 1.0; the game-unit scale is set by the caller), flips z and swaps two corners of
+  each triangle so front faces stay front. The texture goes through the phone import's `car_texture` (256
+  wide, RGB555); UVs clamp to the texture. The result has no animations; skins and clips are ignored.
+
+### Proposed, not confirmed by the owner
+
+- **HD textures scope:** model skins only, native size up to 1024x1024, on PC, Android and VR; terrain and
+  object skins keep their sizes; consoles downscale at cook time.
+- **CC0 hunter figure:** not vendored. It is read from a player-supplied folder; tests use a synthetic figure
+  until vendoring is approved.
+- **Animations:** baked into `Car` frames under the cooker's `anim_kb` cap; revisit after the hunter figure
+  with vertex counts measured locally.
+
+## 2026-12-18 - Android launcher: multiplayer switch; survival and DHC OS settings already exist
+- **Multiplayer on the phone is a launcher setting, off by default.** `Config::phone_multiplayer` (Settings > Multiplayer, Android only) decides whether the instance editor's Base game page shows the Multiplayer panel; the PC launcher always shows it. The per-instance choice stays `[settings] enable_multiplayer` in the recipe.
+- **No new recipe keys for survival.** Survival on/off is `[settings] offer_survival` and budget or scripted waves is `[settings.rules.survival] waves`, both already on the Base game page (shared with the phone). A game built from an APK always offers survival.
+- **The DHC OS menu is still the game-wide `dhc_terminal` switch**, not a per-instance recipe field. A per-instance choice needs a new `Lock` (c2-formats, c2-mods, c2-core options, c2-pc `instance_rules`) so the game applies it; not done here.
+
+## 2026-12-18 - Phone touch hunt: rounds move to a bottom corner
+
+- **Decision.** On the phone's touch layout the bullet pictures are drawn in the bottom right corner, not the top
+  left, where the menu tab and the compass sit. With the lefty layout they go bottom left, because the move stick
+  is then at the bottom right. The count setting (`ammo_count`) is unchanged: it stays on the weapon button.
+- **Where.** `HuntView::touch_rounds_to_corner` (`hunt_view/touch_draw.rs`) shifts the rounds' sprites after the
+  weapon draws them; the survival wave box keeps its top left place, measured before the shift.
+- **Not verified on a device yet.** The placement is checked by a unit test of the shift only; the phone check is
+  in `todo/testingrequired/pc-windows-android.md`.
+
+## 2026-12-18 - Phone touch hunt: the 3D compass rises clear of the rounds
+
+- **Decision.** On the touch layout the 3D compass (`COMPAS.3DF`, bottom right in the game) is raised by
+  `gauges::TOUCH_LIFT` (0.05 of the height). The rounds now sit in that corner, and the lower edge of the
+  compass overlapped them. The desktop game's position and the wind indicator are unchanged.
+- **Where.** `Gauges::draw` takes the lift; `HuntView::draw_world` passes it when `touch.on`.
+
+## 2026-12-18 - Android launcher: Advanced panels, Balance page, secret animals in the Variant manager
+
+- **Advanced tab on the phone.** Shows base game parts, mobile card layout, times of day, locked settings, scuba
+  gear and weapon restrictions. It has no Settings switch on the phone (`settings::has_advanced_switch`). The other
+  panels stay PC-only: spawn rules, hands, predation, behaviour, flee, hunt, world, ecosystem, DHC OS and missions.
+- **Balance tab on the phone.** Shows the balance editor in phone form: stacked item cards, number fields that a drag
+  or a tap changes (touch height), visible hints in place of hover text, and the PC-or-phone rules choice.
+- **Balance reaches the phone's game.** `balance_args` writes the editor's edits to `balance.toml`; the Android
+  package copies it to `files/`, and `c2-android` passes `--balance` to `c2-pc play`, which builds the pack with
+  the prices and scores applied. Checked in code only; a hardware check is listed in `todo/testingrequired`.
+- **Secret animals and "not in the hunt menu" moved to the Variant manager.** Both are set per dinosaur there, and
+  the `[settings.rules]` data is unchanged.
+- **Hints on the phone.** Locked settings and scuba gear show their hint as text under the control, not on hover.
+
+## 2026-12-18 - Wii U menu picks widened to the 3DS limit
+
+- **Limit.** The 3DS offers up to `Bits::LEN` (512) animals and any number of weapons, and plans up to 256 picked
+  characters per hunt. The Wii U menu held 64 animals and 32 weapons in `u64`/`u32` masks. `HuntChoice` now carries
+  `PickMask` (512 bits, `uint64_t[8]`) for both; the C header, ABI offset tables and size check (240 bytes) follow.
+- **Local.** The Wii U keeps its own mask (`pick_mask.rs`) and does not depend on the shared `Bits` width. The 3DS
+  limits are unchanged. Settings files write the mask as `:`-joined words and still read an old single number.
+
+
+## Menu animal bitset is 1024 bits (1014 slots)
+
+`c2_formats::bits::Bits` holds 1024 bits. Menu animals use call ids 10..1023 (1014 slots), and `MAX_CALL` is 1024.
+The PC weapon list (menu choice, `HuntSetup`, last-hunt recall, multiplayer loadout) uses the same `Bits`, so the
+weapon limit is 1024 rather than 128. Characters per hunt stay at 256 (`MEE_MAX_CHARS`) until the setting that raises
+it lands. The 3DS offer count and its 256 cap are unchanged. Save formats, the trophy file and network packets are
+unchanged.
+
+## 2026-12-19 - Lua pattern functions get a step budget
+
+- **Problem.** `string.find`, `match`, `gmatch` and `gsub` run in one C call, which the instruction-count hook cannot
+  interrupt, so a backtracking pattern on a long string hung the game.
+- **Decision.** The four functions in the state's `string` table (which the string methods and every mod's copy use)
+  are wrapped. Before the real call, `c2-script/src/pattern.rs` runs a Rust copy of Lua's matcher over the same search
+  with a 20 million step budget and raises a script error when it is spent. A subject-length cap was rejected: the
+  cost is exponential in the pattern, so no length cap is both safe and generous. A full Rust reimplementation of
+  the four functions was rejected as larger and riskier: the original function still produces every result.
+- **Cost.** A search that fits the budget runs twice (probe, then the original, which takes no more steps than the
+  probe). Plain `find` and patterns without special characters skip the probe. A pattern the probe finds malformed
+  is left to the original function to report. A `gmatch` probes the whole subject when created.
+
+## 2026-12-19 - Missions move into the classic board's MORE page
+
+- **Decision.** The classic (original-art) PC board's `MISSIONS` button leaves the stack next to `SURVIVAL`. A `MORE`
+  button takes the last place of the same overlay stack (the art has no free region: ids 1 to 6 are used, 7 and 8 are
+  survival and multiplayer, and the kit's MORE art belongs to the phone board). It opens an overlay page of `MISSIONS`
+  and `BACK`; Esc or a click outside closes it. The DHC OS terminal keeps its own Missions entry.
+- **Rule.** Unlike the kit's MORE page (always holds statistics and options), the classic page is offered only when
+  the pack has a playable mission, so it never holds `BACK` alone. Later entries (Lua mods) can join the page.
+
+## 2026-12-19 - The 3DS Missions tab
+
+Context: the owner moved missions onto the 3DS for v1.0. The 3DS has no DHC OS terminal screen for them and its
+title page is already six or seven buttons.
+
+Decision: a `MISSIONS` button on the title page, in both looks, shown only when the pack's `_WORLD.TXT` has a mission
+the menu's lists can play (`Missions::retain_playable`, after the cooker's skip). It is a title button, not a sub-list:
+the title layout already breaks into two columns past six buttons. The screen is drawn in the terminal's colours in
+both looks (one draw path); its logic and places are `menu/missions_view.rs`, tested on the host through `c2-cook`.
+Rules, account and records are `c2_core::dhc::missions` and the hunter's record (`trophy0N.rec`), so the unlock, the
+per-hunter "Hide next time" and the completed, failed and best-time lines are the same as on PC. The unlock debits
+`Save::score` and writes the save and the record line together through `save::hunt_end`, so a failed write is kept
+and retried. The rows hold text only (no per-row picture): the focused mission's animal picture is on the top screen,
+greyed once the mission is completed.
+
+A mission starts a hunt with the loadout locked from the catalog (`Missions::loadout`) and the `MissionPlan` on the
+3DS `Setup`; the hunt reads the plan (`Hunt::start_mission`, the entry cell) and its end records the result in the
+hunt's record as on PC. Mission hunts are not charged against the hunt's points, but they set the hunter's accessory
+choice (camouflage, radar, scent) in the save as a normal hunt does. A mission whose trophies are off keeps the trophy
+room as it was on both 3DS hunt endings (`Hunt::saves_room`; the shared console ending now checks it too).
+
+Consequences: the 3DS mission hunt has no progress or time-left HUD yet; the Wii U tab is a separate build.
+
+## 2026-12-19 - The launcher lists the 3DS's skipped missions
+
+Context: the 3DS build leaves out the missions its memory plan cannot hold and named them only in the cooker's
+output. The launcher (stable Rust) cannot link `c2-cook` (nightly).
+
+Decision: the cooker writes the list to a plain file (`--skip-list FILE`: `id`, `title`, `area`, `reason`, tab
+separated; empty when none) and `--skip-list-only` stops there, writing no pack. Before a 3DS build the launcher runs
+the cooker that way once per pack it will cook, merges the lists (`skip_list.rs`) and, when any mission is skipped,
+asks: Build without them, or Cancel. An empty list starts the build as before. A check that fails leaves the list
+empty, so the build itself reports the error. Because the check is the cooker's own rule, the list and the real
+build never disagree.
+
+Consequences: the check repeats the cook's work up to the plan (the launcher runs it once per pack), so a build with
+skipped missions asks only after that time.
+
+## 2026-12-19 - Map-based pre-hunt mission checks
+
+Decision: the mission validator reads the built game's maps (`c2_mods::mission_map`, loaded by
+`Names::load_maps` for the areas missions use) and warns when an entry or exit is on water (the map file's `WATER`
+cell flag, as the overview reads it) or on ground too steep to stand on, and when a kill names an animal the area's
+spawn tables never place. Steep is a height step of 4 or more (`STEEP_STEP`) to a neighbouring cell: 4 steps of
+`H_SCALE` 64 equal one 256-unit cell, 45 degrees, where the player's slide starts. Spawn tables exist only in the
+dialect `_RES.TXT`; the original's animals are placed by the pick, so that check is skipped there, and an animal with
+no tables of its own counts as placed. Tables are read for every time of day with every menu slot picked, so a
+condition on the pick never causes a false warning.
+
+Left out: ammunition against the kill count. The game's data states no ammunition total per weapon (a weapon has a
+magazine size only), so any figure would be a guess.
+
+Missing maps: the checks run only when `Names::maps` holds the area; a game or area without a readable map is not
+checked, with no warning. The recipe editor's names (from the balance lists) carry no maps, so the editor does not
+show these warnings; `c2-pc` shows them when it builds a recipe.
+
+
+## 2026-12-19 - Multiplayer: a scoped weapon is held as the rifle
+
+Decision: a remote hunter holding a scoped weapon (`optic` in `_RES.TXT`, the sniper) holds the game's rifle model
+(`rifle.car`, `SCOPED_STAND_IN` in `net/held_weapons.rs`) in place of the weapon's own file. The sniper's file,
+`SNIPER.CAR`, is the flat scope overlay with no gun in it, so drawing it in the hand showed a floating plane. The
+rifle is the only stand-in for now: every scoped weapon is held as it, and the hands come off the rifle's model the
+same way as any other gun (the shared mask, the ready pose).
+
+Left out: a per-weapon stand-in (each scoped weapon with its own gun model). A recipe whose game data has no
+`rifle.car` leaves its scoped weapons held by nothing, as before.
+
+Status: checked by tests only (`held_weapons::tests`, including the original game's sniper against its rifle). A
+live check on a remote sniper holder, aiming and firing, is still open.
+
+## Android plays a PC game on the classic board
+
+Decision: the Android app starts a game that has the PC's menu pictures (`HUNTDAT/MENU/MENUM.TGA`) and no phone kit
+(`HUNTDAT/MOBILE`) on the PC's classic board, as the PC does, instead of locking it into the DHC OS terminal. The
+kit still decides first (`--mobile-menu`); only a game with neither keeps `--dhc-only`. The launcher's Android build
+check accepts a base with the PC menu pictures, so such an instance no longer needs the APK overlay.
+
+- Touch: the menus already read a touch as the mouse. A touch that misses a button lands on the nearest region within
+  20 canvas pixels (`Board::snap`, `TOUCH_REACH`): the PC's smallest buttons are 34 canvas px tall, and at 1.8x letterbox on a 1080p phone that is about 4 mm, so the reach brings a finger's target to about 9 mm. The figure assumes a 6-inch 1080p screen and is untested on one. The game activity is locked to
+  landscape (`screenOrientation="landscape"` in both manifests, one direction; the launcher activity is unchanged), and
+  the board keeps its letterbox; there is no portrait layout.
+- Controller: the Android loop feeds the same pad pointer as the PC (`pad_cursor`: stick moves the arrow, A clicks, B is
+  Escape, + is Enter, D-pad scrolls and moves the focus). No new input path.
+- Advisory: the first start of the PC menu shows a notice (`--pc-menu-advisory FILE`) that the PC menu can be awkward
+  on a touch screen, with OK and "Don't show again". The second writes `pc-menu-advisory-hidden` in the app's files
+  folder. It closes with a tap or A / B.
+- Art: the player's own PC menu pictures are copied into the app's game folder or sent with Get from PC. They are
+  not in the repository or the released APK. An APK the player builds from a PC base with its own menu pictures
+  carries them, which is accepted: the files are supplied by the player and nothing is redistributed.
+
+Status: host unit tests only (launch selection, advisory input, snap, launcher check) and a compile check for
+`aarch64-linux-android`. Not run on a phone.
+
+## 2026-12-19 - Per-weapon grip for held guns
+
+Decision: where a held gun sits in a hand is a per-model `grip <forward> <up> <scale>` rule of `_HANDS.TXT`
+(`c2_formats::hands::Grip`, a `Rule`), keyed by the `.CAR`'s SHA-256 like every hand rule. `forward` and `up` are
+whole model units (along the barrel from the view model's camera end; above the model's origin), `scale` is a whole
+percent of the view model's size; the last line wins; offsets beyond 2000 or a scale outside 5-400 skip the line.
+Whole numbers keep `Rule` comparable and the file exact on a round trip. The recipe carries it as
+`grip = { forward, up, scale }` in `[[settings.hands]]` (`c2_mods::hands::GripEntry`; a missing key is the default's
+value, the whole key left out keeps the game's). Precedence is the hands rules' own: the mods', the player's
+`hands.txt`, the recipe's. `net/held_weapons.rs` takes the rule for the model, else the original gun's built-in grip
+(`c2_core::hands::vanilla_grip`, by file name), else `Grip::DEFAULT` (150, -35, 55%: the constants it began with). A
+scoped weapon, held as the rifle, takes the rifle's grip.
+
+Built-in values: the pistol is 200, -60, 55%, measured from its ready pose (the hand bones sit at z -195 to -210,
+y -54 to -69 in view-model space). The rifle, shotgun and dbsgun are 150, -35, 45% and the crossbow 95, -25, 55%:
+ESTIMATES. The long guns' recognised hand is the fore-hand and the trigger hand is not marked in the model, and the
+crossbow has no arms; the 45% size follows the report that the long guns were about the hunter's height at 55%. All
+need an eyes-on check in a live session.
+
+Preview surface: the held-in-hand preview with sliders belongs in the launcher's recipe hands screen
+(`recipe_edit/hands_*`), not in the `c2-pc` hands editor. The grip is a property the recipe author fixes for
+everyone who builds the recipe (as the hand rules are), and the launcher's screen is what writes
+`[[settings.hands]]`; `c2-pc`'s editor writes the player's own `hands.txt`, which the same rule already honours.
+Because the rule, the file and the recipe field are the same wherever it is edited, the preview can be added later
+without changing the format; editing a model's other rules keeps its `grip` rule in both editors.
+
+Left out: the preview UI itself.
+## 2026-12-19 - Classic menu: OPTIONS becomes MORE, by mirror-tiling
+
+The classic main board's OPTIONS button (region 2 of `MAIN_MAP.RAW`) is replaced with MORE so the baked
+four-to-five-button art can reach more entries. `menu/patch.rs` does it at load time, in memory only (nothing is written
+to the game folder), on `MENUM`, `MENUM_ON` and `MENUS` alike (Statistics swaps the base picture, so an unpatched
+`MENUS` would bring OPTIONS back).
+
+- **Erase by vertical margin-strip mirror-tiling, not blur.** The wording is found from the idle/hover difference
+  inside region 2 (a left medallion is split off by its gap). A clean strip right of the text (else left, else the rows
+  above and below) is mirrored and tiled across it with a 3 px seam. Blur would smear the bright lettering into a halo
+  and ghost the hover glow; mirroring keeps the bevels, shading and grain.
+- **MORE** is stamped with Cinzel (SIL OFL 1.1, vendored under `c2-pc/assets/fonts/` with its licence, listed in the
+  release's third-party notices), rasterised with `ab_glyph` at weight 800 (variable font), as tall as the old
+  capitals, in the idle and hover colours sampled from the old wording, aligned as it was. The weight is a match for
+  the heavy original; it is flat where the original lettering is bevelled.
+- **Confidence checks:** no region 2, fill under 0.85, too few differing pixels or no clean strip leave the art as it is
+  and draw a MORE badge over the region instead.
+- **MORE page** (classic board): superseded below by the relettered-board page.
+- **Not patched:** `--classic` (Play Vanilla, the original menu), the phone's kit menus and the options-only screen.
+  The baked MEE regions 7 and 8 (survival, multiplayer) are untouched.
+
+## 2026-12-19 - Classic MORE page: the main board, relettered
+
+The MORE page is no longer a dim overlay. It is the main board's own art with its five buttons relettered by the same
+erase-and-stamp as OPTIONS to MORE (`patch.rs`, in memory only), so it looks like the main menu. Slot = the main board's
+button position (regions 1 to 5): OPTIONS, SURVIVAL, HARDCORE HUNT, MISSIONS, GO BACK. GO BACK (and Escape) returns to the
+main board.
+
+- **Dynamic by offer.** Survival, Hardcore Hunt (`hardcore_entry && hardcore_rules`) and Missions each fill their slot
+  when offered; otherwise the slot is blank (erased art, no label, no hit area, no hover light). With all three off there
+  is no MORE: the main board uses the untouched vanilla art and shows OPTIONS in region 2.
+- **Options stays on the page** even when only Survival is offered, with GO BACK: the main board's button is MORE then, and
+  without it Settings would be unreachable.
+- **Wording as sprites.** The page art has every wording erased; each label is a transparent sprite (idle and hover
+  colours sampled from that button's old lettering) drawn over it for the slots offered, so one set of art serves every
+  combination. Long wording (HARDCORE HUNT) is scaled down to fit inside the plate with a margin; same Cinzel face, no new
+  font. A button whose art cannot be read keeps its wording and gets a drawn badge.
+- **No fallback overlay.** Where the art cannot be patched (not `--classic`), Missions is a plain button under the
+  board that opens the missions screen directly.
+- **Hardcore Hunt on the classic board** needs the terminal look's entry, which replaces this board once signed in; the
+  slot is wired (it opens the hunt setup with the ruleset on) and follows the offer. The kit's MORE page is unchanged.
+
+## 2026-12-19 - Classic menu: camouflage plates are repeated, not mirrored
+
+- **Cause.** Mirror-tiling a clean margin strip (see "OPTIONS becomes MORE") is invisible on flat or fine-grained plates
+  but, on Fallen Kings' camouflage plates, reflects each large blob into a symmetric pair and leaves a dark fold line at
+  every reflection. The page's wide erased boxes (regions 1 to 5) repeat that several times; the Dinopedia button, whose
+  wording leaves no side strip, fell back to blending the rows above and below, which streaked the blobs vertically.
+- **Fix** (`patch.rs`, `erase`). The strip's brightness spread across its columns (`texture`) classes a plate as
+  textured at 10 or more. Measured: vanilla, Apocalypse, Anachronous and Mandibles read 0.9 to 8.9, Fallen Kings 10.2 to
+  23.7. A textured plate's strip is repeated by translation with an 8 px crossfade at each repeat (`repeat_at`), so no
+  blob is mirrored and the repeat seam is soft. The row-blend fallback averages the (wording-free) margin rows over
+  +-10 px first. Flat plates take the old path unchanged; the vanilla and Apocalypse boards are byte-identical.
+- **Limit.** A short strip (33 to 44 px on regions 2 and 3) still repeats visibly; no blur or synthesis is used, as
+  before.
+
+## 2026-12-19 - The statistics panel already ships; its wording is split out and tested
+
+- **Finding.** The panel of the statistics mock (LAST HUNT and OVERALL under the NAME, ACCOUNT and STATISTICS
+  headers) is the original `MENUS` picture with the figures drawn over it. It already works: region 6 toggles it on
+  the classic board (including the relettered MORE board, via `stats_more`), and the phone kit shows it on its MORE
+  page, where the kit's main board has no statistics button. No new art, region or button was added.
+- **Data.** The hunter's save already holds both blocks (`TStats`: path, time, shots, success, for the last hunt
+  and overall) and the rank; the records beside them come from `trophy0N.rec`. A new hunter's empty save shows zeros.
+- **Change.** The wording (units, clock, rank) moved from `draw_main` into `menu/stats_panel.rs` with tests. The
+  classic MORE page has five slots only, so region 6 is not a touch target there; a test pins that `Board::snap`
+  does not reach for it.
+
+## 2026-12-19 - Fallen Kings' Dinopedia button reads INCOMPATIBLE on Android
+
+- **Finding.** The Fallen Kings main board paints its fourth button DINOPEDIA, while region 4 routes to CREDITS.
+  The Dinopedia is a separate Windows GameMaker program shipped in the addon's `-The_Dinopedia` folder. Its pages
+  are GameMaker scripts, so an in-game viewer is a large job (tracked locally in `todo/fk-dinopedia.md`).
+- **Decision.** On Android, where the Dinopedia cannot run, the classic board letters that button INCOMPATIBLE in
+  memory (the same erase and stamp as MORE) and a click does nothing. The folder's presence (beside or inside the
+  game folder) selects it, and only the Android build applies it. PC keeps the mod's wording and routing until the
+  viewer exists.
+- **Known limit.** Credits are not reachable on that Android board, since the Fallen Kings base has no other credits
+  entry.
+
+## 2026-12-19 - Classic menu: stamped wording sized to the vanilla capitals
+
+- **Cause.** The stamped wording was sized to the whole measured box of the old lettering, which includes the bevel and
+  the overshoot of round letters, so it read about 20% too tall and heavy beside the baked wording.
+- **Measured** (vanilla main board, lit pixels, red minus blue): capitals 23 to 24 px high (HUNT, TROPHY 23, OPTIONS 24
+  with the round O), stems 5 to 6 px wide. Stamped MORE before: 28 px, stems 7 px. After: 23 px, stems 6 px.
+- **Fix** (`patch.rs`, `lettering`): one scale, `CAP_SCALE = 0.84`, applied to the measured height before fitting; the
+  fit for long wording (HARDCORE HUNT, INCOMPATIBLE) is unchanged. Weight stays 800: at 700 the stems were 5 px but the
+  wording looked thin beside the baked letters; at the smaller size 800 matches.
+- Vanilla and Apocalypse art are not stamped, so they are unchanged. Device appearance is not yet checked.
+
+
+## 2026-12-19 - Menu wording gathered in one module
+
+- **Where.** `menu/wording.rs` holds the classic and phone-kit menus' button and heading wording as named `&str`
+  constants (HUNT, OPTIONS, GO BACK, INCOMPATIBLE, the survival picker, the kit's statistics and registration pages).
+  `actions.rs`, `patch.rs` (`PAGE_TEXT`, the MORE and INCOMPATIBLE lettering), `main_menu.rs` and `kit.rs` refer to it. A
+  test pins every string, so a wording change is deliberate. No behaviour change.
+- **Translating later** is a change to that one table plus a font check: the bundled Cinzel face covers Latin only, so
+  other scripts need another face. Language selection is not implemented.
+- **Not moved.** The multiplayer screen (`multiplayer.rs`), the phone UI's own pages (`mobile.rs`) and the DHC OS terminal
+  keep their literals for now.
+
+## 2026-12-19 - HD model textures (HDTEX): scope, and the 256x256 output pinned first
+
+- **Scope (HDTEX-0).** Taken from the plan's recommended default: model skins only (glTF, HD packs, and a `.CAR`'s
+  higher-resolution replacement texture if the spec defines one), native size up to 1024x1024, on PC, Android and
+  VR. Terrain tiles and object skins keep their current sizes. The consoles keep their profile sizes
+  (n3ds 128, o3ds 64), and the cooker downscales from any input size. This replaces the "proposed, not confirmed"
+  note of 2026-12-18 above.
+- **Rule.** Existing input produces exactly the bytes it produces today: every `.CAR`, `.3DF` and `.RSC` model, the
+  phone import (`mobile::car_from`, `mobile_area::rsc_from`), `PreparedModel::from_mesh`, the Android mip chain and
+  the cooked console textures. A change to any of them needs its own entry here.
+- **Regression test before the work.** Golden hashes, no game data in the repository
+  ([TEST-INVENTORY.md](TEST-INVENTORY.md#model-texture-goldens)):
+  - synthetic, run by CI: `c2-core/tests/texture_golden.rs` (prepared models and sprites; phone imports from 128 to
+    1024 wide, non-square, 24-bit CRT and TGA; the nearest-neighbour resample and the 256 defaults stated directly),
+    `c2-pc` `mips::tests::mip_chain_of_a_256_texture_is_unchanged`, and `c2-cook`
+    `tests::model_textures_cook_unchanged_from_256`;
+  - real data, local only: `c2-mods/tests/real_model_textures.rs` against `real_model_textures.txt`, one line per
+    model of Carnivores 2, Ice Age and the phone games' APKs found under `source/`, keyed by the hash of the bytes
+    the import read. Another release of a file is reported as not pinned (`C2-REAL-PARTIAL`), not as a change.
+- **Not pinned.** glTF output (`gltf::car_from_glb`): HDTEX is meant to change it. The GPU upload itself (texture
+  arrays in `c2-pc` and `c2-vr`) has no byte check; it is covered by the prepared texture it uploads.
+
+## 2026-12-20 - Classic menu: the board stays vanilla when MORE has nothing to offer
+
+MORE replaces OPTIONS on the classic board only when `Offer::wants_more` holds: the art is patched, no phone kit, and at
+least one of Survival, Hardcore Hunt (entry and ruleset) or Missions is offered, the same data `more_slots` uses for the
+page. Otherwise the main board and its statistics variant are the untouched vanilla art, region 2 is OPTIONS and opens
+Settings, there is no MORE page and Missions stays a plain button. Settings alone never justifies a MORE page, and the
+ruleset without the entry does not count. When MORE does appear, its page keeps the baked plates of the entries that are
+not offered, and they stay empty rather than collapsing. The only altered plain board is the Fallen Kings Dinopedia plate on Android
+(INCOMPATIBLE), which is separate from MORE. Regression tests: `actions_tests.rs`
+(`nothing_behind_more_keeps_the_vanilla_classic_board`) and the real-art check in `patch_tests.rs`.
+
+## 2026-12-20 - Classic menu: one face for the main board when MORE shows
+
+When MORE replaces OPTIONS, the main board letters HUNT, TROPHY, the fourth button (CREDITS, or INCOMPATIBLE on the Fallen
+Kings Dinopedia plate) and QUIT in the same face as MORE, so the five align. They take OPTIONS' size and its offset from the
+plate's centre, condensed to the smallest size that fits every label, so the longest wording sets one size for all five.
+Sizing each label from its own vanilla ink made QUIT's tail enlarge it. Without MORE the main board stays untouched vanilla.
+If any of the five fails to letter, the board falls back to MORE alone, then to the badge. Regression test:
+`patch_tests.rs` (`main_board_letters_all_five_buttons_in_one_face`, and the real-art check), with the local Apocalypse art and the
+Fallen Kings art.
+
+## 2026-12-20 - Classic menu: erase strips stop short of the plate border
+
+The vertical lines on the restyled and blank classic plates (Apocalypse art) came from the erase source, not from the
+lettering or the plate's own texture. The strip repeated over the erased box reached the plate's bright inner frame line
+(a 2 px column about 35 brighter than the plate), and each repeat copied it into the box as a full-height line; the
+original plate has no such lines. `trim_border` now drops far-end strip columns while one of the last three departs
+from the strip's median brightness by more than 14, so the strip ends inside the frame. The earlier note that the
+seams were the plate's periodic texture was wrong for these lines. Regression test: `patch_tests.rs`
+(`strip_stops_short_of_the_plate_border`).
+
+## 2026-12-20 - Classic menu: a medallion set close to its wording is still a medallion
+
+On the Apocalypse board the CREDITS and QUIT wording starts 6-7 px right of the medallion ring, inside the 8 px word gap,
+so `plan` merged the ring and the wording into one lit run, read no medallion, and erased from the plate's left inset
+(x 30) across the ring. The bug was latent: only OPTIONS was erased until all five labels were restyled. `plan` now also
+reads the runs at a 4 px gap, and a first run that starts near the plate's left edge, is at least half the plate's height
+wide and ends within 1.2 plate heights is split off as the medallion; the erase then starts at the ring's edge plus 3 px,
+as for HUNT, MORE and TROPHY. Regression test: `patch_tests.rs` (`medallion_close_to_its_wording_is_not_erased`).
+
+## 2026-12-20 - Android: the launcher installs its update through the system installer, after its own checks
+
+The Android launcher downloaded and verified the release APK but left the install to the player. It now hands the
+APK to the system installer, which asks the player to confirm (never a silent install). Choices:
+
+- **Where the APK lives.** `files/update-apk/` in the app's internal storage, not the shared `Android/data/` folder
+  the earlier version used (that folder is removed at start). The installer reads it only through `UpdateProvider`,
+  a read-only, unexported provider serving that one folder's `*.apk` names, with the one-off read grant of the
+  `ACTION_VIEW` intent. AndroidX's `FileProvider` is not used: the APK has no AndroidX, and the provider is
+  about 100 lines of platform Java.
+- **`ACTION_VIEW` with a content URI, not a `PackageInstaller` session.** A session needs a status receiver
+  and a mutable `PendingIntent`, for no gain here: the installer confirms either way, and the launcher's own
+  checks run before it.
+- **Checks before the installer.** Android refuses an APK of another package, an older version code or another
+  key, but with an unexplained error, or for another key only after an uninstall that deletes the saves. The
+  launcher reads both apps' details through `PackageManager` (`UpdateInstaller.java`, a thin JNI adapter in
+  `update/apk_install.rs`) and decides in a pure function, `update::apk_check::check_update`, which refuses
+  another package, a version code that is not higher, an APK with no signature, an installed app whose signer
+  is unreadable, and another key, each in plain words. A single key rotated with an APK Signature Scheme v3
+  lineage that holds the installed key is accepted, as Android accepts it.
+- **Permission.** `REQUEST_INSTALL_PACKAGES` is declared in the release manifest only (not in instance apps). When
+  the player has not allowed installs from C2RS, Install opens that setting and says to come back.
+
+Regression tests: `update/apk_check.rs` (each refusal and the accepted cases), `update/tests.rs`
+(`an_apk_name_with_a_path_in_it_is_not_taken`) and `tools/test_android_update_check.py` for
+`tools/android_update_check.sh`, the over-adb check of RELEASING.md's step 2. On-device test pending.

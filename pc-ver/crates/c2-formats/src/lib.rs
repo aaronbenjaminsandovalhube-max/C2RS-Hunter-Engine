@@ -25,6 +25,8 @@ pub mod dhc;
 pub mod dhc_theme;
 pub mod ecosystem;
 pub mod flee;
+#[cfg(feature = "gltf")]
+pub mod gltf;
 pub mod guide_class;
 pub mod hands;
 pub mod hardcore;
@@ -44,6 +46,7 @@ pub mod mobile_values;
 pub mod model;
 pub mod obx;
 pub mod overview;
+pub mod placement;
 pub mod portrait;
 pub mod predation;
 pub mod res_txt;
@@ -54,6 +57,8 @@ pub mod species_reg;
 pub mod survival_waves;
 pub mod tga;
 pub mod three_df;
+#[cfg(feature = "touch-theme")]
+pub mod touch_theme;
 pub mod wav;
 pub mod world;
 pub mod zone;

@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 use c2_mods::balance::{Balance, Item};
 use eframe::egui::{self, RichText};
 
-use crate::app::{help, panel};
+use crate::app::{help, hover_or_note, panel, phone_size};
 use crate::safe_file::{self, Kind};
 use crate::theme;
+use crate::touch;
 
 pub fn path() -> PathBuf {
     crate::config::data_dir().join("balance.toml")
@@ -250,6 +251,7 @@ impl Editor {
         if diffs.is_empty() {
             return false;
         }
+        let phone = touch::phone();
         let mut changed = false;
         panel(ui, |ui| {
             ui.horizontal(|ui| {
@@ -259,20 +261,47 @@ impl Editor {
                     "where the mobile game's values differ; PC unless you pick mobile",
                 );
             });
-            ui.horizontal(|ui| {
-                if ui.button("All PC").clicked() {
-                    for (l, n, d) in &diffs {
-                        self.choose(*l, n, d, false);
+            ui.horizontal_wrapped(|ui| {
+                phone_size(ui, |ui| {
+                    if ui.button("All PC").clicked() {
+                        for (l, n, d) in &diffs {
+                            self.choose(*l, n, d, false);
+                        }
+                        changed = true;
                     }
-                    changed = true;
-                }
-                if ui.button("All mobile").clicked() {
-                    for (l, n, d) in &diffs {
-                        self.choose(*l, n, d, true);
+                    if ui.button("All mobile").clicked() {
+                        for (l, n, d) in &diffs {
+                            self.choose(*l, n, d, true);
+                        }
+                        changed = true;
                     }
-                    changed = true;
-                }
+                });
             });
+            if phone {
+                for (list, name, d) in &diffs {
+                    let mobile = self.is_mobile(*list, name, d);
+                    ui.label(RichText::new(name).color(if mobile {
+                        theme::gold()
+                    } else {
+                        theme::text()
+                    }));
+                    ui.small(RichText::new(detail(d)).color(theme::dim()));
+                    ui.horizontal(|ui| {
+                        phone_size(ui, |ui| {
+                            if ui.selectable_label(!mobile, "PC").clicked() && mobile {
+                                self.choose(*list, name, d, false);
+                                changed = true;
+                            }
+                            if ui.selectable_label(mobile, "Mobile").clicked() && !mobile {
+                                self.choose(*list, name, d, true);
+                                changed = true;
+                            }
+                        });
+                    });
+                    ui.add_space(4.0);
+                }
+                return;
+            }
             egui::Grid::new("pc-or-mobile")
                 .striped(true)
                 .num_columns(3)
@@ -285,11 +314,7 @@ impl Editor {
                         } else {
                             theme::text()
                         }));
-                        let text: Vec<String> = d
-                            .iter()
-                            .map(|&(k, a, b)| format!("{} {} / {}", FIELDS[k].0, fmt(a), fmt(b)))
-                            .collect();
-                        ui.label(RichText::new(text.join(", ")).color(theme::dim()))
+                        ui.label(RichText::new(detail(d)).color(theme::dim()))
                             .on_hover_text("PC / mobile");
                         ui.horizontal(|ui| {
                             if ui.selectable_label(!mobile, "PC").clicked() && mobile {
@@ -326,9 +351,12 @@ impl Editor {
     /// (`recipe_edit`), which keeps the edits in the recipe.
     pub(crate) fn edit_ui(&mut self, ui: &mut egui::Ui, values: &Balance) -> bool {
         let mut changed = false;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Find:");
-            ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(180.0));
+            let width = if touch::phone() { 260.0 } else { 180.0 };
+            phone_size(ui, |ui| {
+                ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(width))
+            });
             let n = [&self.edits.areas, &self.edits.animals, &self.edits.weapons]
                 .iter()
                 .map(|l| l.len())
@@ -339,7 +367,7 @@ impl Editor {
             } else {
                 theme::dim()
             }));
-            if n > 0 && ui.button("Reset all").clicked() {
+            if n > 0 && phone_size(ui, |ui| ui.button("Reset all")).clicked() {
                 self.edits = Balance::default();
                 changed = true;
             }
@@ -355,19 +383,17 @@ impl Editor {
         // A new hunter's points.
         let game_start = values.start.unwrap_or(100);
         panel(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("New hunter's points").color(theme::section()));
                 let mut v = self.edits.start.unwrap_or(game_start);
-                if ui
-                    .add(egui::DragValue::new(&mut v).range(0..=1_000_000))
-                    .changed()
-                {
+                let r = number(ui, egui::DragValue::new(&mut v).range(0..=1_000_000));
+                if r.changed() {
                     self.edits.start = (v != game_start).then_some(v);
                     changed = true;
                 }
                 if self.edits.start.is_some() {
                     ui.label(RichText::new(format!("game: {game_start}")).color(theme::dim()));
-                    if ui.small_button("Reset").clicked() {
+                    if reset_button(ui) {
                         self.edits.start = None;
                         changed = true;
                     }
@@ -390,19 +416,21 @@ impl Editor {
     /// A weapon's ammo (`shots` in `_RES.TXT`): whether it changed.
     fn ammo_ui(&mut self, ui: &mut egui::Ui, it: &Item, edit: Option<&Item>) -> bool {
         let Some(game) = it.shots.map(|v| v.round() as i32) else {
-            ui.label(RichText::new("-").color(theme::dim()))
-                .on_hover_text("The game doesn't set this weapon's ammo.");
+            let r = ui.label(RichText::new("-").color(theme::dim()));
+            hover_or_note(ui, r, "The game doesn't set this weapon's ammo.");
             return false;
         };
         let mut v = edit
             .and_then(|e| e.shots)
             .map_or(game, |v| v.round() as i32);
-        let r = ui
-            .add(egui::DragValue::new(&mut v).range(1..=999))
-            .on_hover_text(format!(
-                "Rounds carried into a hunt; Double Ammo adds a second load. game: {game}"
-            ));
-        if !r.changed() {
+        let r = number(ui, egui::DragValue::new(&mut v).range(1..=999));
+        let changed = r.changed();
+        hover_or_note(
+            ui,
+            r,
+            &format!("Rounds carried into a hunt; Double Ammo adds a second load. game: {game}"),
+        );
+        if !changed {
             return false;
         }
         let l = self.edits_mut(List::Weapons);
@@ -421,6 +449,104 @@ impl Editor {
         true
     }
 
+    /// An item's price: a field, or "-" for an animal that roams (no menu
+    /// entry). Whether it changed.
+    fn price_cell(
+        &mut self,
+        ui: &mut egui::Ui,
+        list: List,
+        it: &Item,
+        edit: Option<&Item>,
+    ) -> bool {
+        let Some(game) = it.price else {
+            let r = ui.label(RichText::new("-").color(theme::dim()));
+            hover_or_note(
+                ui,
+                r,
+                "Roams (no menu entry): on the 3DS it costs as the menu animal with its AI",
+            );
+            return false;
+        };
+        let mut v = edit.and_then(|e| e.price).unwrap_or(game);
+        let r = number(ui, egui::DragValue::new(&mut v).range(0..=1_000_000));
+        let changed = r.changed();
+        hover_or_note(ui, r, &format!("game: {game}"));
+        if changed {
+            self.set(list, &it.name, Some((v != game).then_some(v)), None);
+        }
+        changed
+    }
+
+    /// An animal's score field. Whether it changed.
+    fn score_cell(
+        &mut self,
+        ui: &mut egui::Ui,
+        list: List,
+        it: &Item,
+        edit: Option<&Item>,
+    ) -> bool {
+        let Some(game) = it.score else {
+            return false;
+        };
+        let mut v = edit.and_then(|e| e.score).unwrap_or(game);
+        let r = number(
+            ui,
+            egui::DragValue::new(&mut v)
+                .range(0.0..=100_000.0)
+                .speed(0.1)
+                .max_decimals(1),
+        );
+        let changed = r.changed();
+        hover_or_note(ui, r, &format!("game: {game}"));
+        if changed {
+            self.set(list, &it.name, None, Some((v != game).then_some(v)));
+        }
+        changed
+    }
+
+    /// Drops an item's edits. Always changed.
+    fn reset_item(&mut self, list: List, name: &str) -> bool {
+        self.edits_mut(list)
+            .retain(|i| !i.name.eq_ignore_ascii_case(name));
+        true
+    }
+
+    /// One item as a card on the phone: its name, labelled price, score or
+    /// ammo fields, and a full-width Reset when it is edited. Whether it
+    /// changed.
+    fn item_card(&mut self, ui: &mut egui::Ui, list: List, it: &Item, edit: Option<&Item>) -> bool {
+        let is_edited = edit.is_some();
+        let mut changed = false;
+        ui.label(RichText::new(&it.name).color(if is_edited {
+            theme::gold()
+        } else {
+            theme::text()
+        }));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Price").color(theme::dim()));
+            changed |= self.price_cell(ui, list, it, edit);
+        });
+        if list == List::Weapons {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Ammo").color(theme::dim()));
+                changed |= self.ammo_ui(ui, it, edit);
+            });
+        } else if it.score.is_some() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Score").color(theme::dim()));
+                changed |= self.score_cell(ui, list, it, edit);
+            });
+        }
+        if is_edited {
+            let full =
+                egui::Button::new("Reset").min_size(egui::vec2(ui.available_width(), touch::TOUCH));
+            if ui.add(full).clicked() {
+                changed |= self.reset_item(list, &it.name);
+            }
+        }
+        changed
+    }
+
     fn list_ui(&mut self, ui: &mut egui::Ui, list: List, title: &str, items: &[Item]) -> bool {
         let f = self.filter.trim().to_ascii_lowercase();
         let shown: Vec<&Item> = items
@@ -433,6 +559,14 @@ impl Editor {
         let mut changed = false;
         panel(ui, |ui| {
             ui.label(RichText::new(title).color(theme::section()));
+            if touch::phone() {
+                for it in shown {
+                    let edit = self.edit_of(list, &it.name).cloned();
+                    changed |= self.item_card(ui, list, it, edit.as_ref());
+                    ui.separator();
+                }
+                return;
+            }
             egui::Grid::new(title)
                 .striped(true)
                 .num_columns(4)
@@ -458,59 +592,17 @@ impl Editor {
                         } else {
                             theme::text()
                         }));
-                        match it.price {
-                            Some(game) => {
-                                let mut v = edit.as_ref().and_then(|e| e.price).unwrap_or(game);
-                                let r = ui
-                                    .add(egui::DragValue::new(&mut v).range(0..=1_000_000))
-                                    .on_hover_text(format!("game: {game}"));
-                                if r.changed() {
-                                    self.set(list, &it.name, Some((v != game).then_some(v)), None);
-                                    changed = true;
-                                }
-                            }
-                            None => {
-                                ui.label(RichText::new("-").color(theme::dim())).on_hover_text(
-                                    "Roams (no menu entry): on the 3DS it costs as the menu animal \
-                                     with its AI",
-                                );
-                            }
-                        }
+                        changed |= self.price_cell(ui, list, it, edit.as_ref());
                         if list == List::Weapons {
                             changed |= self.ammo_ui(ui, it, edit.as_ref());
+                        } else if it.score.is_some() {
+                            changed |= self.score_cell(ui, list, it, edit.as_ref());
                         } else {
-                            match it.score {
-                                Some(game) => {
-                                    let mut v = edit.as_ref().and_then(|e| e.score).unwrap_or(game);
-                                    let r = ui
-                                        .add(
-                                            egui::DragValue::new(&mut v)
-                                                .range(0.0..=100_000.0)
-                                                .speed(0.1)
-                                                .max_decimals(1),
-                                        )
-                                        .on_hover_text(format!("game: {game}"));
-                                    if r.changed() {
-                                        self.set(
-                                            list,
-                                            &it.name,
-                                            None,
-                                            Some((v != game).then_some(v)),
-                                        );
-                                        changed = true;
-                                    }
-                                }
-                                None => {
-                                    ui.label("");
-                                }
-                            }
+                            ui.label("");
                         }
                         if is_edited {
-                            if ui.small_button("Reset").clicked() {
-                                let name = it.name.clone();
-                                self.edits_mut(list)
-                                    .retain(|i| !i.name.eq_ignore_ascii_case(&name));
-                                changed = true;
+                            if reset_button(ui) {
+                                changed |= self.reset_item(list, &it.name);
                             }
                         } else {
                             ui.label("");
@@ -520,6 +612,30 @@ impl Editor {
                 });
         });
         changed
+    }
+}
+
+/// The PC-or-mobile detail of an entry: each field's game and mobile values.
+fn detail(d: &[(usize, f64, f64)]) -> String {
+    d.iter()
+        .map(|&(k, a, b)| format!("{} {} / {}", FIELDS[k].0, fmt(a), fmt(b)))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// A number field: a drag changes it, a tap types it. On the phone it is as
+/// tall as a touch button.
+fn number(ui: &mut egui::Ui, field: egui::DragValue<'_>) -> egui::Response {
+    phone_size(ui, |ui| ui.add(field))
+}
+
+/// A Reset for one edit: a full button on the phone, small on the PC.
+fn reset_button(ui: &mut egui::Ui) -> bool {
+    if touch::phone() {
+        ui.add(egui::Button::new("Reset").min_size(egui::vec2(120.0, touch::TOUCH)))
+            .clicked()
+    } else {
+        ui.small_button("Reset").clicked()
     }
 }
 

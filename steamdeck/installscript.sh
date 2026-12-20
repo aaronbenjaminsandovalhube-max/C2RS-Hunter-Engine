@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install-steamdeck.sh — Carnivores Rust rewrite: Steam Deck installer
+# install-steamdeck.sh — C2RS Hunter Engine: Steam Deck installer
 #
 # Repo: https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine
 #
@@ -22,12 +22,12 @@
 #   7. Adds a Desktop Mode application entry and offers to add it to Steam
 #
 # Run it in Desktop Mode (Konsole):
-#   curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/C2RS-Hunter-Engine/main/steamdeck/installscript.sh | bash
-# or download it first and run:  bash installscript.sh
+#   curl -fsSLO <script URL>      then check its SHA-256 against steamdeck/README.md
+#   bash installscript.sh
 #
 # Update an existing install later (pull + rebuild only — the toolchain/deps
 # checks above it stay silent when everything is already present):
-#   curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/C2RS-Hunter-Engine/main/steamdeck/installscript.sh | bash -s -- --update
+#   bash installscript.sh --update   (download and verify the script first, as above)
 #
 # Environment overrides:
 #   INSTALL_ROOT=/some/path   install somewhere else (default ~/Games/c2rs — no spaces!)
@@ -54,7 +54,7 @@ ask() {  # ask <question> [default y|n] -> prints the answer
   local q="$1" d="${2:-n}" a=""
   if [ -t 0 ]; then
     read -r -p "$q [$d] " a || true
-  elif [ -e /dev/tty ]; then      # curl | bash: stdin is the script, ask on the tty
+  elif [ -e /dev/tty ]; then      # stdin is not a terminal (piped): ask on the tty
     printf '%s [%s] ' "$q" "$d" >&2
     read -r a < /dev/tty || true
   fi                              # no tty at all: fall back to the default
@@ -263,7 +263,7 @@ if ! command -v pkg-config >/dev/null 2>&1 && command -v pkgconf >/dev/null 2>&1
 fi
 
 # ---------- 2b. --update: refresh an existing install ----------
-# Same curl trust path as the installer itself — no separate updater script
+# Same script as the installer itself — no separate updater script
 # to keep in sync. Placed BEFORE the clone step on purpose: if nothing is
 # installed yet, --update must not silently half-install (clone + build, but
 # no wrapper/desktop entry). Toolchain/deps checks above run first: silent
@@ -369,7 +369,7 @@ mkdir -p "$(dirname "$DESKTOP_FILE")"
 cat > "$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Carnivores (Rust rewrite)
+Name=C2RS Hunter Engine
 Comment=Fan-made Rust rewrite of Carnivores 2 — GUI launcher for mods + play
 Exec=$WRAPPER
 Path=$INSTALL_ROOT
@@ -395,7 +395,7 @@ Installed. Next steps:
          $MODS_DIR
   2. Add to Steam (either):
        - Steam: Add a Non-Steam Game -> browse to $WRAPPER
-       - or right-click "Carnivores (Rust rewrite)" in the Desktop Mode
+       - or right-click "C2RS Hunter Engine" in the Desktop Mode
          launcher -> "Add to Steam"
   3. Launch. In the GUI:
        Settings      -> add $MODS_DIR as a mod and add-on folder
@@ -408,7 +408,8 @@ Installed. Next steps:
   Notes:
    - Saves: ~/.local/share/c2rs/ — per instance, survives SteamOS updates
    - Update to the latest commit later (pull + rebuild only):
-       curl -fsSL $SCRIPT_URL | bash -s -- --update
+       curl -fsSLO $SCRIPT_URL   (verify its SHA-256 as in steamdeck/README.md)
+       bash installscript.sh --update
      or just re-run the full installer — every step is idempotent.
    - SteamOS updates wipe pacman-installed packages (gcc, alsa-lib, ...) and
      can leave pacman's database claiming they're still installed, or leave

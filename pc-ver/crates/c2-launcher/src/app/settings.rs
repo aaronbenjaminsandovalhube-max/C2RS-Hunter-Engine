@@ -8,17 +8,21 @@ pub(super) enum Section {
     Appearance,
     Folders,
     Scripts,
+    Hunts,
     Consoles,
+    Multiplayer,
     Storage,
     Advanced,
 }
 
 impl Section {
-    pub(super) const ALL: [Section; 6] = [
+    pub(super) const ALL: [Section; 8] = [
         Section::Appearance,
         Section::Folders,
         Section::Scripts,
+        Section::Hunts,
         Section::Consoles,
+        Section::Multiplayer,
         Section::Storage,
         Section::Advanced,
     ];
@@ -28,7 +32,9 @@ impl Section {
             Section::Appearance => "Appearance",
             Section::Folders => "Folders",
             Section::Scripts => "Script mods",
+            Section::Hunts => "Hunts",
             Section::Consoles => "Consoles",
+            Section::Multiplayer => "Multiplayer",
             Section::Storage => "Storage",
             Section::Advanced => "Advanced",
         }
@@ -38,8 +44,18 @@ impl Section {
 impl Launcher {
     pub(super) fn settings_tab(&mut self, ui: &mut egui::Ui) {
         heading(ui, "Settings");
-        let full = self.ui.mode == Mode::Full;
-        if self.ui.settings_section == Section::Scripts && !full {
+        let mode = self.ui.mode;
+        let phone = mode == Mode::Phone;
+        let plays = self.ui.mode.plays();
+        // A phone has no consoles to build for, and its script mods are its own folder.
+        let hidden = |s: Section| {
+            (s == Section::Scripts && !plays)
+                || (s == Section::Hunts && !plays)
+                || (s == Section::Consoles && phone)
+                || (s == Section::Multiplayer && !phone)
+                || (s == Section::Advanced && !has_advanced_switch(mode))
+        };
+        if hidden(self.ui.settings_section) {
             self.ui.settings_section = Section::Appearance;
         }
         ui.horizontal_top(|ui| {
@@ -50,7 +66,7 @@ impl Launcher {
                     ui.set_width(150.0);
                     ui.spacing_mut().button_padding = egui::vec2(10.0, 6.0);
                     for section in Section::ALL {
-                        if section == Section::Scripts && !full {
+                        if hidden(section) {
                             continue;
                         }
                         let on = self.ui.settings_section == section;
@@ -69,12 +85,18 @@ impl Launcher {
             ui.vertical(|ui| match self.ui.settings_section {
                 Section::Appearance => self.appearance_ui(ui),
                 Section::Folders => {
-                    self.search_dirs_ui(ui);
+                    self.source_folders_button(ui);
                     ui.add_space(8.0);
-                    self.tools_ui(ui);
+                    self.search_dirs_ui(ui);
+                    if !phone {
+                        ui.add_space(8.0);
+                        self.tools_ui(ui);
+                    }
                 }
                 Section::Scripts => self.script_mods_ui(ui),
+                Section::Hunts => self.animals_ui(ui),
                 Section::Consoles => self.lan_panel(ui),
+                Section::Multiplayer => self.phone_multiplayer_ui(ui),
                 Section::Storage => self.storage_panel(ui),
                 Section::Advanced => self.advanced_ui(ui),
             });
@@ -111,6 +133,8 @@ impl Launcher {
         }) {
             self.save();
         }
+        ui.add_space(8.0);
+        self.updates_ui(ui);
     }
 
     /// Where the game programs and build tools are, and whether each is
@@ -133,7 +157,7 @@ impl Launcher {
                     });
                 ui.label(RichText::new(shown).color(theme::path()));
                 if ui.button("Browse...").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                    if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                         self.cfg.tools = Some(p);
                         self.save();
                     }
@@ -208,6 +232,28 @@ impl Launcher {
         }
     }
 
+    /// The Android launcher's switch for the instance editor's Multiplayer
+    /// page (off by default, as the phone has no multiplayer client yet).
+    fn phone_multiplayer_ui(&mut self, ui: &mut egui::Ui) {
+        if panel(ui, |ui| {
+            ui.label(RichText::new("Multiplayer").color(theme::section()));
+            let changed = ui
+                .checkbox(
+                    &mut self.cfg.phone_multiplayer,
+                    "Show multiplayer in the instance editor",
+                )
+                .changed();
+            help(
+                ui,
+                "Off by default on the phone. On, an instance's Base game page offers Enable \
+                 multiplayer, saved in the instance as on the PC.",
+            );
+            changed
+        }) {
+            self.save();
+        }
+    }
+
     /// Where instances' downloads are looked for.
     pub(super) fn search_dirs_ui(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
@@ -225,13 +271,27 @@ impl Launcher {
                 ui.label(RichText::new("No folders yet.").color(theme::dim()));
             }
             let mut remove = None;
+            let phone = crate::touch::phone();
             for (i, d) in self.cfg.search_dirs().iter().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(d.display().to_string()).color(theme::path()));
-                    if !self.cfg.mod_dirs.is_empty() && ui.small_button("Remove").clicked() {
+                let removable = !self.cfg.mod_dirs.is_empty();
+                let path = d.display().to_string();
+                if phone {
+                    // Long storage paths: a smaller, dimmer line of their own
+                    // (wrapped, so the whole path shows), then a finger-sized Remove.
+                    ui.add(
+                        egui::Label::new(RichText::new(path).size(12.0).color(theme::dim())).wrap(),
+                    );
+                    if removable && remove_button(ui) {
                         remove = Some(i);
                     }
-                });
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(path).color(theme::path()));
+                        if removable && ui.small_button("Remove").clicked() {
+                            remove = Some(i);
+                        }
+                    });
+                }
             }
             if let Some(i) = remove {
                 self.cfg.mod_dirs.remove(i);
@@ -239,9 +299,10 @@ impl Launcher {
             }
             ui.horizontal(|ui| {
                 if ui.button("Add folder...").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                        changed = self.cfg.add_search_dir(p);
-                    }
+                    crate::pick::ask(
+                        crate::pick::Intent::Downloads,
+                        crate::pick::Spec::new(crate::pick::Want::Folder),
+                    );
                 }
                 if !self.cfg.mod_dirs.is_empty() && ui.button("Reset").clicked() {
                     self.cfg.mod_dirs.clear();
@@ -259,12 +320,7 @@ impl Launcher {
         let dir = self.ui.scripts_dir.clone();
         panel(ui, |ui| {
             ui.label(RichText::new("Script mods (Lua)").color(theme::section()));
-            help(
-                ui,
-                "Play runs the script mods in this folder with every instance (Play Vanilla \
-                 does not): one folder each, with its main.lua and mod.json. What they print \
-                 goes to the game's log.",
-            );
+            help(ui, crate::touch::SCRIPT_MODS_HELP.get());
             ui.horizontal(|ui| {
                 ui.label(RichText::new(dir.display().to_string()).color(theme::path()));
                 if ui.small_button("Refresh").clicked() {
@@ -295,5 +351,70 @@ impl Launcher {
                 });
             }
         });
+    }
+}
+
+/// A phone-sized Remove button; whether it was tapped.
+fn remove_button(ui: &mut egui::Ui) -> bool {
+    ui.add(egui::Button::new("Remove").min_size(egui::vec2(120.0, crate::touch::TOUCH)))
+        .clicked()
+}
+
+/// Whether Settings has the switch for the instance editor's Advanced tab.
+/// The phone always shows the tab (a short page), so it has no switch.
+pub(super) fn has_advanced_switch(mode: Mode) -> bool {
+    mode != Mode::Phone
+}
+
+/// Whether the instance editor shows the Advanced tab in `mode`, given the
+/// PC's `show_advanced` switch.
+pub(super) fn shows_advanced_tab(mode: Mode, show_advanced: bool) -> bool {
+    !has_advanced_switch(mode) || show_advanced
+}
+
+/// Whether the instance editor offers the Multiplayer page in `mode`: the
+/// PC launcher always, the phone only once Settings > Multiplayer is on.
+pub(super) fn shows_multiplayer(mode: Mode, phone_multiplayer: bool) -> bool {
+    mode != Mode::Phone || phone_multiplayer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_phone_always_has_the_advanced_tab_and_no_switch() {
+        assert!(!has_advanced_switch(Mode::Phone));
+        assert!(has_advanced_switch(Mode::Full));
+        assert!(shows_advanced_tab(Mode::Phone, false));
+        assert!(
+            !shows_advanced_tab(Mode::Full, false),
+            "the PC's switch rules"
+        );
+        assert!(shows_advanced_tab(Mode::Full, true));
+    }
+
+    #[test]
+    fn multiplayer_is_hidden_on_the_phone_until_switched_on() {
+        let off = Config::default();
+        assert!(!off.phone_multiplayer, "off by default");
+        assert!(!shows_multiplayer(Mode::Phone, off.phone_multiplayer));
+        assert!(shows_multiplayer(Mode::Phone, true));
+        assert!(shows_multiplayer(Mode::Full, false), "the PC is unchanged");
+    }
+
+    #[test]
+    fn the_phone_multiplayer_switch_is_stored_and_old_configs_load_it_off() {
+        let on: Config = toml::from_str("phone_multiplayer = true").expect("config");
+        assert!(on.phone_multiplayer);
+        let back: Config = toml::from_str(&toml::to_string(&on).expect("text")).expect("back");
+        assert!(back.phone_multiplayer);
+        let old: Config = toml::from_str("show_advanced = true").expect("old config");
+        assert!(!old.phone_multiplayer);
+    }
+
+    #[test]
+    fn a_touch_target_is_finger_sized() {
+        const { assert!(crate::touch::TOUCH >= 44.0) };
     }
 }

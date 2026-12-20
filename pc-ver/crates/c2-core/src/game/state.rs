@@ -132,12 +132,20 @@ pub struct Hunt {
     /// A frontend's script hooks inside the tick ([`super::Hooks`]; `None`:
     /// none, the game as it is).
     pub hooks: Option<super::hooks::BoxedHooks>,
+    /// A mission hunt ([`Hunt::start_mission`]; `None`: a regular hunt).
+    pub mission: Option<alloc::boxed::Box<super::MissionPlay>>,
     /// The rules a frontend may change; the game's by default.
     pub rules: super::HuntTuning,
     /// Script mods' `world.invisible`: no animal notices the hunter (sight,
     /// smell, his shots' noise); `world.frozen`: every animal stands still.
     pub invisible: bool,
     pub frozen: bool,
+    /// Multiplayer session: the hunter waits for the host's respawn before
+    /// a death restarts the hunt (a frontend sets it every step; [`Hunt::outcome`]).
+    pub respawn_hold: bool,
+    /// Ms left of the respawn shield: no animal's strike lands on the hunter
+    /// ([`Hunt::grant_respawn_shield`]).
+    pub shield_ms: i32,
     /// Script mods' fog volumes (`rsc.fogs` by index: the top in height
     /// units, as `Fog::y_begin`, and whether it is poisonous); `None`: the
     /// map's own. The poison check reads them each tick; a view draws them.
@@ -232,9 +240,12 @@ impl Hunt {
             time_stopped: false,
             hardcore: None,
             hooks: None,
+            mission: None,
             rules: Default::default(),
             invisible: false,
             frozen: false,
+            respawn_hold: false,
+            shield_ms: 0,
             fogs: None,
             queued: Vec::new(),
             player,

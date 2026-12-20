@@ -5,6 +5,7 @@
 
 use std::ffi::{c_void, CString};
 use std::mem::{size_of, zeroed};
+use std::sync::Mutex;
 
 use c2_formats::cooked::CookedTexture;
 use citro3d_sys as c3d;
@@ -22,6 +23,15 @@ pub struct Vertex {
     pub lit: [u8; 4],
 }
 
+/// 12 bytes: the parts of a [`Vertex`] that an animal's pose never moves,
+/// in their own buffer (`perf_ab.rs`, split animal buffers).
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Attr {
+    pub uv: [f32; 2],
+    pub lit: [u8; 4],
+}
+
 /// 16 bytes, for the flat shader: position and RGBA colour.
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
@@ -30,11 +40,105 @@ pub struct FlatVertex {
     pub rgba: [u8; 4],
 }
 
+/// libctru's `GX_CMDLIST_FLUSH` (a `BIT(1)` macro, which bindgen leaves out):
+/// `C3D_FrameEnd` flushes only its command list, not the whole linear heap.
+const GX_CMDLIST_FLUSH: u8 = 1 << 1;
+
+/// Ranges further apart than this are flushed by separate calls; closer
+/// ones by one call over both (a flush call costs more than the clean
+/// lines between them).
+const FLUSH_GAP: usize = 16 * 1024;
+
+/// More writes than this in a frame: the whole heap is flushed instead.
+const MAX_RANGES: usize = 2048;
+
+/// Linear memory written since the last frame end, recorded only while
+/// `perf_ab::frame_flush()` is on: `(start, end)` addresses.
+struct Writes {
+    ranges: Vec<(usize, usize)>,
+    /// Too many to list, or writes before the recording started: flush
+    /// everything at the next frame end.
+    all: bool,
+}
+
+static WRITES: Mutex<Writes> = Mutex::new(Writes {
+    ranges: Vec::new(),
+    all: true,
+});
+
+fn record_write(ptr: *const u8, bytes: usize) {
+    if bytes == 0 || !crate::perf_ab::frame_flush() {
+        return;
+    }
+    let Ok(mut w) = WRITES.lock() else { return };
+    if w.all {
+        return;
+    }
+    let (start, end) = (ptr as usize, ptr as usize + bytes);
+    if let Some(last) = w.ranges.last_mut() {
+        if last.1 == start {
+            last.1 = end;
+            return;
+        }
+    }
+    if w.ranges.len() >= MAX_RANGES {
+        w.all = true;
+        w.ranges.clear();
+        return;
+    }
+    w.ranges.push((start, end));
+}
+
+/// Drops the recorded writes: the next frame end flushes the whole heap.
+pub fn forget_writes() {
+    if let Ok(mut w) = WRITES.lock() {
+        w.ranges.clear();
+        w.all = true;
+    }
+}
+
+/// Flushes the recorded writes from the CPU cache and starts a new record.
+/// `false` (nothing flushed) if the whole heap needs it.
+fn flush_writes() -> bool {
+    let Ok(mut w) = WRITES.lock() else {
+        return false;
+    };
+    let all = std::mem::replace(&mut w.all, false);
+    let mut ranges = std::mem::take(&mut w.ranges);
+    drop(w);
+    if all {
+        return false;
+    }
+    ranges.sort_unstable_by_key(|r| r.0);
+    let mut merged: Option<(usize, usize)> = None;
+    let flush = |(start, end): (usize, usize)| {
+        // Whole 32-byte cache lines.
+        let (start, end) = (start & !31, (end + 31) & !31);
+        let _ = unsafe { sys::GSPGPU_FlushDataCache(start as *const c_void, (end - start) as u32) };
+    };
+    for (start, end) in ranges {
+        merged = Some(match merged {
+            Some((a, b)) if start <= b + FLUSH_GAP => (a, b.max(end)),
+            Some(m) => {
+                flush(m);
+                (start, end)
+            }
+            None => (start, end),
+        });
+    }
+    if let Some(m) = merged {
+        flush(m);
+    }
+    true
+}
+
 /// Memory the GPU can read (the linear heap).
 ///
 /// Writes are not flushed from the CPU cache one by one: the GPU reads these
 /// buffers only for a frame's draw calls, and `C3D_FrameEnd(0)`
 /// ([`Gpu::end`]) flushes the whole linear heap before it starts them.
+/// With `perf_ab::frame_flush()` on, each write is recorded instead and
+/// [`Gpu::end`] flushes only those.
 pub struct LinearBuf<T: Copy> {
     ptr: *mut T,
     len: usize,
@@ -69,6 +173,10 @@ impl<T: Copy> LinearBuf<T> {
         }
         unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), self.ptr.add(at), data.len()) };
         self.len = at + data.len();
+        record_write(
+            unsafe { self.ptr.add(at) } as *const u8,
+            std::mem::size_of_val(data),
+        );
         Some(at)
     }
 
@@ -82,6 +190,7 @@ impl<T: Copy> LinearBuf<T> {
             len += 1;
         });
         self.len = len;
+        record_write(self.ptr as *const u8, len * size_of::<T>());
     }
 
     /// Writes the contents out of the CPU cache now, for data written once
@@ -144,6 +253,9 @@ impl Texture {
                 return None;
             }
             c3d::C3D_TexUpload(&mut *tex, t.data.as_ptr() as *const c_void);
+            // Out of the CPU cache now, so no frame end has to (the upload
+            // is a CPU copy into linear memory).
+            c3d::C3D_TexFlush(&mut *tex);
             c3d::C3D_TexSetFilter(&mut *tex, sys::GPU_LINEAR, sys::GPU_LINEAR);
             c3d::C3D_TexSetWrap(&mut *tex, sys::GPU_CLAMP_TO_EDGE, sys::GPU_CLAMP_TO_EDGE);
         }
@@ -438,7 +550,13 @@ impl Gpu {
     }
 
     pub fn end(&mut self) {
-        unsafe { c3d::C3D_FrameEnd(0) };
+        // `flush_writes` starts a new record either way; when it could not
+        // flush selectively, the whole heap is flushed here.
+        if crate::perf_ab::frame_flush() && flush_writes() {
+            unsafe { c3d::C3D_FrameEnd(GX_CMDLIST_FLUSH) };
+        } else {
+            unsafe { c3d::C3D_FrameEnd(0) };
+        }
     }
 
     /// Switches program and sends it the current uniforms.
@@ -738,6 +856,53 @@ impl Gpu {
                 indices.buf.ptr.add(first) as *const c_void,
             );
         }
+    }
+
+    /// [`draw_indexed_faces`](Self::draw_indexed_faces) with the vertices in
+    /// two buffers: positions (`pos`, written each frame) and the rest
+    /// (`attrs`, written at load). `perf_ab.rs`, split animal buffers.
+    pub fn draw_indexed_split_faces(
+        &mut self,
+        pos: &LinearBuf<[f32; 3]>,
+        attrs: &LinearBuf<Attr>,
+        indices: &IndexBuf,
+        lit: Lit,
+        solid: usize,
+    ) {
+        if indices.vertices > pos.len() || indices.vertices > attrs.len() {
+            return;
+        }
+        self.solid_then_cutout(solid, indices.len(), |gpu, first, count| {
+            if count == 0 || first + count > indices.len() {
+                return;
+            }
+            gpu.set_attrs(lit);
+            unsafe {
+                let bi = c3d::C3D_GetBufInfo();
+                c3d::BufInfo_Init(bi);
+                // Attribute 0 from the first; 1 and 2 from the second.
+                c3d::BufInfo_Add(
+                    bi,
+                    pos.ptr as *const c_void,
+                    size_of::<[f32; 3]>() as isize,
+                    1,
+                    0x0,
+                );
+                c3d::BufInfo_Add(
+                    bi,
+                    attrs.ptr as *const c_void,
+                    size_of::<Attr>() as isize,
+                    2,
+                    0x21,
+                );
+                c3d::C3D_DrawElements(
+                    sys::GPU_TRIANGLES,
+                    count as i32,
+                    i32::from(c3d::C3D_UNSIGNED_SHORT),
+                    indices.buf.ptr.add(first) as *const c_void,
+                );
+            }
+        });
     }
 
     /// The layout and source of the next draw's vertices.

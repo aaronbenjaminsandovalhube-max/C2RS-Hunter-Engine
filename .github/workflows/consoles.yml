@@ -34,6 +34,14 @@ jobs:
       DEVKITARM: /opt/devkitpro/devkitARM
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Configure git auth for the multiplayer library
+        shell: bash
+        env:
+          HERBIVORES_NET_TOKEN: ${{ secrets.HERBIVORES_NET_TOKEN }}
+        run: |
+          # Scoped to this one URL, so the token is never sent to another repository.
+          [[ -n "$HERBIVORES_NET_TOKEN" ]] || { echo "::error::the HERBIVORES_NET_TOKEN secret is not set"; exit 1; }
+          git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
       # devkitARM, libctru and citro3d from devkitPro's image, used on the host.
       - name: devkitARM
         shell: bash
@@ -49,7 +57,8 @@ jobs:
       - run: echo "LIBCLANG_PATH=$(dirname "$(ls /usr/lib/llvm-*/lib/libclang.so | sort -V | tail -n 1)")" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; nightly selected below
         with:
-          toolchain: nightly
+          # Pinned: nightly std 2026-12-19 and later fails to build for armv6k-nintendo-3ds.
+          toolchain: nightly-2026-12-18
           components: rust-src
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:

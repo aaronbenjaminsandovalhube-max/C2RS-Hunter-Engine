@@ -8,7 +8,7 @@
 use crate::gpu::Gpu;
 use crate::hud::{load_tga, Hud, Sprite};
 use crate::menu::kit::{Kit, GOLD, LIGHT};
-use crate::touch_geom::{Edge, Geom};
+use crate::touch_geom::Geom;
 use std::path::Path;
 
 pub struct HuntKit {
@@ -60,11 +60,6 @@ pub struct TouchArt {
 
 /// The phone's yellow (the hunt's words, buttons, rings).
 const YELLOW: [f32; 4] = [0.95, 0.86, 0.25, 1.0];
-
-/// How much of the back picture's own translucency shows: the game's panels
-/// darken a bright sky by about a quarter at the hexagon's edge, where the
-/// picture is about three quarters opaque.
-const BACK_ALPHA: f32 = 0.35;
 
 const BLACK: [f32; 4] = [0.04, 0.04, 0.04, 1.0];
 
@@ -140,28 +135,6 @@ impl HuntKit {
             touch,
             kit,
         })
-    }
-
-    /// The buttons' translucent backs at both edges (`Geom::back`): the
-    /// picture as it is at the left edge, mirrored at the right. Nothing
-    /// without the picture.
-    pub fn touch_panels(&self, hud: &Hud, g: &Geom, out: &mut Vec<Sprite>) {
-        let Some((id, _, _)) = Self::size(hud, self.touch.back) else {
-            return;
-        };
-        for edge in [Edge::Left, Edge::Right] {
-            let (x, y, w, h) = g.back(edge);
-            let uv = match edge {
-                Edge::Left => [0.0, 0.0, 1.0, 1.0],
-                Edge::Right => [1.0, 0.0, 0.0, 1.0],
-            };
-            out.push(Sprite {
-                uv,
-                size: Some([w, h]),
-                color: [1.0, 1.0, 1.0, BACK_ALPHA],
-                ..Sprite::new(id, x, y, 1.0)
-            });
-        }
     }
 
     /// The disc picture, tinted, at centre (x, y) and diameter `d`.

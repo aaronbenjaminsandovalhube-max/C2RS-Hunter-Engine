@@ -8,6 +8,7 @@
 //! two differ after a placement across sources, and moving a skin never
 //! changes its source.
 
+use c2_mods::species::category::Category;
 use c2_mods::species::review::{Review, SpeciesReview};
 use c2_mods::species::settings::SpeciesSettings;
 
@@ -50,6 +51,9 @@ pub(crate) struct Dino {
     pub species: Vec<String>,
     pub name: String,
     pub menu_slot: Option<usize>,
+    /// The group it is listed under: the game's rule, then its Field Guide
+    /// class.
+    pub category: Category,
     /// The default skin's score in the built game.
     pub score: Option<f64>,
     pub custom_rarity: bool,
@@ -101,6 +105,22 @@ impl Source {
         self.dinos
             .iter()
             .filter(|d| d.passes(filter) && (by_source || d.matches(needle)))
+            .collect()
+    }
+
+    /// [`Source::shown`] split into the manager's groups, in their order;
+    /// a group with no dinosaur is left out.
+    pub fn grouped(&self, filter: Filter, needle: &str) -> Vec<(Category, Vec<&Dino>)> {
+        let shown = self.shown(filter, needle);
+        Category::ALL
+            .into_iter()
+            .map(|c| {
+                (
+                    c,
+                    shown.iter().copied().filter(|d| d.category == c).collect(),
+                )
+            })
+            .filter(|(_, ds): &(Category, Vec<&Dino>)| !ds.is_empty())
             .collect()
     }
 }
@@ -199,6 +219,7 @@ pub(crate) fn build(
                 review: skins.iter().any(|k| k.review),
                 custom_rarity: ids.iter().any(|i| s.rarity_of(i).is_some()),
                 menu_slot: members.iter().find_map(|m| m.menu_slot),
+                category: first.category.with_class(s.class_of(&first.id)),
                 species: ids,
                 name,
                 score,

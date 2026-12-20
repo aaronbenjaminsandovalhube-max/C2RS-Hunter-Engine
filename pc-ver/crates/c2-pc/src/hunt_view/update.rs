@@ -230,6 +230,8 @@ impl HuntView {
             &self.setup,
             self.mee.as_ref(),
         );
+        #[cfg(feature = "multiplayer")]
+        self.respawn_in_session();
         let muzzle = self.weapons.muzzle_ms();
         self.hunt.opts.rifle_sway =
             crate::instance_rules::sways(self.kit.is_some(), &self.setup.pc);
@@ -253,9 +255,34 @@ impl HuntView {
         }
     }
 
+    /// A session's hunter comes back at its original drop point, untouchable for
+    /// [`c2_core::game::RESPAWN_SHIELD_MS`], instead of at a seeded landing.
+    #[cfg(feature = "multiplayer")]
+    fn respawn_in_session(&mut self) {
+        let Some(obs) = self.observer.as_ref() else {
+            return;
+        };
+        respawn_at_drop_point(&mut self.hunt, obs.drop_point());
+    }
+
+    /// The dead session hunter returns at its drop point under the shield.
+    #[cfg(feature = "multiplayer")]
+    pub(super) fn revive_in_session(&mut self, drop: Option<([f32; 3], f32)>) {
+        self.audio.stop_all();
+        self.picker = None;
+        self.held_pick = None;
+        self.last_jump_tap = None;
+        self.fire_was_down = false;
+        self.empty_reload = None;
+        self.hunt.revive(drop);
+        self.hunt.grant_respawn_shield();
+        self.prev_cam = self.hunt.camera().0;
+        self.reset_view();
+    }
+
     /// What the last hunt left on the view, for the DHC OS screens' Retry and
     /// Try again.
-    fn reset_view(&mut self) {
+    pub(super) fn reset_view(&mut self) {
         self.message = None;
         self.kill = None;
         self.kill_plaque = None;
@@ -398,6 +425,8 @@ impl HuntView {
         if self.dialog_open() {
             return self.update_dialog(gpu, dt, input);
         }
+        #[cfg(feature = "multiplayer")]
+        self.session_keys(input);
         #[cfg(feature = "multiplayer")]
         if self.update_chat_input(input) {
             self.run_ticks(HuntInput::default(), dt);
@@ -777,14 +806,16 @@ impl HuntView {
             } else {
                 0.0
             };
+            self.pump_session_events(dt);
             for (_, ttl) in &mut self.mp_shots {
                 *ttl -= dt;
             }
             self.mp_shots.retain(|(_, ttl)| *ttl > 0.0);
 
             if let Some(obs) = self.observer.as_mut() {
+                self.events.extend(obs.drain_events());
                 for shot in obs.drain_shots_seen() {
-                    self.mp_shots.push((shot, 0.25));
+                    self.mp_shots.push((shot, super::draw::SHOT_LIFE));
                 }
                 if let Some(w) = obs.world().cloned() {
                     self.apply_world_view(&w);
@@ -860,6 +891,19 @@ impl HuntView {
     /// What came of the ticks: the hunt's ending, or in DHC OS the screens
     /// following it.
     pub(super) fn check_outcome(&mut self) {
+        #[cfg(feature = "multiplayer")]
+        {
+            self.gate_extraction();
+            if self.holds_end_for_results() {
+                // Left alive: the hunt is saved now, the view stays for the results.
+                self.flow.bank(&mut self.hunt);
+                return;
+            }
+        }
+        #[cfg(feature = "multiplayer")]
+        if self.session_death() {
+            return;
+        }
         let (dhc, from_menu) = (self.dhc(), self.setup.from_menu);
         let unfinished = !self.hunt.finished();
         let step = self.flow.after_ticks(&mut self.hunt, dhc, from_menu);
@@ -980,6 +1024,21 @@ impl HuntView {
         }
         true
     }
+}
+
+/// Puts a respawned session hunter at its drop point (`pos`, `alpha`; the seeded
+/// landing stays when there is none) and shields it from strikes.
+#[cfg(feature = "multiplayer")]
+pub(super) fn respawn_at_drop_point(hunt: &mut Hunt, drop: Option<([f32; 3], f32)>) {
+    hunt.opts.session = true;
+    hunt.opts.apply_session_rules();
+    if let Some((pos, alpha)) = drop {
+        hunt.player.x = pos[0];
+        hunt.player.y = pos[1];
+        hunt.player.z = pos[2];
+        hunt.player.alpha = alpha;
+    }
+    hunt.grant_respawn_shield();
 }
 
 #[cfg(test)]

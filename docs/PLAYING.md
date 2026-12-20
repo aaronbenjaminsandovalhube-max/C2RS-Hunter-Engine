@@ -95,6 +95,8 @@ shared) are above the boxes. **Settings** is the only other tab.
   `~/Library/Application Support/c2rs/scripts` on macOS), one folder each. **Settings** lists them
   with their version and whether each loads, or why not. **Play Vanilla** runs none, and neither
   does **Play in VR**: the VR app has no script mods ([script mods](MODDING.md#script-mods-lua)).
+  In the Android app the folder is the app's own `files/scripts/` (beside `game/` and `addons/`),
+  the one the game reads; copy mods there and tap **Refresh** in **Settings**.
 - After **Import recipe...**, a recipe with enhanced rules lists them, each with **Remove** (taken
   out of the instance) and, for predation and custom flee limits, **Restore defaults** (kept on,
   with the built-in values). Both save the recipe the way **Edit** does, keeping its comments.
@@ -289,7 +291,8 @@ that also happens when the app is put away with a save failing (the system may e
 whenever the app lets go of the SD card with one waiting, so a copy can be left for a hunt that is saved later
 after all. A crash, a forced close, power loss or the 3DS's out-of-memory screen leaves no copy.
 
-The game says where a copy went, or that none could be written: on a PC in the terminal and the log; on Android
+The game says where a copy went, or that none could be written: on a PC in the terminal and the log
+(`logs/c2rs.log` in the game's per-user data folder, next to the packs; the previous run's is `logs/c2rs.prev.log`); on Android
 in `c2rs.log`; on the 3DS on the screen when you quit from the menu, and in `save.log`; on the Wii U on the title
 screen and in the logs. The folders, tried in order:
 

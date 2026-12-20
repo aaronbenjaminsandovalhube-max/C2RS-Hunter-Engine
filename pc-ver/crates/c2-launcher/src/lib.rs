@@ -9,6 +9,8 @@ mod android;
 mod app;
 mod balance;
 mod benchmark;
+mod browser;
+mod chooser;
 mod cia;
 mod config;
 mod console;
@@ -19,17 +21,27 @@ mod hands;
 mod instances;
 mod jobs;
 mod lan;
+mod link;
 mod other_games;
+mod phone;
+mod pick;
 mod publish;
 mod recipe_edit;
 mod recipe_page;
 mod safe_file;
 mod scripts;
+mod skip_list;
 #[cfg(test)]
 mod source_strings;
+mod source_text;
+mod sources;
 mod storage;
+mod touch;
+mod update;
 mod wiiu;
 mod windows;
+
+pub use phone::PhoneHost;
 
 use std::path::PathBuf;
 
@@ -42,6 +54,16 @@ pub enum Mode {
     ThreeDs,
     /// Build Wii U installs only.
     WiiU,
+    /// The Android app: play and manage instances; no builds for other
+    /// devices, no VR, no program tools.
+    Phone,
+}
+
+impl Mode {
+    /// Whether this build starts the game itself (Play, Play Vanilla).
+    pub fn plays(self) -> bool {
+        matches!(self, Mode::Full | Mode::Phone)
+    }
 }
 
 /// The launcher's colours, in three looks. The default, Clean, is a quiet
@@ -190,7 +212,7 @@ pub mod theme {
 
     /// Help text and what is not available.
     pub fn dim() -> Color32 {
-        pick(rgb(140, 147, 160), rgb(92, 107, 77), rgb(43, 148, 87))
+        pick(rgb(158, 165, 178), rgb(92, 107, 77), rgb(43, 148, 87))
     }
 
     pub fn red() -> Color32 {
@@ -208,6 +230,10 @@ pub mod theme {
 /// folder if set, beside the launcher, or (working from the source tree) in
 /// the other workspace's build folder or the tree's top folder.
 pub fn find_tool(name: &str, tools: Option<&std::path::Path>) -> Option<PathBuf> {
+    // A phone runs no other programs: the game is another activity of the app.
+    if cfg!(target_os = "android") {
+        return None;
+    }
     let file = if cfg!(windows) && !name.contains('.') {
         format!("{name}.exe")
     } else {
@@ -418,19 +444,48 @@ pub fn wiiu_cli(args: &[String]) -> Result<std::path::PathBuf, String> {
 }
 
 pub fn run(mode: Mode) -> eframe::Result {
+    start(
+        mode,
+        eframe::NativeOptions {
+            viewport: eframe::egui::ViewportBuilder::default()
+                .with_inner_size([900.0, 640.0])
+                .with_min_inner_size([640.0, 480.0])
+                .with_drag_and_drop(true)
+                // Steam's game mode / Big Picture: the whole screen.
+                .with_fullscreen(app::steam_game_mode()),
+            ..Default::default()
+        },
+    )
+}
+
+/// The system file picker's answer, from the app's native side
+/// (`c2-android`): the files copied into the app, or why they could not be.
+#[cfg(target_os = "android")]
+pub fn phone_picked(paths: Vec<std::path::PathBuf>, error: Option<String>) {
+    pick::picked(paths, error);
+}
+
+/// The Android app's launcher: the whole screen of the activity `app`.
+#[cfg(target_os = "android")]
+pub fn run_android(app: android_activity::AndroidApp, host: phone::PhoneHost) -> eframe::Result {
+    phone::set_host(host);
+    phone::set_app(app.clone());
+    start(
+        Mode::Phone,
+        eframe::NativeOptions {
+            android_app: Some(app),
+            ..Default::default()
+        },
+    )
+}
+
+fn start(mode: Mode, options: eframe::NativeOptions) -> eframe::Result {
+    touch::set_phone(mode == Mode::Phone);
     let title = match mode {
-        Mode::Full => "Carnivores 2 (Rust) - Launcher",
-        Mode::ThreeDs => "Carnivores 2 (Rust) - 3DS Builder",
-        Mode::WiiU => "Carnivores 2 (Rust) - Wii U Builder",
-    };
-    let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_inner_size([900.0, 640.0])
-            .with_min_inner_size([640.0, 480.0])
-            .with_drag_and_drop(true)
-            // Steam's game mode / Big Picture: the whole screen.
-            .with_fullscreen(app::steam_game_mode()),
-        ..Default::default()
+        Mode::Full => "C2RS - Launcher",
+        Mode::ThreeDs => "C2RS - 3DS Builder",
+        Mode::WiiU => "C2RS - Wii U Builder",
+        Mode::Phone => "C2RS",
     };
     eframe::run_native(
         title,

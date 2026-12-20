@@ -765,6 +765,44 @@ mod tests {
     }
 
     #[test]
+    fn a_scored_aquatic_roams_as_a_pickable_target_and_an_unscored_one_does_not() {
+        let animal = |name: &str, ai: i32, extra: &str| {
+            format!("{{\n name = '{name}'\n file = '{name}.car'\n ai = {ai}\n{extra}\n}}\n")
+        };
+        let text = format!(
+            "characters {{\n{{\n name = 'Hunter'\n ai = 0\n}}\n{}{}{}{}}}\n",
+            animal("Scored", 32, " basescore = 10"),
+            animal("Fish", 33, " basescore = 0"),
+            animal("Wader", 30, " basescore = 5"),
+            animal("Spotted", 31, " basescore = 0\n tropinfo {\n  x = 1\n }"),
+        );
+        let res = ResTxt::parse(&text).unwrap_or_else(|e| panic!("{e}"));
+        let slots: Vec<usize> = roamers(&res, 20).iter().map(|r| r.0).collect();
+        assert_eq!(
+            slots,
+            [1, 3, 4],
+            "the unscored fish stays out, offered or not"
+        );
+    }
+
+    #[test]
+    fn roamers_fill_slots_up_to_the_top_without_collision() {
+        let mut text = String::from("characters {\n{\n name = 'Hunter'\n ai = 0\n}\n");
+        for i in 0..600 {
+            text += &format!("{{\n name = 'R{i}'\n file = 'r.car'\n ai = 13\n menuSlot = -1\n}}\n");
+        }
+        text += "}\n";
+        let res = ResTxt::parse(&text).unwrap_or_else(|e| panic!("{e}"));
+        let r = roamers(&res, 502);
+        // Slots 502..=1013 only: call id 1023 is the last.
+        assert_eq!(r.len(), 1014 - 502);
+        assert_eq!(r.last().map(|&(_, s)| s), Some(1013));
+        let mut slots: Vec<usize> = r.iter().map(|&(_, s)| s).collect();
+        slots.dedup();
+        assert_eq!(slots.len(), r.len());
+    }
+
+    #[test]
     fn selected_animal_spawns_when_map_disables_all_groups() {
         let res = ResTxt::parse("characters {\n{\n name = 'Visitor'\n ai = 14\n menuSlot = 0\n radar = FALSE\n spawngroup {\n spawnmin = 0\n spawnmax = 0\n }\n}\n}\n").unwrap_or_else(|e| panic!("{e}"));
         let h = Hunt {

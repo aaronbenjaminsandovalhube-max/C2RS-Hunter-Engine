@@ -194,10 +194,10 @@ impl GameCheck {
 }
 
 /// The refusal for recipe `id` when its hash list can't be read
-/// ([`read_base`]'s error `why`). Never accepted.
+/// ([`read_base`]'s error `why`). Only `--accept-base` goes on without it.
 pub fn unreadable_base(id: &str, why: &str) -> String {
     format!(
-        "Recipe '{id}': {why}. Restore the hash list, or remove `base` from the recipe to allow any game."
+        "Recipe '{id}': {why}. Restore the hash list, remove `base` from the recipe to allow any game, or pass --accept-base to use the game unchecked."
     )
 }
 

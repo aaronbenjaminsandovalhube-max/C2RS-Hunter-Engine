@@ -15,9 +15,11 @@ use crate::theme;
 pub(super) fn label(class: Option<GuideClass>) -> &'static str {
     match class {
         None => "From the game",
+        Some(GuideClass::Huntable) => "Huntable (found, listed in the hunt menu)",
         Some(GuideClass::Aquatic) => "Aquatic (found, counted on its maps)",
         Some(GuideClass::WaterAmbient) => "Water ambient (listed, aquatic filter)",
         Some(GuideClass::Ambient) => "Ambient wildlife (listed)",
+        Some(GuideClass::Other) => "Other (poacher, hunter; not in the hunt menu)",
     }
 }
 

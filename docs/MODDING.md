@@ -315,8 +315,10 @@ loads, and Play runs those that do. Without a script mod no Lua runs.
   macOS): the second does not run. A file a mod names, and a link in its folders, must stay inside its
   own folder or its data folder.
 - The 3-second limit counts Lua instructions, so it cannot stop a single long call into Lua's C
-  library: a `string.find`, `match`, `gmatch` or `gsub` pattern that backtracks without end on a
-  long string freezes the game until it is done. Keep patterns simple on long or untrusted text.
+  library. A `string.find`, `match`, `gmatch` or `gsub` call is given a budget of 20 million matcher
+  steps (tens of milliseconds) instead: a pattern that backtracks past it, such as `a*a*a*a*b` on a
+  long run of `a`, stops with an error ("needs too much work") like any other script error. Ordinary
+  patterns on long text are far below it.
 - So that no mod can hang the game or stop the others: an `xpcall` handler does not run once the
   3 seconds are up (the error goes on), a metatable cannot have `__gc` and a file cannot declare a
   `<close>` variable (Lua runs both where the limit cannot stop them; `<const>` is fine),
@@ -1325,11 +1327,38 @@ one of the mission's entry points, makes the kills it asks for and leaves by
 one of its exit points. Missions are part of `[settings.world]` and use its
 player starts and extraction points.
 
-**Status: editor and data only.** Missions are saved in the recipe, checked
-and built into `HUNTDAT/_WORLD.TXT`; no game lists or plays them yet. They
-will be listed by the [DHC OS terminal](#dhc-os-terminal-rules) only: with the
-original menus, and on platforms without the terminal, an instance's missions
-are hidden.
+**Where they play.** PC and Android list missions in the DHC OS terminal (Missions entry, an Easy and a Hard
+tab of rows) and in the original PC menu under `MORE` (a button below the others, then a page with `MISSIONS` and `BACK`); the 3DS and the Wii U have a `MISSIONS` entry on their title pages, in both looks, with the same tabs and rows (touch on the 3DS; D-pad or GamePad touch on the Wii U); each is offered only when the pack has a mission this build can play. A row shows the mission's dinosaur pictures (the game's menu pictures; none: the name
+alone), its locked guns and equipment, and a bar: empty until completed, then the recipe's green; a mission tried and failed glows red. Completed missions grey their pictures and stay replayable. The 3DS leaves out the missions its memory plan cannot hold (the build names them and goes on), so its list shows only what the pack holds; its rows are text (name, guns and gear, bar) and the focused mission's picture is on the top screen. The Wii U keeps every mission its game lists and has no such skip. VR missions are not built yet.
+
+Missions come in two types. **Easy** missions cost no points and are open. A **hard** mission is unlocked once, for a
+flat price (200 points) plus the balance price of the weapons and equipment locked to it, and stays locked until every
+easy mission is completed. The unlock is a permanent spend of the hunter's points: after it, playing, replaying and
+failing the mission cost nothing, and completing one awards no points. An unlock may not take the account below the
+cheapest map, cheapest dinosaur and cheapest gun together (computed from the balance prices), and is confirmed first
+by "Warning, spending points will be a permanent expenditure of funds for the missions", which has a "Hide next
+time" box kept per hunter. DHC OS hunts are unaffected: their points are a per-hunt budget and never go down. Points
+are the same on every platform. Per hunter and mission, the record keeps unlocked, completed, tried-and-failed and the
+best time (in the hunter's record file beside the save).
+
+**How a mission plays.** The hunter starts at one of the mission's entry points, with only the mission's weapons and
+equipment (none listed: none). Kills count against the `kills` list: a named requirement counts that animal, an unnamed
+one counts any of the mission's animals; an animal the mission does not list never counts, and tranquilized animals do
+not. Once the kills are met, walking to one of the mission's exit points completes it (a mission without kills
+completes at the exit; one on an area without extraction points completes when the kills are met). The time limit
+runs with the game and stops while it is paused. Dying, running out of time or leaving early fails the mission
+(`escape = "fail"`, the default); trying again is free. A mission with `escape = "normal"` lets the hunter leave at any
+point by the ordinary exit instead: that is no failed try, no points are spent or refunded, nothing reaches the trophy
+room and the best time is unchanged. Dying and running out of time still fail it. The trophy room is saved only when
+the mission's `trophies` and the recipe-wide trophies switch are both on.
+
+**The mission HUD.** The 3DS and the Wii U show a **Mission** touch button during a mission hunt only (on the 3DS at
+the top right of the bottom screen's map; on the Wii U at the top of the GamePad's map). It swaps the bottom screen
+(3DS) or the GamePad (Wii U) for a status screen: the mission's name; the kills so far against each requirement ("any
+of its animals" for an unnamed one); the time left against the limit, or "no limit"; the number of entries and exits;
+the locked guns and equipment; and whether the exit is open (the kills are met). **Back** returns to the ordinary
+screen. The hunt and the time limit run while the status screen is open (the limit still stops with the pause), and the
+top screen (3DS) and the TV (Wii U) are unchanged. A normal hunt has no button.
 
 ```toml
 [[settings.world.missions]]
@@ -1343,13 +1372,17 @@ animals = ["Tyrannosaurus Rex", "Velociraptor"]
 weapons = ["Shotgun"]
 equipment = ["Radar"]            # as the DHC islands name it; none listed: none
 time_limit = 600                 # seconds (30-86400); unset: no limit
+hard = true                      # a hard mission; unset: easy
+trophies = true                  # its kills count as trophies; unset: they do not
+escape = "normal"                # leaving early: "fail" (default) or "normal"; unset: the recipe's mission_rules.escape
 requires = ["first-steps"]       # missions to complete before this is offered
 kills = [
     { name = "Tyrannosaurus Rex", count = 1 },
     { count = 3 },               # no name: any of the mission's animals
 ]
 ```
-- The lists are the mission's whole loadout: the player does not pick.
+- The lists are the mission's whole loadout: the player does not pick. A mission whose area, animals or weapons the
+  built game does not list is not offered.
 - A mission needs at least one usable entry and one usable exit on its own
   area; without them, on an area the game lacks, or with an id that is not one
   word or is used before, it is left out of the build and warned about.
@@ -1361,17 +1394,62 @@ kills = [
   (none offered at the start); with `min_extraction_gap`, no exit far enough
   from an entry; missions with `[settings.world]` off.
 - Play Vanilla leaves the section out.
+- `[settings.world.mission_rules]` sets the rules on every mission; every key
+  is optional:
+
+  ```toml
+  [settings.world.mission_rules]
+  hard_after_easy = true   # hard missions unlock after every easy one is completed (default on)
+  hard_open = false        # hard missions playable from the start (default off; overrides the above)
+  free_all = false         # every mission is free (default off)
+  free_hard = false        # every hard mission is free (default off)
+  easy_cost = 0            # flat price of an easy mission, points
+  hard_cost = 200          # flat price of a hard mission, before its gear (paid once, to unlock)
+  trophies = true          # false: no mission's kills are trophies, whatever its own flag
+  escape = "fail"          # leaving early: "fail" (a failed try) or "normal" (the ordinary exit); a mission's own escape wins
+  done_color = "#33cc55"   # the completed bar in the mission list
+  failed_color = "#dd3333" # the glow of a mission tried and failed
+  ```
+
+  A mission's `requires` chain applies on top of these. A mission's `trophies`
+  defaults to off (missions are fixed challenges, so a kill makes no trophy-room
+  entry unless the mission says so); the recipe-wide `trophies = false`
+  overrides every mission's flag.
+- The mission list (PC and Android) shows rows: the mission's name, the guns
+  and equipment locked to it, its price or lock, and a bar under the row that
+  is empty until completed and then green; a mission tried and failed glows
+  red, a completed one's pictures are greyed; the dinosaur pictures stand left
+  of the name.
+- On the 3DS, a mission the memory plan cannot hold is left out of the pack
+  (its animals and weapons are planned like a hunt on its area, and its kills
+  must fit the plan's limits). The cooker names each skipped mission and goes
+  on; PC and Android keep every mission. Equipment has no memory figure and
+  never causes a skip. The launcher shows the same list before the 3DS build
+  starts (each mission, its area and why), with Build without them and Cancel;
+  when nothing is skipped the build starts as usual.
+- Pre-hunt checks (warnings when the recipe is validated against a built
+  game): an entry or exit point on water, or on ground steeper than a
+  character can stand on (a height step of 4 or more to a neighbouring cell),
+  and a kill of an animal the area's spawn tables never place (games with the
+  spawn-table dialect only). They name the mission and the point or kill, and
+  are not made when the game's map data is not at hand. Ammunition against the
+  kill count is not checked: the data has no ammunition total.
 - `[[settings.world.areas]]` (`area`, `fixed_start = "<start id>"`,
   `fixed_exit = true`) records where hunts on a course-style map should begin
-  and end. It is saved and built into `_WORLD.TXT`; no hunt reads it yet.
+  and end. It is saved and built into `_WORLD.TXT`; multiplayer reads it, and
+  single-player missions use the same resolution (`c2_formats::placement`) for
+  their own entry and exit points. Regular and hardcore single-player hunts do
+  not read it yet.
 
 **The mission editor.** Recipe editor, Advanced page, **Missions**: add a
 mission (it starts on the area the map editor shows, with every start and
 extraction point drawn there), then set its name, area, time, entry and exit
 points, animals, weapons, equipment, time limit, the missions that unlock it
-and its kill requirements. Each mission lists what the validator finds wrong
-with it. The panel warns when the DHC OS terminal is off, because the
-instance's missions would then be hidden.
+and its kill requirements, its tier (easy or hard) and whether its kills count
+as trophies. A collapsible **Rules on every mission** section above the list
+holds the `mission_rules` switches, prices and colours. Each mission lists what
+the validator finds wrong with it. The panel warns when the DHC OS terminal is
+off, because the instance's missions would then be hidden.
 
 ### Weapon restrictions
 
@@ -1414,7 +1492,16 @@ drop piece 4 7            ; hide these mesh pieces
 keep owner 5              ; show these bones' faces after all
 keep piece 2              ; show these pieces, whatever else says
 menu art                  ; the DHC armoury shows the menu picture, not the model
+grip 150 -35 55           ; held in a hand: forward, up (model units), size in percent
 ```
+
+`grip` places the gun in a remote hunter's hand in multiplayer: the point
+`forward` units along the barrel from the view model's camera end and `up`
+above its origin is put at the hand, drawn at the given percentage of the
+view model's size. Whole numbers; the last `grip` line wins; offsets
+within 2000 and sizes of 5 to 400 are read. The original guns have built-in
+values (`c2_core::hands::vanilla_grip`), a gun with neither is 150 -35 55,
+and a scoped weapon is held as the rifle, with the rifle's grip.
 
 A piece is a connected part of the mesh: faces that share a vertex, or
 have vertices at exactly the same place, numbered from 0 by their first
@@ -1477,6 +1564,7 @@ keep_all = false                            # ignore what was recognised
 drop_pieces = [3, 4]
 keep_pieces = [1]
 menu_art = false                            # true: the armoury shows the menu picture
+grip = { forward = 150, up = -35, scale = 55 }   # held in a hand; leave out for the game's
 drop_owners = []                            # bones, as `drop owner`
 keep_owners = []
 ```

@@ -26,7 +26,9 @@ fn leaf(path: &str) -> &str {
 
 /// FNV-1a: enough to tell two copies of a small file apart.
 fn hash(bytes: &[u8]) -> u32 {
-    bytes.iter().fold(0x811c_9dc5, |h, &b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193))
+    bytes.iter().fold(0x811c_9dc5, |h, &b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    })
 }
 
 fn done(status: i32) -> Result<(), String> {
@@ -45,15 +47,23 @@ impl SdDisk {
         let size = unsafe { super::c2_sd_size(path.as_ptr(), path.len()) };
         let name = leaf(path);
         let Ok(len) = u32::try_from(size) else {
-            diag(&format!("save-diag: readback {name}: READBACK-ERROR no size ({size})"));
+            diag(&format!(
+                "save-diag: readback {name}: READBACK-ERROR no size ({size})"
+            ));
             return;
         };
         let mut data = alloc::vec![0u8; len as usize];
-        let status = unsafe { super::c2_sd_load(path.as_ptr(), path.len(), data.as_mut_ptr(), len) };
+        let status =
+            unsafe { super::c2_sd_load(path.as_ptr(), path.len(), data.as_mut_ptr(), len) };
         if status != 0 {
-            diag(&format!("save-diag: readback {name}: READBACK-ERROR load {status}"));
+            diag(&format!(
+                "save-diag: readback {name}: READBACK-ERROR load {status}"
+            ));
         } else if data == bytes {
-            diag(&format!("save-diag: readback {name}: MATCH {len} bytes hash {:08x}", hash(bytes)));
+            diag(&format!(
+                "save-diag: readback {name}: MATCH {len} bytes hash {:08x}",
+                hash(bytes)
+            ));
         } else {
             diag(&format!(
                 "save-diag: readback {name}: MISMATCH wrote {} bytes hash {:08x}, read {len} bytes hash {:08x}",
@@ -90,7 +100,11 @@ impl Disk for SdDisk {
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
         let size = u32::try_from(bytes.len()).map_err(|_| String::from("the file is too large"))?;
         let status = unsafe { c2_sd_write(path.as_ptr(), path.len(), bytes.as_ptr(), size) };
-        diag(&format!("save-diag: sd write {} {} bytes -> {status}", leaf(path), bytes.len()));
+        diag(&format!(
+            "save-diag: sd write {} {} bytes -> {status}",
+            leaf(path),
+            bytes.len()
+        ));
         done(status)?;
         self.read_back(path, bytes);
         Ok(())
@@ -98,7 +112,11 @@ impl Disk for SdDisk {
 
     fn rename(&mut self, from: &str, to: &str) -> Result<(), String> {
         let status = unsafe { c2_sd_rename(from.as_ptr(), from.len(), to.as_ptr(), to.len()) };
-        diag(&format!("save-diag: sd rename {} -> {} = {status}", leaf(from), leaf(to)));
+        diag(&format!(
+            "save-diag: sd rename {} -> {} = {status}",
+            leaf(from),
+            leaf(to)
+        ));
         done(status)
     }
 

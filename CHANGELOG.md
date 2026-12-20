@@ -1,28 +1,35 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — unreleased
+
+The first release the project calls stable, covering everything since 0.9.0. Notes: `docs/releases/v1.0.0.md`.
 
 ### Added
 
-- Launcher: **+ Other game** keeps any other game on the home screen beside the instances, like Steam's
-  "Add a Non-Steam Game": a `.exe` on Windows or an executable file on Linux, with an optional launch prefix
-  (`wine`, `umu-run`, a Proton path) for a Windows game on Linux, arguments and the folder it runs in. Play
-  starts it in its own folder and counts the time played.
-- Launcher: each instance box shows a darkened picture from its own base game and add-ons, picked automatically or
-  chosen in Options > Picture...
-- VR: hold real 3D guns in the hunt. The grip draws the gun into your hand, the trigger fires from its muzzle, the off-hand trigger switches guns, and shots buzz the controller. Guns that are only pictures (scopes and similar) are dimmed in the setup with the reason, so mods with both kinds work. The crossbow, which has no hands in its model, is held whole. `c2-vr play --left-handed` swaps the hands.
-- PC: a DHC OS theme API. `[settings.dhc.theme]` in a recipe sets any of 19 menu colours, and the recipe editor's
-  Advanced page edits them beside a live viewer of the main menu and the dinosaur and map carousels.
+- Launcher: a first-run page finds the game folders and APKs, with a what's-new pop-up for existing users.
+- Launcher: **+ Other game** beside the instances, with a launch prefix, arguments and folder.
+- Launcher: **Animals per hunt** (256 to 1014, default 256), with a first-launch warning above 256.
+- Launcher: **Send games to consoles**, with **Connect to PC** and **Get from PC** on the consoles and Android (0.10.0).
+- Android: the phone launcher; each release attaches a signed `c2rs-vX.Y.Z-arm64.apk`.
+- PC and Android: Lua script mods following script API 1 (0.11.0).
+- PC: shadows, sun glare, a health bar, kill confirmation and DHC OS colour themes (0.10.0, 0.11.0).
+- PC: Field Guide groups, aquatic selection, and **Allow all dinos to be trophies** (off by default).
+- VR: held 3D guns in the hunt.
+- PC: a DHC OS theme API: `[settings.dhc.theme]` in a recipe sets any of 19 menu colours, and the recipe editor's Advanced page edits them beside a live viewer.
+- PC: [TODO for the maintainer: multiplayer wording after fine-tuning; PC only, off by default].
 
 ### Changed
 
-- Launcher: a cleaner default look (Clean); DHC OS and Legacy stay in Settings > Look.
-- Launcher: add-ons as rows with their load order and an options menu; Settings in sections; the job log is one
-  line until opened.
+- Variant manager: **Not in the hunt menu** and secret animals are set per dinosaur.
+- Wii U: animal and weapon menus hold 512 slots, matching the 3DS animal limit.
+- Launcher: a Clean default look; add-ons as rows.
 
 ### Fixed
 
-- Variant manager: typing in a drop-down's search box no longer closes it.
+- Mod folders no longer follow links outside them; packs built from zips stop at 8 GiB unpacked.
+- Modder's Edition: trophy rooms, scope cross-hairs, `HideBinoc`, `dontBend` and AI 28.
+- Survival respawn fills health; kill points are capped at 1,000,000 per kill.
+- Variant manager: drop-down search stays open while typing.
 
 ## 0.11.0 — 2026-12-15
 

@@ -9,14 +9,14 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use c2_core::area::Area;
-use c2_core::frame::shared;
+use c2_core::frame::{local, shared};
 use c2_core::game::{GameEvent, Hunt};
 use c2_formats::map::Map;
 use c2_multiplayer::hnet::authority::{HitEffect, KillReport, KillerShot};
 use c2_multiplayer::hnet::session::HostPhase;
 use c2_multiplayer::hnet_proto::ground::Terrain;
 use c2_multiplayer::hnet_proto::msg::{DropPoint, IdKind, Kill, LobbySettings};
-use c2_multiplayer::hnet_proto::types::{Pos, Ref, Scale};
+use c2_multiplayer::hnet_proto::types::{Pos, Ref, Scale, Stance};
 use c2_multiplayer::host::{
     bind_udp, BoxedHostAdapter, HostAdapterConfig, HostBaseKind, HostStepOutput, HOST_PLAYER_ID,
 };
@@ -33,6 +33,10 @@ pub struct HostSession {
     last_output: HostStepOutput,
     has_mods: bool,
     has_balance_file: bool,
+    /// Drop points of the current hunt, as handed to the host authority.
+    drops: Vec<DropPoint>,
+    /// When the remote hunters were last logged (diagnostics).
+    last_diag: Option<std::time::Instant>,
 }
 
 impl HostSession {
@@ -71,6 +75,8 @@ impl HostSession {
             last_output: HostStepOutput::default(),
             has_mods: false,
             has_balance_file: false,
+            drops: Vec::new(),
+            last_diag: None,
         })
     }
 
@@ -112,38 +118,57 @@ impl HostSession {
             .context("host adapter step failed")?;
 
         for (player, seen, hits) in &out.shots {
-            let weapon_power = self
-                .weapon_refs
-                .iter()
-                .position(|&r| r == seen.weapon)
-                .and_then(|w| hunt.weapons.info.get(w))
-                .map(|w| w.power as i32)
-                .unwrap_or(1)
-                .max(1);
+            let weapon = self.weapon_refs.iter().position(|&r| r == seen.weapon);
+            // The shot is heard by the animals as one of the host's own.
+            if let Some(weapon) = weapon {
+                let rh = self
+                    .adapter
+                    .remote_hunters()
+                    .iter()
+                    .find(|r| r.player == *player);
+                if !rh.is_some_and(|r| r.stance == Stance::Underwater) {
+                    let crouched = rh.is_some_and(|r| r.stance == Stance::Crouch);
+                    let o = seen.origin.to_units();
+                    let (x, z) = local(f64::from(o[0]), f64::from(o[2]));
+                    hunt.remote_shot_noise(weapon, [x, o[1], z], crouched);
+                }
+            }
             for hit in hits {
                 if hit.effect == HitEffect::EffectsOnly {
                     continue;
                 }
-                let idx = hit.creature.saturating_sub(1) as usize;
+                // Wire ids are the herd's stable uids, not slot numbers.
+                let Some(idx) = hunt.herd.index_of_uid(u32::from(hit.creature)) else {
+                    continue;
+                };
                 let Some(ch) = hunt.herd.chars.get_mut(idx) else {
                     continue;
                 };
                 if ch.puppet || ch.health == 0 {
                     continue;
                 }
-                ch.damaged = true;
-                if hit.dart {
-                    ch.darted = true;
-                }
-                if hit.effect == HitEffect::Lethal {
-                    ch.health = 0;
-                } else {
-                    ch.health = (ch.health - weapon_power).max(0);
-                }
+                let Some(weapon) = weapon else { continue };
+                // The shared hit path (wound/flee, trust, kill state). Its
+                // `Killed` events are not given to the host's own event
+                // loop below, which would report the kill a second time: the
+                // kill is reported here with the client as the killer, and
+                // credits the host player nothing.
+                let mut ignored = Vec::new();
+                hunt.apply_remote_hit(
+                    area,
+                    weapon,
+                    idx,
+                    hit.effect == HitEffect::Lethal,
+                    hit.dart,
+                    &mut ignored,
+                );
+                let Some(ch) = hunt.herd.chars.get(idx) else {
+                    continue;
+                };
                 if ch.health == 0 {
                     if let Some(species) = self.species_ref(ch.ctype) {
                         let s = shared(ch.pos);
-                        let _ = self.adapter.report_kill(KillReport {
+                        let report = KillReport {
                             creature: hit.creature,
                             species,
                             scale: Scale::from_f32(ch.scale),
@@ -153,7 +178,22 @@ impl HostSession {
                                 player: *player,
                                 shot: seen.shot,
                             }),
-                        });
+                        };
+                        match self.adapter.report_kill(report) {
+                            Ok(kill) => {
+                                tracing::info!(
+                                    player,
+                                    creature = hit.creature,
+                                    score = kill.score,
+                                    "remote hunter kill confirmed"
+                                );
+                            }
+                            Err(e) => tracing::warn!(
+                                player,
+                                creature = hit.creature,
+                                "remote hunter kill refused: {e:#}"
+                            ),
+                        }
                     }
                 }
             }
@@ -170,7 +210,9 @@ impl HostSession {
                 let Some(species) = self.species_ref(ch.ctype) else {
                     continue;
                 };
-                let wire_id = (*index as u16).saturating_add(1);
+                let Ok(wire_id) = u16::try_from(ch.uid()) else {
+                    continue;
+                };
                 let killer = out.host_shots.iter().find_map(|accepted| {
                     accepted
                         .hits
@@ -207,7 +249,48 @@ impl HostSession {
             tracing::warn!(player, ?reason, "player left multiplayer hunt");
         }
         self.last_output = out;
+        self.log_remote_hunters(hunt);
         Ok(())
+    }
+
+    /// Every few seconds: each remote hunter's life, position and the
+    /// nearest living creature, so a hunt where animals ignore a hunter can
+    /// be read from the log.
+    fn log_remote_hunters(&mut self, hunt: &Hunt) {
+        const EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+        if self.last_diag.is_some_and(|t| t.elapsed() < EVERY) {
+            return;
+        }
+        let hunters = self.adapter.remote_hunters();
+        if hunters.is_empty() {
+            return;
+        }
+        self.last_diag = Some(std::time::Instant::now());
+        for rh in hunters {
+            let nearest = hunt
+                .herd
+                .chars
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.health > 0 && !c.puppet)
+                .map(|(i, c)| {
+                    let d =
+                        ((c.pos[0] - rh.pos[0]).powi(2) + (c.pos[2] - rh.pos[2]).powi(2)).sqrt();
+                    (i, d / c2_core::CELL, c.state, c.afraid_time)
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            tracing::info!(
+                player = rh.player,
+                life = ?rh.life,
+                stance = ?rh.stance,
+                pos = ?rh.pos,
+                nearest_creature = ?nearest.map(|n| n.0),
+                nearest_cells = nearest.map(|n| n.1),
+                nearest_state = nearest.map(|n| n.2),
+                nearest_afraid_ms = nearest.map(|n| n.3),
+                "remote hunter"
+            );
+        }
     }
 
     fn species_ref(&self, ctype: usize) -> Option<Ref> {
@@ -222,11 +305,65 @@ impl HostSession {
             .map(|(i, _)| Ref(i as u16))
     }
 
+    /// The species index (`ctype`) a wire species ref stands for.
+    pub fn ctype_of(&self, species: Ref) -> Option<usize> {
+        let entry = self
+            .adapter
+            .session()
+            .ids()
+            .entries
+            .get(species.0 as usize)?;
+        if entry.kind != IdKind::Species {
+            return None;
+        }
+        self.species_ids
+            .iter()
+            .position(|id| id.as_str() == entry.id.as_str())
+    }
+
+    /// The host player calls a supply drop at `at` (C2RS local).
+    pub fn local_supply_drop(&mut self, at: [f32; 3]) -> Result<()> {
+        use c2_multiplayer::hnet_proto::msg::{Message, SupplyDrop};
+        let s = shared(at);
+        self.adapter
+            .session_mut()
+            .local_event(Message::SupplyDrop(SupplyDrop {
+                hunt: 0,
+                player: 0,
+                at: Pos::from_units(s[0], s[1], s[2]),
+                time: 0,
+            }))
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
+    /// The host player picked up its supply bag.
+    pub fn local_supply_picked_up(&mut self) -> Result<()> {
+        use c2_multiplayer::hnet_proto::msg::{Action, HunterAction, Message};
+        self.adapter
+            .session_mut()
+            .local_event(Message::HunterAction(HunterAction {
+                hunt: 0,
+                player: 0,
+                action: Action::SupplyPickedUp,
+                param: 0,
+                time: 0,
+            }))
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
     /// Starts a hunt on the host with `drops` and `required` refs.
     pub fn start_hunt(&mut self, drops: &[DropPoint], required: &[Ref]) -> Result<u8> {
-        self.adapter
+        let started = self
+            .adapter
             .start_hunt(drops, required)
-            .context("failed to start host hunt")
+            .context("failed to start host hunt")?;
+        self.drops = drops.to_vec();
+        Ok(started)
+    }
+
+    /// Drop points given to the host authority when the hunt started.
+    pub fn drops(&self) -> &[DropPoint] {
+        &self.drops
     }
 
     /// Ends the active hunt and returns everyone to the lobby.
@@ -239,6 +376,16 @@ impl HostSession {
         self.adapter
             .set_lobby(settings)
             .context("failed to update lobby settings")
+    }
+
+    /// Sets where the host player re-enters after a death (its original drop point).
+    pub fn set_respawn_point(&mut self, pos: [f32; 3]) {
+        self.adapter.set_respawn_point(pos);
+    }
+
+    /// Whether a dead host player still waits for its respawn.
+    pub fn respawn_held(&self) -> bool {
+        self.adapter.respawn_held()
     }
 
     /// Sets the host player's loadout in the lobby.
@@ -274,6 +421,38 @@ impl HostSession {
             .context("failed to update player mute")
     }
 
+    /// The remote players the host can moderate: player, name, muted.
+    pub fn moderation_rows(&self) -> Vec<(u8, String, bool)> {
+        self.adapter
+            .session()
+            .roster()
+            .iter()
+            .filter(|p| p.player != c2_multiplayer::host::HOST_PLAYER_ID)
+            .map(|p| {
+                (
+                    p.player,
+                    self.player_name(p.player),
+                    self.adapter.is_muted(p.player),
+                )
+            })
+            .collect()
+    }
+
+    /// Carries out a mute, kick or ban; the line to show the host.
+    pub fn moderate(&mut self, action: c2_multiplayer::moderation::ModAction) -> Result<String> {
+        use c2_multiplayer::moderation::ModAction as A;
+        let (A::ToggleMute(p) | A::Kick(p) | A::Ban(p)) = action;
+        let name = self.player_name(p);
+        self.adapter
+            .moderate(action, &name)
+            .context("failed to moderate a player")
+    }
+
+    /// The call index (`call - 10`) a wire species ref stands for.
+    pub fn call_index(&self, call: Ref) -> Option<usize> {
+        self.call_refs.iter().position(|&r| r == call)
+    }
+
     /// Display name for `player` in the session roster (or `"NOTICE"` for `0xFE`).
     pub fn player_name(&self, player: u8) -> String {
         self.adapter
@@ -289,6 +468,11 @@ impl HostSession {
     /// Session `hs1:` mod set hash.
     pub fn set_hash(&self) -> Option<c2_multiplayer::hnet_mods::SetHash> {
         self.adapter.set_hash()
+    }
+
+    /// The weapon refs, by weapon slot (for drawing what a hunter holds).
+    pub fn weapon_refs(&self) -> &[Ref] {
+        &self.weapon_refs
     }
 
     /// Latest remote hunters (excluding the host player).

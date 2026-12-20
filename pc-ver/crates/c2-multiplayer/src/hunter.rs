@@ -14,14 +14,15 @@ use hnet::authority::{KillCheck, Settled};
 use hnet::clock::{Clock, RealClock};
 use hnet::session::{Client, ClientConfig, ClientEvent, ClientPhase};
 use hnet::socket::DatagramSocket;
+use hnet::sync::CreatureSample;
 use hnet_mods::decision::JoinDecision;
 use hnet_proto::figure::{FigurePose, FIGURE_LENGTHS};
 use hnet_proto::ground::Ground;
 use hnet_proto::interp::WorldView;
 use hnet_proto::msg::{
-    Action, Ammo, Call, Collect, CreatureSound, HunterAction, HunterCorrection, HunterKilled,
-    HunterLife, Impact, ImpactTarget, Kill, LifeCause, Lightning, LoadResult, Shot, ShotSeen,
-    SupplyDrop, Zone,
+    Action, Ammo, Call, Collect, CreatureSound, HuntEnd, HunterAction, HunterCorrection,
+    HunterKilled, HunterLife, Impact, ImpactTarget, Kill, LifeCause, Lightning, LoadResult, Shot,
+    ShotSeen, SupplyDrop, Zone,
 };
 use hnet_proto::snapshot::HunterEntry;
 use hnet_proto::types::{
@@ -29,8 +30,10 @@ use hnet_proto::types::{
     Stance, Time32, WeaponState,
 };
 
+use crate::extraction::exit_step_for;
 use crate::mod_join::{apply_client_caps, ModJoinConfig, ModJoinState};
 use crate::puppets::PuppetBridge;
+use crate::respawn::{respawn_wait_ms, Respawn};
 use crate::stats::{client_net_stats, BandwidthMeter, ClientNetStats};
 use crate::synthetic::SpeciesMap;
 use crate::Error;
@@ -54,6 +57,52 @@ pub struct HunterConfig {
     pub view_distance: u16,
     /// Client-side mod policy and capabilities.
     pub mods: ModJoinConfig,
+}
+
+/// Cells of headroom added to the `HELLO` draw distance, so animals just inside the drawn edge stay
+/// inside the host's relevance radius (`view_distance * 16 + 2048` units).
+const VIEW_HEADROOM_CELLS: i32 = 2;
+/// The wire limits of `HELLO` `view_distance` (16-unit steps).
+const VIEW_DISTANCE_MIN: i32 = 32;
+const VIEW_DISTANCE_MAX: i32 = 3648;
+/// Creatures farther than this (units) from the local hunter count as far in the staleness diagnostic.
+const NEAR_UNITS: f32 = 4096.0;
+/// A puppet whose newest sample is older than this at render time counts as stale in the diagnostic.
+const STALE_MS: u32 = 250;
+/// Interval between staleness diagnostics, microseconds.
+const STALE_LOG_US: u64 = 5_000_000;
+
+/// The `HELLO` draw distance (16-unit steps) for a client that draws `render_cells` cells and whose
+/// host hunts at `host_view_cells`: the larger of the two, plus [`VIEW_HEADROOM_CELLS`], clamped to the
+/// wire limits. hnet takes the value at connect and cannot change it mid-session, so callers pass the
+/// largest range the session may use.
+pub fn hello_view_distance(render_cells: i32, host_view_cells: i32) -> u16 {
+    let cells = render_cells.max(host_view_cells).max(0) + VIEW_HEADROOM_CELLS;
+    // One cell is 256 units, i.e. 16 steps.
+    (cells * 16).clamp(VIEW_DISTANCE_MIN, VIEW_DISTANCE_MAX) as u16
+}
+
+/// Counts creature samples whose newest record is older than [`STALE_MS`] at their drawn time,
+/// as `(near, far)` by distance from `local_xz` (units).
+fn count_stale(samples: &[CreatureSample], local_xz: Option<[f32; 2]>) -> (usize, usize) {
+    let (mut near, mut far) = (0, 0);
+    for s in samples {
+        // Wrapping millisecond clock: a newest sample ahead of the drawn time is fresh.
+        let age = s.time.wrapping_sub(s.newest);
+        if age == 0 || age > u32::MAX / 2 || age <= STALE_MS {
+            continue;
+        }
+        let is_near = local_xz.is_some_and(|[x, z]| {
+            let (dx, dz) = (s.view.pos[0] - x, s.view.pos[2] - z);
+            dx * dx + dz * dz <= NEAR_UNITS * NEAR_UNITS
+        });
+        if is_near {
+            near += 1;
+        } else {
+            far += 1;
+        }
+    }
+    (near, far)
 }
 
 impl HunterConfig {
@@ -149,6 +198,32 @@ pub struct HunterStepOutput {
     pub chat: Vec<(u8, Time32, String)>,
     /// Session ended reason and text, if it ended this step.
     pub ended: Option<(Reason, String)>,
+    /// The hunt's end with the final results, if it ended this step.
+    pub hunt_end: Option<HuntEnd>,
+    /// Players who joined or left (`true`: joined) this step.
+    pub roster: Vec<(u8, bool)>,
+}
+
+impl HunterStepOutput {
+    /// What this step's output means for the view, as [`SessionEvent`]s.
+    pub fn session_events(&self) -> Vec<crate::feed::SessionEvent> {
+        use crate::feed::SessionEvent as E;
+        let mut v = Vec::new();
+        v.extend(
+            self.roster
+                .iter()
+                .map(|&(player, joined)| E::Roster { player, joined }),
+        );
+        v.extend(self.kills.iter().map(|(k, _)| E::Kill(*k)));
+        v.extend(self.hunter_killed.iter().map(|k| E::HunterKilled(*k)));
+        v.extend(self.hunter_life.iter().map(|l| E::HunterLife(*l)));
+        v.extend(self.hunter_actions.iter().map(|a| E::Action(*a)));
+        v.extend(self.calls.iter().map(|c| E::Call(*c)));
+        v.extend(self.supply_drops.iter().map(|s| E::SupplyDrop(*s)));
+        v.extend(self.collects.iter().map(|c| E::Collect(*c)));
+        v.extend(self.hunt_end.iter().map(|e| E::HuntEnd(e.clone())));
+        v
+    }
 }
 
 /// Type-erased [`HunterClient`] usable with either real UDP sockets or virtual links.
@@ -171,6 +246,12 @@ pub struct HunterClient<S: DatagramSocket, C: Clock> {
     bandwidth: BandwidthMeter,
     /// Set once the caller picks a loadout, so the lobby default no longer replaces it.
     loadout_chosen: bool,
+    /// Where the hunter re-enters after a death, and when to ask.
+    respawn: Respawn,
+    /// Local hunter feet (x, z in units), for the staleness diagnostic.
+    local_xz: Option<[f32; 2]>,
+    /// `now_us` of the last staleness diagnostic.
+    last_stale_log_us: u64,
 }
 
 impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
@@ -207,6 +288,9 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
             connection_problem: false,
             bandwidth: BandwidthMeter::default(),
             loadout_chosen: false,
+            respawn: Respawn::default(),
+            local_xz: None,
+            last_stale_log_us: 0,
         })
     }
 
@@ -317,7 +401,10 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                         self.state = HunterState::Hunting;
                     }
                 }
-                ClientEvent::HuntEnd(_) => {
+                ClientEvent::PlayerJoined { info, .. } => out.roster.push((info.player, true)),
+                ClientEvent::PlayerLeft { player, .. } => out.roster.push((player, false)),
+                ClientEvent::HuntEnd(end) => {
+                    out.hunt_end = Some(end);
                     self.puppets.clear(herd);
                     self.last_render_time = None;
                     self.world = None;
@@ -362,6 +449,7 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
             if let Some(rt) = self.client.render_time() {
                 if self.last_render_time.is_none_or(|prev| rt >= prev) {
                     let sampled = self.client.creatures_at(rt, ground);
+                    self.log_stale(&sampled);
                     self.puppets.apply_samples(herd, &self.species, &sampled);
                     self.world = self.client.world_at(rt);
                     self.sample_remote_hunters(rt);
@@ -383,6 +471,22 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
         client_net_stats(&self.client, &self.bandwidth, self.connection_problem)
     }
 
+    /// Logs, at most every [`STALE_LOG_US`], how many puppets lack a fresh sample, split near/far.
+    fn log_stale(&mut self, sampled: &[CreatureSample]) {
+        let now = self.client.now_us();
+        if now.saturating_sub(self.last_stale_log_us) < STALE_LOG_US {
+            return;
+        }
+        self.last_stale_log_us = now;
+        let (near, far) = count_stale(sampled, self.local_xz);
+        tracing::info!(
+            stale_near = near,
+            stale_far = far,
+            total = sampled.len(),
+            "puppets with newest sample older than {STALE_MS} ms"
+        );
+    }
+
     fn sample_remote_hunters(&mut self, rt: Time32) {
         let me = self.client.player();
         let roster = self.client.roster();
@@ -396,7 +500,10 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                 .get(&player)
                 .map(|p| p.name.clone())
                 .unwrap_or_default();
-            let figure = self.client.figure_at(player, rt, &FIGURE_LENGTHS);
+            let figure = crate::rig::holding_weapon(
+                self.client.figure_at(player, rt, &FIGURE_LENGTHS),
+                view.weapon_state,
+            );
             hunters.push(RemoteHunter {
                 player,
                 name,
@@ -439,20 +546,69 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
     /// Converts C2RS [`Hunt`] player/weapon state into a wire [`HunterEntry`] and
     /// submits it to the underlying `hnet` client.
     pub fn sync_local_from_hunt(&mut self, hunt: &Hunt, weapon_refs: &[Ref]) {
-        if self.client.phase() == ClientPhase::Hunting
-            && self.client.life() == Life::Arriving
-            && hunt.death.is_none()
-        {
-            let p = &hunt.player;
-            let _ = self.set_life(Life::Alive, LifeCause::None, [p.x, p.y, p.z]);
+        if self.client.phase() == ClientPhase::Hunting {
+            self.drive_life(hunt);
         }
-        let life = if hunt.death.is_some() {
+        let life = if hunt.death.is_some()
+            && !matches!(self.client.life(), Life::Spectating | Life::Arriving)
+        {
             Life::Dead
         } else {
             self.client.life()
         };
         let entry = hunter_entry_from_hunt(hunt, weapon_refs, life);
+        self.local_xz = Some([entry.pos.x as f32 / 16.0, entry.pos.z as f32 / 16.0]);
         self.client.set_local_hunter(entry);
+    }
+
+    /// Sets where the hunter re-enters after dying: its original drop point.
+    pub fn set_respawn_point(&mut self, pos: [f32; 3]) {
+        self.respawn.set_point(pos);
+    }
+
+    /// Whether a dead hunter must still wait for the host's respawn: the
+    /// hunt does not restart until the host has taken it as `Arriving`.
+    pub fn respawn_held(&self) -> bool {
+        self.client.life() != Life::Arriving
+    }
+
+    /// Drives the life machine after a death (`Dead -> Spectating ->
+    /// Arriving -> Alive`); the host allows `Arriving` after the lobby's
+    /// respawn delay.
+    fn drive_life(&mut self, hunt: &Hunt) {
+        let p = &hunt.player;
+        let here = [p.x, p.y, p.z];
+        match self.client.life() {
+            Life::Arriving if hunt.death.is_none() => {
+                let _ = self.set_life(Life::Alive, LifeCause::None, here);
+            }
+            Life::Dead if hunt.death.is_some() => {
+                let _ = self.set_life(Life::Spectating, LifeCause::None, here);
+            }
+            Life::Spectating => {
+                let wait = self.client.lobby().and_then(respawn_wait_ms);
+                if self.respawn.due(hunt.death.map(|d| d.time), wait) {
+                    let at = self.respawn.point_or(here);
+                    let _ = self.set_life(Life::Arriving, LifeCause::Respawn, at);
+                }
+            }
+            Life::Alive | Life::Evacuating if hunt.death.is_some() => {
+                // A death the hunt ran itself (a host creature's kill) is
+                // reported even when the event reaches the hunt late.
+                let _ = self.set_life(Life::Dead, LifeCause::Creature, here);
+            }
+            Life::Alive | Life::Evacuating if hunt.death.is_none() => {
+                // The hunter's exit is its extraction: the others see it
+                // evacuating and then gone.
+                for _ in 0..2 {
+                    let Some(next) = exit_step_for(hunt, self.client.life()) else {
+                        break;
+                    };
+                    let _ = self.set_life(next, LifeCause::Survived, here);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Sends a `SHOT` in C2RS local coordinates, returning the assigned shot id.
@@ -508,7 +664,9 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
 
         for ev in events {
             match ev {
-                GameEvent::WeaponSound { weapon, sound: 0 } => {
+                GameEvent::WeaponSound { weapon, sound }
+                    if *sound == crate::host::fire_sound(hunt, *weapon) =>
+                {
                     fired_weapon = Some(*weapon);
                     self.last_fired_weapon = Some(*weapon);
                 }
@@ -755,15 +913,9 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
     }
 }
 
-/// Converts C2RS [`Hunt`] player/weapon state into a wire [`HunterEntry`].
-pub(crate) fn hunter_entry_from_hunt(hunt: &Hunt, weapon_refs: &[Ref], life: Life) -> HunterEntry {
-    let p = &hunt.player;
-    let s = shared([p.x, p.y, p.z]);
-    let pos = Pos::from_units(s[0], s[1], s[2]);
-    let yaw = Heading::from_degrees(hunter_yaw(p.alpha));
-    let pitch = Pitch::from_degrees(hunter_pitch(p.beta));
-
-    let stance = if p.underwater {
+/// The wire stance of the local player.
+pub fn local_stance(p: &c2_core::player::Player) -> Stance {
+    if p.underwater {
         Stance::Underwater
     } else if p.swim {
         Stance::Swim
@@ -773,7 +925,18 @@ pub(crate) fn hunter_entry_from_hunt(hunt: &Hunt, weapon_refs: &[Ref], life: Lif
         Stance::Crouch
     } else {
         Stance::Stand
-    };
+    }
+}
+
+/// Converts C2RS [`Hunt`] player/weapon state into a wire [`HunterEntry`].
+pub(crate) fn hunter_entry_from_hunt(hunt: &Hunt, weapon_refs: &[Ref], life: Life) -> HunterEntry {
+    let p = &hunt.player;
+    let s = shared([p.x, p.y, p.z]);
+    let pos = Pos::from_units(s[0], s[1], s[2]);
+    let yaw = Heading::from_degrees(hunter_yaw(p.alpha));
+    let pitch = Pitch::from_degrees(hunter_pitch(p.beta));
+
+    let stance = local_stance(p);
 
     let speed_units_per_sec = p.vspeed.hypot(p.sspeed) * 1000.0;
     let speed = Speed8::from_units_per_second(speed_units_per_sec);
@@ -785,9 +948,8 @@ pub(crate) fn hunter_entry_from_hunt(hunt: &Hunt, weapon_refs: &[Ref], life: Lif
     if hunt.paused {
         flags.0 |= HunterFlags::AWAY;
     }
-    if hunt.death.is_some() {
-        flags.0 |= HunterFlags::HIDDEN;
-    }
+    // A dead hunter stays drawn (the `die` clip, then `dead`): its body lies
+    // where it fell until it respawns. Only the owner's death camera is hidden.
 
     let weapon = if hunt.weapons.state == C2WeaponState::Hidden {
         Ref::NONE
@@ -836,7 +998,7 @@ pub(crate) fn hunter_entry_from_hunt(hunt: &Hunt, weapon_refs: &[Ref], life: Lif
     {
         gear.0 |= Gear::DARTS;
     }
-    if hunt.call_icon_time > 0 {
+    if hunt.calling() {
         gear.0 |= Gear::CALLING;
     }
 
@@ -874,6 +1036,56 @@ pub fn connect_udp(host: SocketAddr, config: HunterConfig) -> io::Result<BoxedHu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hello_view_distance_covers_the_render_range() {
+        // 16 steps of 16 units per 256-unit cell.
+        for cells in [10, 42, 60, 120, 200] {
+            let hello = hello_view_distance(cells, 0);
+            assert!(i32::from(hello) * 16 >= cells * 256, "{cells} cells");
+            assert_eq!(hello_view_distance(0, cells), hello);
+        }
+        assert_eq!(
+            hello_view_distance(1024, 42),
+            3648,
+            "clamped to the wire maximum"
+        );
+        assert_eq!(hello_view_distance(0, 0), 32, "clamped to the wire minimum");
+    }
+
+    #[test]
+    fn stale_count_splits_near_and_far() {
+        use hnet_proto::interp::CreatureView;
+        use hnet_proto::snapshot::AiFlags;
+        let sample = |x: f32, time: u32, newest: u32| CreatureSample {
+            id: 1,
+            species: Ref::NONE,
+            view: CreatureView {
+                pos: [x, 0.0, 0.0],
+                heading: 0.0,
+                tilt_pitch: 0.0,
+                tilt_roll: 0.0,
+                clip: 0,
+                clip_time: 0,
+                flags: CreatureFlags::default(),
+                health: Frac8(255),
+                ai: AiFlags::default(),
+                ai_player: 0,
+                scale: 1.0,
+            },
+            time,
+            newest,
+        };
+        let samples = [
+            sample(100.0, 1000, 900),  // fresh
+            sample(100.0, 1000, 2000), // newest ahead: fresh
+            sample(100.0, 1000, 500),  // near, stale
+            sample(9000.0, 1000, 500), // far, stale
+            sample(9000.0, 1000, 600), // far, stale
+        ];
+        assert_eq!(count_stale(&samples, Some([0.0, 0.0])), (1, 2));
+        assert_eq!(count_stale(&samples, None), (0, 3));
+    }
     use crate::sim::{SimClock, VirtualNet, VirtualSocket};
     use crate::synthetic::{SyntheticBase, SYNTHETIC_SPECIES};
     use c2_core::frame::{local, shared};
@@ -1140,7 +1352,7 @@ mod tests {
         let events = vec![
             GameEvent::WeaponSound {
                 weapon: 0,
-                sound: 0,
+                sound: c2_core::game::weapon_anim::FIRE,
             },
             GameEvent::Impact {
                 hit: Hit::Character {
@@ -1489,7 +1701,7 @@ mod tests {
                 &base1.hunt,
                 &[GameEvent::WeaponSound {
                     weapon: 0,
-                    sound: 0,
+                    sound: c2_core::game::weapon_anim::FIRE,
                 }],
                 &[w_ref],
                 &[],

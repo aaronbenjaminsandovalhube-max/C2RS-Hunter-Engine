@@ -30,13 +30,13 @@ pub(super) struct Touch {
     /// The pickers show the phone's hexagons (on Android, or the last
     /// input a touch); otherwise a PC game on an APK base keeps the list.
     pub(super) hexes: bool,
-    stick: Option<u64>,
+    pub(super) stick: Option<u64>,
     /// The knob's offset from the stick's centre, in pixels.
-    knob: (f32, f32),
+    pub(super) knob: (f32, f32),
     pub(super) look: Option<(u64, (f32, f32))>,
     /// Where and when the look finger came down (for the quick tap).
     look_start: Option<(Instant, (f32, f32))>,
-    fire: Option<u64>,
+    pub(super) fire: Option<u64>,
     /// A quick tap's press: fire (the quick-tap fire mode), or jump.
     pulse_fire: Option<Instant>,
     pulse_jump: Option<Instant>,
@@ -52,7 +52,7 @@ pub(super) struct Touch {
     /// The stick pushed all the way.
     pub(super) run: bool,
     /// The last call by touch (the ring spreading from its button).
-    called: Option<Instant>,
+    pub(super) called: Option<Instant>,
 }
 
 impl Touch {
@@ -68,7 +68,7 @@ impl Touch {
 }
 
 /// Seconds the call's ring takes to spread and fade.
-const RIPPLE: f32 = 0.7;
+pub(super) const RIPPLE: f32 = 0.7;
 
 /// Where the light buttons go while the touch buttons show: down the call
 /// and weapon side's edge, under their panel.
@@ -97,13 +97,19 @@ fn pulse(t: &mut Option<Instant>) -> bool {
 }
 
 impl HuntView {
+    /// The touch hunt is available: a game with the phone's art, or on
+    /// Android a game without it (drawn buttons, `touch_theme`).
+    pub(super) fn touch_hunt(&self) -> bool {
+        self.touch_art.is_some()
+    }
+
     /// The full set (weapons, calls), not just walking and looking (the
     /// trophy room, observing).
-    fn touch_full(&self) -> bool {
+    pub(super) fn touch_full(&self) -> bool {
         !self.hunt.opts.trophy && !self.hunt.opts.observer
     }
 
-    fn touch_layout(&self) -> Layout {
+    pub(super) fn touch_layout(&self) -> Layout {
         let lights = self.light_buttons().into_iter().map(|(_, b)| b).collect();
         let t = self.setup.pc.touch;
         let attached = t.fire == FIRE_ATTACHED && self.touch_armed();
@@ -116,14 +122,14 @@ impl HuntView {
     }
 
     /// A weapon in hand (the left button fires).
-    fn touch_armed(&self) -> bool {
+    pub(super) fn touch_armed(&self) -> bool {
         self.hunt.weapons.pose().is_some() && !self.hunt.bin_mode
     }
 
     /// The touches as pad actions, before the hunt reads its input.
     pub(super) fn touch_input(&mut self, input: &mut Input) {
-        let live = self.kit.is_some() && input.touch_mode;
-        self.touch.hexes = self.kit.is_some() && (live || cfg!(target_os = "android"));
+        let live = self.touch_hunt() && input.touch_mode;
+        self.touch.hexes = self.touch_hunt() && (live || cfg!(target_os = "android"));
         // The DHC OS screens read touches themselves.
         if self.dhc() && self.dhc_touch(input) {
             self.touch.on = false;
@@ -361,6 +367,11 @@ impl HuntView {
             return;
         };
         input.clicked = false;
+        // Without the phone's hexagons the original prompt's bar answers
+        // (`touch_prompt`).
+        if self.hunt.show_exit() && self.kit.is_none() {
+            return;
+        }
         if self.hunt.show_exit() {
             let entries = self.hex_entries();
             let places = HuntKit::menu_places(self.screen, entries.len());
@@ -372,116 +383,6 @@ impl HuntView {
             }
         } else if self.hunt.paused {
             self.hunt.toggle_pause();
-        }
-    }
-
-    /// The buttons' translucent backs, under the compass and the buttons
-    /// (not in the map, the trophy room or observing, which have only some
-    /// of them).
-    pub(super) fn draw_touch_panels(&self, out: &mut Vec<Sprite>) {
-        let Some(k) = &self.kit else { return };
-        if self.touch.on && !self.hunt.map_mode && self.touch_full() {
-            k.touch_panels(&self.hud, &self.touch_geom(), out);
-        }
-    }
-
-    /// The buttons over the hunt.
-    pub(super) fn draw_touch(&self, out: &mut Vec<Sprite>) {
-        let Some(k) = &self.kit else { return };
-        if !self.touch.on {
-            return;
-        }
-        let lay = self.touch_layout();
-        let t = &k.touch;
-        let round = |id: Option<usize>,
-                     (x, y, d): (f32, f32, f32),
-                     a: f32,
-                     label: &str,
-                     out: &mut Vec<Sprite>| {
-            if let Some(id) = id {
-                out.push(Sprite {
-                    size: Some([d, d]),
-                    color: [1.0, 1.0, 1.0, a],
-                    ..Sprite::new(id, x - d / 2.0, y - d / 2.0, 1.0)
-                });
-            } else {
-                k.disc_at((x, y, d), [0.95, 0.86, 0.25, a * 0.8], out);
-                k.centred_text((x, y), (d * 0.3).round(), [0.1, 0.1, 0.1, a], label, out);
-            }
-        };
-        if self.hunt.map_mode {
-            // The way back out of the map.
-            let (x, y, w, h) = lay.compass;
-            round(
-                None,
-                (x + w / 2.0, y + h / 2.0, lay.geom.button()),
-                0.9,
-                "map",
-                out,
-            );
-            return;
-        }
-        let (sx, sy, sd) = lay.stick;
-        let a = if self.touch.stick.is_some() {
-            0.95
-        } else {
-            0.7
-        };
-        round(t.stick, (sx, sy, sd), a, "", out);
-        let (kx, ky) = self.touch.knob;
-        round(t.knob, (sx + kx, sy + ky, sd * 0.43), a, "", out);
-        if !self.touch_full() {
-            return;
-        }
-        let prefs = self.setup.pc.touch;
-        if let Some(c) = lay.attached {
-            // The fire button at the weapon; the left one is binoculars.
-            let a = if self.touch.fire.is_some() { 1.0 } else { 0.85 };
-            round(t.fire, c, a, "fire", out);
-        }
-        if self.touch_armed() && prefs.fire == FIRE_LEFT {
-            let a = if self.touch.fire.is_some() { 1.0 } else { 0.85 };
-            round(t.fire, lay.left, a, "fire", out);
-        } else {
-            let a = if self.hunt.bin_mode { 1.0 } else { 0.85 };
-            round(t.binoculars, lay.left, a, "bino", out);
-        }
-        let held = |kind| matches!(self.touch.hold, Some((_, k, _)) if k == kind);
-        let a = if held(Pick::Call) { 1.0 } else { 0.85 };
-        // The phone's call: a gold ring spreads from the button and fades.
-        if let Some(t0) = self.touch.called {
-            let f = t0.elapsed().as_secs_f32() / RIPPLE;
-            if let (Some(id), true) = (t.call_circle, f < 1.0) {
-                let (x, y, d) = lay.call;
-                let d = d * (1.0 + 1.6 * f);
-                out.push(Sprite {
-                    size: Some([d, d]),
-                    color: [1.0, 1.0, 1.0, 1.0 - f],
-                    ..Sprite::new(id, x - d / 2.0, y - d / 2.0, 1.0)
-                });
-            }
-        }
-        round(t.call, lay.call, a, "call", out);
-        let ws = &self.hunt.weapons;
-        let w = ws.target;
-        let a = if held(Pick::Weapon) || ws.pose().is_some() {
-            1.0
-        } else {
-            0.7
-        };
-        let id = t.weapons.get(w).copied().flatten();
-        round(id, lay.weapon, a, &(w + 1).to_string(), out);
-        // The rounds left, small at the button's top right corner.
-        if ws.pose().is_some() {
-            let (x, y, d) = lay.weapon;
-            let px = (lay.geom.sh * 0.026).round();
-            k.text_right(
-                (x + d * 0.55, y - d * 0.72),
-                px,
-                LIGHT,
-                &self.kit_ammo(),
-                out,
-            );
         }
     }
 }

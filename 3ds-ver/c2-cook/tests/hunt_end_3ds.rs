@@ -507,6 +507,7 @@ fn summary(ending: Ending, kind: HuntKind, kills: usize) -> HuntSummary {
         }),
         account: 1_000_000,
         imperial: true,
+        mission_unbanked: None,
     }
 }
 

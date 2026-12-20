@@ -52,6 +52,9 @@ pub struct SpeciesReview {
     pub unused: bool,
     /// Ambient wildlife or an aquatic animal (P12); none for a huntable.
     pub wild: Option<super::Wild>,
+    /// The Variant manager's group by the game's rule, before a Field Guide
+    /// class.
+    pub category: super::category::Category,
     /// Its morphs (D1), each with its skins and their share of it in the
     /// mod's own split.
     pub morphs: Vec<MorphReview>,
@@ -207,6 +210,33 @@ pub fn slot_of_identity(i: MenuIdentity) -> i32 {
     }
 }
 
+/// Whether character block `b` has a trophy spot: its own `tropinfo`, or a
+/// `tropgroup` whose `trophytable` group has one (`c2_formats::mee`).
+fn has_trophy_spot(b: &Block, res: &ResTxt) -> bool {
+    if b.subs
+        .iter()
+        .any(|x| x.name.trim().eq_ignore_ascii_case("tropinfo"))
+    {
+        return true;
+    }
+    let Some(table) = res.section("trophytable") else {
+        return false;
+    };
+    let groups: Vec<_> = table
+        .subs
+        .iter()
+        .filter(|s| s.name.contains("trophygroup"))
+        .collect();
+    b.all("tropgroup")
+        .map(c2_formats::res_txt::c_atoi)
+        .any(|g| {
+            usize::try_from(g)
+                .ok()
+                .and_then(|g| groups.get(g))
+                .is_some_and(|s| s.block.subs.iter().any(|x| x.name.contains("tropinfo")))
+        })
+}
+
 /// [`read`] from the parsed files.
 pub fn review(packed: &Packed, res: &ResTxt) -> Review {
     let blocks: &[Block] = res.section("characters").map_or(&[], |s| &s.blocks);
@@ -220,6 +250,49 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                 if let Some(slot) = sp.menu_slot {
                     out.menu_species.push((sp.id.0.clone(), name.clone(), slot));
                 }
+                let variants: Vec<VariantReview> = sp
+                    .morphs
+                    .iter()
+                    .flat_map(|m| &m.variants)
+                    .map(|v| VariantReview {
+                        id: v.id.0.clone(),
+                        name: v.name.clone(),
+                        file: v.file.clone(),
+                        identity: blocks
+                            .get(v.index)
+                            .map_or(MenuIdentity::Roaming, super::identity::today_of),
+                        confirmed: v.confirmed,
+                        secret: v.secret,
+                        before: v.before.map(identity_of_slot),
+                        declared: v.declared,
+                        declared_name: v.declared_name.clone(),
+                        source_score: v.score,
+                        built_score: blocks
+                            .get(v.index)
+                            .and_then(|b| b.get(&["basescore"]))
+                            .map_or(0.0, |s| f64::from(c2_formats::res_txt::c_atof(s))),
+                    })
+                    .collect();
+                let ai = sp
+                    .morphs
+                    .iter()
+                    .flat_map(|m| &m.variants)
+                    .find(|v| v.id == sp.default)
+                    .and_then(|v| blocks.get(v.index))
+                    .and_then(|b| b.get(&["ai"]))
+                    .map_or(0, c2_formats::res_txt::c_atoi);
+                let spot = sp
+                    .morphs
+                    .iter()
+                    .flat_map(|m| &m.variants)
+                    .filter_map(|v| blocks.get(v.index))
+                    .any(|b| has_trophy_spot(b, res));
+                let category = super::category::Category::of(
+                    sp.wild,
+                    ai,
+                    &name,
+                    spot || variants.iter().any(|v| v.built_score > 0.0),
+                );
                 SpeciesReview {
                     id: sp.id.0.clone(),
                     name,
@@ -239,6 +312,7 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                         .collect(),
                     unused: sp.unused,
                     wild: sp.wild,
+                    category,
                     morphs: sp
                         .morphs
                         .iter()
@@ -256,29 +330,7 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                             }
                         })
                         .collect(),
-                    variants: sp
-                        .morphs
-                        .iter()
-                        .flat_map(|m| &m.variants)
-                        .map(|v| VariantReview {
-                            id: v.id.0.clone(),
-                            name: v.name.clone(),
-                            file: v.file.clone(),
-                            identity: blocks
-                                .get(v.index)
-                                .map_or(MenuIdentity::Roaming, super::identity::today_of),
-                            confirmed: v.confirmed,
-                            secret: v.secret,
-                            before: v.before.map(identity_of_slot),
-                            declared: v.declared,
-                            declared_name: v.declared_name.clone(),
-                            source_score: v.score,
-                            built_score: blocks
-                                .get(v.index)
-                                .and_then(|b| b.get(&["basescore"]))
-                                .map_or(0.0, |s| f64::from(c2_formats::res_txt::c_atof(s))),
-                        })
-                        .collect(),
+                    variants,
                 }
             })
             .collect();

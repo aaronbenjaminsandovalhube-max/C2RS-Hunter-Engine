@@ -177,13 +177,25 @@ pub fn mod_root(path: &Path) -> Option<PathBuf> {
 
 /// The files of a [`mod_root`].
 pub fn open_root(root: &Path) -> Result<Box<dyn Backend>, ModError> {
+    open_root_noted(root).map(|(b, _)| b)
+}
+
+/// [`open_root`], with a note for each link in the folder that leads outside
+/// it (a mod must not pull in files from elsewhere on the machine).
+pub(crate) fn open_root_noted(root: &Path) -> Result<(Box<dyn Backend>, Vec<String>), ModError> {
     if is_zip(root) {
         return match ZipBackend::find(root, "huntdat")? {
-            Some(z) => Ok(Box::new(z)),
+            Some(z) => Ok((Box::new(z), Vec::new())),
             None => Err(ModError::NoHuntdat(root.to_path_buf())),
         };
     }
-    Ok(Box::new(DirBackend::new(root)?))
+    let dir = DirBackend::new_confined(root)?;
+    let notes = dir
+        .skipped()
+        .iter()
+        .map(|f| format!("skipped `{f}`: a link to something outside the mod folder"))
+        .collect();
+    Ok((Box::new(dir), notes))
 }
 
 /// Only some files of a layer.
@@ -424,7 +436,7 @@ pub fn load_mod(vanilla: &Vfs, dir: &Path) -> Result<ModSource, ModError> {
     if pasted_entries(dir, &root) {
         return load_loose(vanilla, dir, &|_| true);
     }
-    let backend = open_root(&root)?;
+    let (backend, link_notes) = open_root_noted(&root)?;
     let name = if is_zip(dir) {
         dir.file_stem()
     } else {
@@ -489,6 +501,7 @@ pub fn load_mod(vanilla: &Vfs, dir: &Path) -> Result<ModSource, ModError> {
         res_changes: d.res_changes,
         identical: d.identical,
         inferred,
+        notes: link_notes,
         ..Default::default()
     })
 }
@@ -1610,15 +1623,46 @@ fn place(src: &Path, dst: &Path) -> Result<(), ModError> {
     std::fs::copy(src, dst).map(|_| ()).map_err(io(dst))
 }
 
+/// Default cap on the uncompressed bytes a pack may read from archives (and
+/// generate): 8 GiB, the same cap the launcher puts on unpacking add-ons.
+/// A small zip can expand to far more than it weighs; each entry is capped
+/// on its own (`c2_vfs` zip layer), this caps their sum. Change it per call
+/// with [`materialize_with_budget`].
+pub const DEFAULT_PACK_BUDGET: u64 = 8 * 1024 * 1024 * 1024;
+
+/// Running total of bytes read for one pass over a pack's files that have no
+/// path on disk (archive entries, generated files).
+struct Spent {
+    limit: u64,
+    used: u64,
+}
+
+impl Spent {
+    fn new(limit: u64) -> Self {
+        Self { limit, used: 0 }
+    }
+
+    /// Reads `path`, failing as soon as the total passes the limit.
+    fn read(&mut self, pack: &Pack, path: &str) -> Result<Vec<u8>, ModError> {
+        let data = pack.vfs.read(path)?;
+        self.used = self.used.saturating_add(data.len() as u64);
+        if self.used > self.limit {
+            return Err(ModError::PackTooLarge { limit: self.limit });
+        }
+        Ok(data)
+    }
+}
+
 /// Records the inputs a written pack was built from (see [`pack_key`]).
 pub const KEY_FILE: &str = ".c2rs-pack-key";
 
 /// What a pack is built from: every file's path with its size and time
 /// (generated files: their bytes), and the merge report (which holds the
 /// balance and the add-on decisions). A folder whose key matches is current.
-fn pack_key(pack: &Pack) -> Result<String, ModError> {
+fn pack_key(pack: &Pack, budget: u64) -> Result<String, ModError> {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
+    let mut spent = Spent::new(budget);
     for (path, _) in pack.vfs.files() {
         h.update(path.as_bytes());
         h.update([0]);
@@ -1633,7 +1677,7 @@ fn pack_key(pack: &Pack) -> Result<String, ModError> {
                     .map_or(0, |d| d.as_nanos());
                 h.update(t.to_le_bytes());
             }
-            None => h.update(Sha256::digest(pack.vfs.read(path)?)),
+            None => h.update(Sha256::digest(spent.read(pack, path)?)),
         }
     }
     h.update(pack.report().as_bytes());
@@ -1656,6 +1700,13 @@ pub(crate) fn staging_dir(out: &Path) -> PathBuf {
 /// is written beside `out` and swapped in only when complete, so an
 /// interrupted copy never leaves a folder that a later run refuses.
 pub fn materialize(pack: &Pack, out: &Path) -> Result<(), ModError> {
+    materialize_with_budget(pack, out, DEFAULT_PACK_BUDGET)
+}
+
+/// [`materialize`] with a cap on the total uncompressed bytes read from
+/// archives (and generated), instead of [`DEFAULT_PACK_BUDGET`]. Over it,
+/// this fails before anything is written and an earlier pack at `out` stays.
+pub fn materialize_with_budget(pack: &Pack, out: &Path, budget: u64) -> Result<(), ModError> {
     // Check every backend's original path before touching an existing pack.
     for (_, file) in pack.vfs.files() {
         if !c2_vfs::is_safe_relative_path(&file.path) {
@@ -1665,7 +1716,7 @@ pub fn materialize(pack: &Pack, out: &Path) -> Result<(), ModError> {
             }));
         }
     }
-    let key = pack_key(pack)?;
+    let key = pack_key(pack, budget)?;
     let current = out.join(PACK_MARKER).is_file()
         && std::fs::read_to_string(out.join(KEY_FILE)).is_ok_and(|k| k.trim() == key);
     if current {
@@ -1682,6 +1733,7 @@ pub fn materialize(pack: &Pack, out: &Path) -> Result<(), ModError> {
         std::fs::remove_dir_all(&stage).map_err(io(&stage))?;
     }
     std::fs::create_dir_all(&stage).map_err(io(&stage))?;
+    let mut spent = Spent::new(budget);
     for (_, r) in pack.vfs.files() {
         let dst = stage.join(&r.path);
         if let Some(parent) = dst.parent() {
@@ -1692,7 +1744,13 @@ pub fn materialize(pack: &Pack, out: &Path) -> Result<(), ModError> {
                 let src = std::fs::canonicalize(&src).map_err(io(&src))?;
                 place(&src, &dst)?;
             }
-            None => std::fs::write(&dst, pack.vfs.read(&r.path)?).map_err(io(&dst))?,
+            None => match spent.read(pack, &r.path) {
+                Ok(data) => std::fs::write(&dst, data).map_err(io(&dst))?,
+                Err(e) => {
+                    let _ = std::fs::remove_dir_all(&stage);
+                    return Err(e);
+                }
+            },
         }
     }
     std::fs::write(stage.join(REPORT_FILE), pack.report()).map_err(io(&stage))?;
@@ -1708,6 +1766,73 @@ pub fn materialize(pack: &Pack, out: &Path) -> Result<(), ModError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pack of one zip layer holding `n` entries of `size` dummy bytes.
+    fn zip_pack(dir: &Path, n: usize, size: usize) -> Pack {
+        use std::io::Write;
+        let zp = dir.join("m.zip");
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&zp).unwrap());
+        for i in 0..n {
+            w.start_file(
+                format!("HUNTDAT/f{i}.bin"),
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            w.write_all(&vec![7u8; size]).unwrap();
+        }
+        w.finish().unwrap();
+        let mut vfs = Vfs::new();
+        vfs.push("zip", Box::new(ZipBackend::new(&zp, "").unwrap()));
+        Pack {
+            vfs,
+            vanilla_res: ResTxt::default(),
+            merged: merge(&ResTxt::default(), &[]),
+            bases: 1,
+            mods: Vec::new(),
+            notes: Vec::new(),
+            tables: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_zip_over_the_budget_fails_and_leaves_the_old_pack() {
+        let dir = std::env::temp_dir().join(format!("c2rs-budget-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join(PACK_MARKER), "old\n").unwrap();
+        std::fs::write(out.join("keep.txt"), "old").unwrap();
+        let pack = zip_pack(&dir, 4, 1000);
+        let r = materialize_with_budget(&pack, &out, 3000);
+        assert!(
+            matches!(r, Err(ModError::PackTooLarge { limit: 3000 })),
+            "{r:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(out.join("keep.txt")).unwrap(),
+            "old"
+        );
+        assert!(!staging_dir(&out).exists());
+        // No output folder when there was none.
+        let fresh = dir.join("fresh");
+        assert!(materialize_with_budget(&pack, &fresh, 3000).is_err());
+        assert!(!fresh.exists() && !staging_dir(&fresh).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_zip_within_the_budget_still_builds() {
+        let dir = std::env::temp_dir().join(format!("c2rs-budget-ok-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pack = zip_pack(&dir, 4, 1000);
+        let out = dir.join("out");
+        materialize_with_budget(&pack, &out, 4000).unwrap();
+        assert!(out.join("HUNTDAT/f0.bin").is_file());
+        materialize(&pack, &dir.join("out2")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_folder_of_add_ons_is_its_add_ons_but_versions_are_one() {

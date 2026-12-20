@@ -54,6 +54,12 @@ allow = [
 name = "epaint_default_fonts"
 allow = ["OFL-1.1", "Ubuntu-font-1.0"]
 
+# Mozilla's CA list, used by the launcher's update client (ureq, rustls) for
+# HTTPS certificate checks. Permitted for this crate only.
+[[licenses.exceptions]]
+name = "webpki-roots"
+allow = ["CDLA-Permissive-2.0"]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "allow"

@@ -1,27 +1,93 @@
-//! The main menu, its statistics panel and the phone's MORE page.
+//! The main menu, its statistics panel, and the MORE pages: the phone's,
+//! and the classic board's (the main board relettered, `patch.rs`).
 
+use super::actions::{region_action, MainAction, MenuEntry};
+use super::wording as w;
 use super::*;
 
-#[cfg(feature = "multiplayer")]
-fn mp_button_rect(has_survival: bool) -> Rect {
-    if has_survival {
+/// The original board's extra buttons, stacked under the first: the one
+/// `action` takes among those the menu offers (survival,
+/// multiplayer, more), or the first's place when it is not offered.
+fn extra_button_rect(offer: &super::actions::Offer, action: &MainAction) -> Rect {
+    let order = [
+        (MainAction::Survival, offer.survival),
+        (MainAction::Multiplayer, offer.multiplayer),
         (
-            SURVIVAL_BUTTON.0,
-            SURVIVAL_BUTTON.1 + SURVIVAL_BUTTON.3 + 6.0,
-            SURVIVAL_BUTTON.2,
-            SURVIVAL_BUTTON.3,
-        )
-    } else {
-        SURVIVAL_BUTTON
-    }
-}
-
-#[cfg(feature = "multiplayer")]
-fn offer_multiplayer() -> bool {
-    super::OFFER_MULTIPLAYER.get().copied().unwrap_or(true)
+            MainAction::Missions,
+            offer.missions && !offer.options_is_more,
+        ),
+    ];
+    let n = order
+        .iter()
+        .take_while(|(a, _)| a != action)
+        .filter(|(_, on)| *on)
+        .count();
+    (
+        SURVIVAL_BUTTON.0,
+        SURVIVAL_BUTTON.1 + n as f32 * (SURVIVAL_BUTTON.3 + 6.0),
+        SURVIVAL_BUTTON.2,
+        SURVIVAL_BUTTON.3,
+    )
 }
 
 impl Menu {
+    /// A click on the classic MORE page: the button of the region under the
+    /// cursor, if the page has it. Elsewhere does nothing (Escape closes).
+    fn click_more_page(&mut self, region: u8, survival: bool) {
+        if inside(self.cursor, (84.0, 4.0, 272.0, 34.0)) {
+            self.name = self.me().map(|p| p.player_name()).unwrap_or_default();
+            self.picked = self.player;
+            self.more = false;
+            self.screen = Screen::Register;
+            return;
+        }
+        let slots = self.more_page_slots();
+        let hit = usize::from(region)
+            .checked_sub(1)
+            .and_then(|i| slots.get(i))
+            .and_then(Option::as_ref);
+        match hit.map(|e| &e.action) {
+            Some(MainAction::Options) => (self.more, self.screen) = (false, Screen::Options),
+            Some(MainAction::Survival) => (self.more, self.survival_pick) = (false, survival),
+            Some(MainAction::HardcoreHunt) => {
+                self.more = false;
+                self.choice.hardcore = true;
+                self.open_setup();
+            }
+            Some(MainAction::Missions) => {
+                self.more = false;
+                self.open_missions_screen();
+            }
+            Some(MainAction::Back) => self.more = false,
+            _ => {}
+        }
+    }
+
+    /// The MORE page's wording over its erased art: the sprites of the
+    /// buttons it has (lit under the cursor), a drawn badge for a button
+    /// whose art could not be erased.
+    fn draw_more_page_words(
+        &self,
+        out: &mut Vec<Sprite>,
+        region: u8,
+        slots: &[Option<MenuEntry>; 5],
+    ) {
+        let has = |r: u8| slots[usize::from(r) - 1].is_some();
+        for &(r, rect, idle, hover) in &self.more_page.labels {
+            if has(r) {
+                self.image(out, Some(if r == region { hover } else { idle }), rect);
+            }
+        }
+        for &(r, rect) in &self.more_page.badges {
+            if let Some(e) = &slots[usize::from(r) - 1] {
+                self.fill(out, rect, [0.0, 0.0, 0.0, 0.6]);
+                let col = if r == region { HOVER } else { SAND };
+                let x = rect.0 + (rect.2 - self.text_width(16.0, e.label)) / 2.0;
+                self.text(out, x, rect.1 + (rect.3 - 16.0) / 2.0, 16.0, col, e.label);
+            }
+        }
+    }
+
     pub(super) fn update_main(&mut self, input: &Input, region: u8) {
         if input.pressed(KeyCode::Escape) {
             if self.survival_pick {
@@ -47,46 +113,77 @@ impl Menu {
             }
             return;
         }
-        let has_survival = !self.survival_modes().is_empty();
-        let survive = if self.kit.is_some() {
-            region == 7
+        let offer = self.offer();
+        let kit = offer.kit;
+        let action = region_action(kit, region).filter(|a| offer.offers(a));
+        // The patched board's OPTIONS region is MORE (Settings is on its page).
+        let action = match action {
+            Some(MainAction::Options) if offer.options_is_more => Some(MainAction::More),
+            a => a,
+        };
+        if !kit && self.more {
+            self.click_more_page(region, offer.survival);
+            return;
+        }
+        let survive = if kit {
+            action == Some(MainAction::Survival)
         } else {
-            has_survival && inside(self.cursor, SURVIVAL_BUTTON)
+            offer.survival
+                && (action == Some(MainAction::Survival) || inside(self.cursor, SURVIVAL_BUTTON))
         };
         if survive {
-            self.survival_pick = has_survival;
+            self.survival_pick = offer.survival;
+            return;
+        }
+        // Where the art has no MORE, Missions is a button under the board.
+        if !kit
+            && offer.missions
+            && !offer.options_is_more
+            && inside(
+                self.cursor,
+                extra_button_rect(&offer, &MainAction::Missions),
+            )
+        {
+            self.open_missions_screen();
             return;
         }
         #[cfg(feature = "multiplayer")]
-        if self.kit.is_none()
-            && offer_multiplayer()
-            && inside(self.cursor, mp_button_rect(has_survival))
+        if !kit
+            && offer.multiplayer
+            && (action == Some(MainAction::Multiplayer)
+                || inside(
+                    self.cursor,
+                    extra_button_rect(&offer, &MainAction::Multiplayer),
+                ))
         {
             self.open_multiplayer();
             return;
         }
         // The name field: change hunter.
-        if (self.kit.is_none() || self.more) && inside(self.cursor, (84.0, 4.0, 272.0, 34.0)) {
+        if (!kit || self.more) && inside(self.cursor, (84.0, 4.0, 272.0, 34.0)) {
             self.name = self.me().map(|p| p.player_name()).unwrap_or_default();
             self.picked = self.player;
             self.screen = Screen::Register;
             return;
         }
-        match region {
-            1 => self.open_setup(),
-            2 => self.screen = Screen::Options,
-            3 => {
+        match action {
+            Some(MainAction::Hunt) => self.open_setup(),
+            Some(MainAction::Options) => self.screen = Screen::Options,
+            Some(MainAction::Trophy) => {
                 if let Some(trophy) =
                     find_file(&self.huntdat, "AREAS").and_then(|a| find_file(&a, "TROPHY.MAP"))
                 {
-                    self.start(trophy, TimeOfDay::Day, Bits::NONE, 0, false, false);
+                    self.start(trophy, TimeOfDay::Day, Bits::NONE, Bits::NONE, false, false);
                 }
             }
-            4 => self.screen = Screen::Credits,
-            5 => self.screen = Screen::Quit,
-            8 => self.more = true,
-            9 => (self.more, self.stats) = (false, false),
-            6 => {
+            // Region 4 is the Dinopedia button where the mod's art has it.
+            Some(MainAction::Credits) if !self.dinopedia_incompatible => {
+                self.screen = Screen::Credits
+            }
+            Some(MainAction::Quit) => self.screen = Screen::Quit,
+            Some(MainAction::More) => (self.more, self.stats) = (true, false),
+            Some(MainAction::Back) => (self.more, self.stats) = (false, false),
+            Some(MainAction::Stats) => {
                 self.stats = !self.stats;
                 if let (true, Some(p)) = (self.stats, self.me()) {
                     self.record = crate::save::load_record(p.reg_number);
@@ -97,10 +194,19 @@ impl Menu {
     }
 
     pub(super) fn main_board(&self) -> &Board {
+        let more = self.offer().options_is_more;
         if self.stats {
-            &self.stats_board
-        } else if self.more {
+            if more {
+                &self.stats_more
+            } else {
+                &self.stats_board
+            }
+        } else if self.more && self.kit.is_some() {
             &self.more_board
+        } else if self.more && more {
+            &self.more_page.board
+        } else if more {
+            &self.main_more
         } else {
             &self.main
         }
@@ -108,11 +214,24 @@ impl Menu {
 
     pub(super) fn draw_main(&self, out: &mut Vec<Sprite>, region: u8) {
         let b = self.main_board();
+        let classic_more = self.more && self.kit.is_none();
+        let slots = classic_more.then(|| self.more_page_slots());
         let mut lit = vec![region];
+        if let Some(slots) = &slots {
+            // Only the buttons the page has light up.
+            lit.retain(|&r| {
+                slots
+                    .get(usize::from(r).wrapping_sub(1))
+                    .is_some_and(Option::is_some)
+            });
+        }
         if self.stats {
             lit.push(6);
         }
         self.board(out, b, &lit);
+        if let Some(slots) = &slots {
+            self.draw_more_page_words(out, region, slots);
+        }
         let Some(p) = self.me() else { return };
         let kit = self.kit.is_some();
         if !kit || self.more {
@@ -126,18 +245,29 @@ impl Menu {
             self.fill(out, (0.0, 0.0, 1024.0, 768.0), [0.0, 0.0, 0.0, 0.5]);
             for (i, k) in modes.iter().enumerate() {
                 let label = match k {
-                    SurvivalKind::Classic => "CLASSIC",
-                    SurvivalKind::Modded => "MODDED",
-                    SurvivalKind::Hardcore => "HARDCORE",
+                    SurvivalKind::Classic => w::CLASSIC,
+                    SurvivalKind::Modded => w::MODDED,
+                    SurvivalKind::Hardcore => w::HARDCORE,
                 };
                 buttons.push((Self::pick_rect(i, modes.len()), label));
             }
-        } else if !modes.is_empty() && !kit {
-            buttons.push((SURVIVAL_BUTTON, "SURVIVAL"));
-        }
-        #[cfg(feature = "multiplayer")]
-        if !self.survival_pick && !kit && offer_multiplayer() {
-            buttons.push((mp_button_rect(!modes.is_empty()), "MULTIPLAYER"));
+        } else if !kit && !self.more {
+            // The buttons the original board has no region for.
+            for e in self.main_entries() {
+                match e.action {
+                    // The patched art's MORE is in the picture; a badge stands
+                    // in for it only where the art could not be patched.
+                    MainAction::More if self.offer().options_is_more => {
+                        if let Some(r) = self.more_badge {
+                            buttons.push((r, e.label));
+                        }
+                    }
+                    MainAction::Survival | MainAction::Missions | MainAction::Multiplayer => {
+                        buttons.push((extra_button_rect(&self.offer(), &e.action), e.label));
+                    }
+                    _ => {}
+                }
+            }
         }
         for (r, label) in buttons {
             self.fill(out, r, [0.0, 0.0, 0.0, 0.6]);
@@ -151,29 +281,8 @@ impl Menu {
         // The panel: the PC's at the right edge, the phone's wider.
         let (sx, sw) = if kit { (548.0, 252.0) } else { (612.0, 186.0) };
         let us = p.options.sys != 0;
-        let rank = ["Beginner", "Advanced", "Expert"]
-            .get(p.rank.clamp(0, 2) as usize)
-            .copied()
-            .unwrap_or("");
-        for (y0, st, extra) in [
-            (74.0, &p.last, None),
-            (204.0, &p.total, Some(format!("Rank: {rank}"))),
-        ] {
-            // `path` is in half metres (distance / 128 units).
-            let metres = st.path * 2.0;
-            let path = if us {
-                format!("{:.2} mi", metres / 1609.3)
-            } else {
-                format!("{:.2} km", metres / 1000.0)
-            };
-            let t = st.time.max(0.0) as i32;
-            let lines = [
-                format!("Path: {path}"),
-                format!("Time: {}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60),
-                format!("Shots: {}", st.shots_made),
-                format!("Success: {}", st.success),
-            ];
-            for (i, l) in lines.iter().chain(extra.iter()).enumerate() {
+        for (y0, lines) in super::stats_panel::panel_blocks(&p.last, &p.total, p.rank, us) {
+            for (i, l) in lines.iter().enumerate() {
                 self.text(out, sx, y0 + i as f32 * 18.0, 12.0, SAND, l);
             }
         }

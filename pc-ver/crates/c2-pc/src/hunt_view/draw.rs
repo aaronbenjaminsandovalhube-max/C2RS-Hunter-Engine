@@ -101,8 +101,11 @@ impl HuntView {
         if !self.ammo_as_count() && self.hunt.survival.is_none() {
             sprites.extend(self.weapons.hud_sprites(&self.hud, &self.hunt, scale));
         }
-        part.part("ammo", &self.hud, sprites);
+        // The survival's box stays under the rounds' top left place, so it
+        // is measured before the phone's touch layout moves them.
         let ammo_end = self.ammo_bottom(&sprites[ammo_start..]);
+        self.touch_rounds_to_corner(&mut sprites[ammo_start..], scale);
+        part.part("ammo", &self.hud, sprites);
         if !self.dialog_open() {
             self.draw_kill_notice(screen, scale, sprites);
         }
@@ -148,6 +151,8 @@ impl HuntView {
         part.part("crosshair", &self.hud, sprites);
         #[cfg(feature = "multiplayer")]
         self.draw_chat(screen, scale, sprites);
+        #[cfg(feature = "multiplayer")]
+        self.draw_session_hud(screen, scale, sprites);
         self.draw_dialog(screen, sprites);
     }
 
@@ -270,14 +275,27 @@ impl HuntView {
             &mut self.effects,
         );
         #[cfg(feature = "multiplayer")]
-        let (observer, mp_streaks, mp_shots) =
-            (self.observer.as_ref(), &mut self.mp_streaks, &self.mp_shots);
+        let figure_range = crate::net::hunter_figures::figure_range(self.view.radius);
+        #[cfg(feature = "multiplayer")]
+        let (observer, mp_streaks, mp_shots, mp_figures) = (
+            self.observer.as_ref(),
+            &mut self.mp_streaks,
+            &self.mp_shots,
+            &mut self.mp_figures,
+        );
         let (tints, snow_shown) = (&self.look.tints, self.look.snow_shown);
         // A followed creature's camera: no hands, no gauges.
         let first_person = !self.look.following;
         let shown = gauges::Gauges::shown(hunt, self.gauges_hidden)
             && self.setup.pc.hide_hud == 0
             && first_person;
+        // On the phone's touch layout the rounds sit in the bottom corner:
+        // the compass rises clear of them.
+        let lift = if self.touch.on {
+            gauges::TOUCH_LIFT
+        } else {
+            0.0
+        };
         let mut gauges = self.gauges.as_mut().filter(|_| shown);
         let gauge_looks = crate::look::with(|l| {
             ["wind", "compass"].map(|n| Some(l.hud(n)).filter(|h| *h != Default::default()))
@@ -288,6 +306,21 @@ impl HuntView {
         let max = self.view.radius as f32 * c2_core::CELL;
         // The original's `SHADOWS3D`, from the hunter's save.
         let shadows = hunt.room.options.shadows != 0;
+        // The player's own legs, looking down on foot (multiplayer only:
+        // the figure's rig lives there).
+        #[cfg(feature = "multiplayer")]
+        let legs_shown = first_person
+            && hunt.death.is_none()
+            && !hunt.bin_mode
+            && hunt.zoom() <= 1.0
+            && !hunt.player.swim
+            && !hunt.player.underwater;
+        #[cfg(feature = "multiplayer")]
+        let feet = {
+            // The interpolated camera, down to the ground.
+            let p = &hunt.player;
+            [eye[0], eye[1] - (p.eye()[1] - p.y), eye[2]]
+        };
         self.view.draw_with(
             gpu,
             pass,
@@ -317,14 +350,50 @@ impl HuntView {
                         view,
                         aspect,
                         (screen, gauge_looks),
+                        lift,
                     );
+                }
+                #[cfg(feature = "multiplayer")]
+                if legs_shown {
+                    if let Some(f) = mp_figures.as_mut() {
+                        f.draw_legs(
+                            gpu,
+                            pass,
+                            globals,
+                            crate::net::hunter_figures::LocalLegs {
+                                player: &hunt.player,
+                                feet,
+                                beta: hunt.camera().2,
+                            },
+                        );
+                    }
                 }
                 if first_person {
                     weapons.draw(gpu, pass, globals, hunt, view, light, aspect);
                 }
                 #[cfg(feature = "multiplayer")]
                 if let Some(obs) = observer {
-                    let hunter_streaks = build_remote_hunter_streaks(obs.remote_hunters());
+                    // Hunters drawn as the model keep no marker.
+                    let drawn = mp_figures.as_mut().map_or_else(Vec::new, |f| {
+                        f.set_range(figure_range);
+                        let refs = obs
+                            .hunter()
+                            .map(|h| h.weapon_refs())
+                            .or_else(|| obs.host().map(|h| h.weapon_refs()))
+                            .unwrap_or(&[]);
+                        f.draw(gpu, pass, globals, obs.remote_hunters(), refs, eye, frustum)
+                    });
+                    let hunter_streaks = if drawn.is_empty() {
+                        build_remote_hunter_streaks(obs.remote_hunters())
+                    } else {
+                        let rest: Vec<_> = obs
+                            .remote_hunters()
+                            .iter()
+                            .filter(|h| !drawn.contains(&h.player))
+                            .cloned()
+                            .collect();
+                        build_remote_hunter_streaks(&rest)
+                    };
                     let shot_streaks = build_remote_shot_streaks(mp_shots);
                     if !hunter_streaks.is_empty() || !shot_streaks.is_empty() {
                         let streaks = mp_streaks.get_or_insert_with(|| {
@@ -601,7 +670,8 @@ impl HuntView {
     }
 
     /// The ammunition shows as a count (6/6) instead of bullet pictures: an
-    /// APK base with the player's switch on. Either way it is top left.
+    /// APK base with the player's switch on. Bullets are top left, or on the
+    /// phone's touch layout in a bottom corner (`touch_rounds_to_corner`).
     fn ammo_as_count(&self) -> bool {
         ammo_is_count(self.kit.is_some(), &self.setup.pc)
     }
@@ -903,6 +973,19 @@ fn ammo_is_count(kit: bool, s: &crate::settings::PcSettings) -> bool {
     kit && s.ammo_count != 0
 }
 
+/// Widths of the fallback remote-hunter marker. A streak's width is in
+/// screen units (two per frame height), not world units, so these are small
+/// shares of the frame: the marker stays a thin figure at any distance.
+#[cfg(feature = "multiplayer")]
+const HUNTER_BODY_W: f32 = 0.010;
+#[cfg(feature = "multiplayer")]
+const HUNTER_HEAD_W: f32 = 0.016;
+#[cfg(feature = "multiplayer")]
+const HUNTER_AIM_W: f32 = 0.003;
+
+/// A small marker for each remote hunter, for when no hunter model can be
+/// drawn: a thin body with a head dot and a short aim tick, or a short red
+/// bar for a dead one. Nameplates are drawn apart.
 #[cfg(feature = "multiplayer")]
 fn build_remote_hunter_streaks(
     hunters: &[c2_multiplayer::hunter::RemoteHunter],
@@ -914,16 +997,17 @@ fn build_remote_hunter_streaks(
             continue;
         }
         let [x, y, z] = rh.pos;
+        // The hunter's heading on the ground: C2RS looks along (sin a, -cos a).
+        let (sa, ca) = rh.alpha.sin_cos();
+        let fwd = [sa, -ca];
         if rh.life == Life::Dead {
-            let color = [0.65, 0.25, 0.25, 0.9];
-            let dx = rh.alpha.cos() * 70.0;
-            let dz = rh.alpha.sin() * 70.0;
+            let (dx, dz) = (fwd[0] * 40.0, fwd[1] * 40.0);
             out.push(crate::render::Streak {
-                a: [x - dx, y + 14.0, z - dz],
-                wa: 18.0,
-                b: [x + dx, y + 14.0, z + dz],
-                wb: 18.0,
-                colour: color,
+                a: [x - dx, y + 10.0, z - dz],
+                wa: HUNTER_BODY_W,
+                b: [x + dx, y + 10.0, z + dz],
+                wb: HUNTER_BODY_W,
+                colour: [0.65, 0.25, 0.25, 0.8],
             });
             continue;
         }
@@ -932,43 +1016,111 @@ fn build_remote_hunter_streaks(
         } else {
             175.0
         };
-        let body_color = [0.35, 0.65, 0.35, 0.95];
-        let head_color = [0.85, 0.72, 0.58, 0.95];
-        // Torso & legs
         out.push(crate::render::Streak {
             a: [x, y, z],
-            wa: 26.0,
-            b: [x, y + height * 0.82, z],
-            wb: 30.0,
-            colour: body_color,
+            wa: HUNTER_BODY_W,
+            b: [x, y + height * 0.85, z],
+            wb: HUNTER_BODY_W,
+            colour: [0.35, 0.65, 0.35, 0.8],
         });
-        // Head
         out.push(crate::render::Streak {
-            a: [x, y + height * 0.82, z],
-            wa: 18.0,
+            a: [x, y + height * 0.85, z],
+            wa: HUNTER_HEAD_W,
             b: [x, y + height, z],
-            wb: 16.0,
-            colour: head_color,
+            wb: HUNTER_HEAD_W,
+            colour: [0.85, 0.72, 0.58, 0.85],
         });
-        // Aim / weapon barrel line
-        let eye_y = y + height * 0.78;
+        // A short tick the way he looks (beta is positive looking down).
+        let eye_y = y + height * 0.92;
         let cp = rh.beta.cos();
-        let dir = [rh.alpha.cos() * cp, rh.beta.sin(), rh.alpha.sin() * cp];
+        let tick = 35.0;
         out.push(crate::render::Streak {
             a: [x, eye_y, z],
-            wa: 6.0,
+            wa: HUNTER_AIM_W,
             b: [
-                x + dir[0] * 110.0,
-                eye_y + dir[1] * 110.0,
-                z + dir[2] * 110.0,
+                x + fwd[0] * cp * tick,
+                eye_y - rh.beta.sin() * tick,
+                z + fwd[1] * cp * tick,
             ],
-            wb: 4.0,
-            colour: [0.9, 0.85, 0.5, 0.9],
+            wb: HUNTER_AIM_W,
+            colour: [0.9, 0.85, 0.5, 0.7],
         });
     }
     out
 }
 
+#[cfg(all(test, feature = "multiplayer"))]
+mod marker_tests {
+    use super::*;
+    use c2_multiplayer::hnet_proto::types::{Gear, Life, Ref, Stance, WeaponState};
+
+    fn hunter(life: Life) -> c2_multiplayer::hunter::RemoteHunter {
+        c2_multiplayer::hunter::RemoteHunter {
+            player: 1,
+            name: "p".into(),
+            pos: [1000.0, 50.0, 2000.0],
+            alpha: 1.0,
+            beta: 0.0,
+            stance: Stance::Stand,
+            life,
+            health: 100,
+            weapon: Ref::NONE,
+            weapon_state: WeaponState::None,
+            gear: Gear::default(),
+            speed: 0,
+            figure: None,
+        }
+    }
+
+    #[test]
+    fn the_marker_is_thin_in_screen_units_and_short_in_the_world() {
+        for life in [Life::Alive, Life::Dead] {
+            let streaks = build_remote_hunter_streaks(&[hunter(life)]);
+            assert!(!streaks.is_empty());
+            for s in streaks {
+                // A width is a share of two frame heights: well under a tenth.
+                assert!(s.wa <= 0.02 && s.wb <= 0.02, "{s:?}");
+                let len: f32 = (0..3)
+                    .map(|i| (s.a[i] - s.b[i]).powi(2))
+                    .sum::<f32>()
+                    .sqrt();
+                assert!(len <= 200.0, "{s:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn unspawned_hunters_get_no_marker() {
+        assert!(build_remote_hunter_streaks(&[hunter(Life::Loading)]).is_empty());
+    }
+}
+
+/// How long a remote shot's tracer is kept (seconds); the update loop
+/// starts each shot's time to live at this.
+#[cfg(feature = "multiplayer")]
+pub(crate) const SHOT_LIFE: f32 = 0.25;
+/// The muzzle flash is the first part of the shot's life (seconds).
+#[cfg(feature = "multiplayer")]
+const FLASH_LIFE: f32 = 0.07;
+/// The flash starts this far ahead of the shot's origin (the eye) and runs
+/// this long, in world units.
+#[cfg(feature = "multiplayer")]
+const FLASH_START: f32 = 40.0;
+#[cfg(feature = "multiplayer")]
+const FLASH_LENGTH: f32 = 70.0;
+/// Streak widths are two per frame height, so these are thin and keep their
+/// look at any distance and view angle (the streak shader faces the camera).
+#[cfg(feature = "multiplayer")]
+const FLASH_WIDTH: f32 = 0.03;
+#[cfg(feature = "multiplayer")]
+const TRACER_WIDTH: f32 = 0.004;
+/// The tracer is faint beside the flash.
+#[cfg(feature = "multiplayer")]
+const TRACER_STRENGTH: f32 = 0.3;
+
+/// A remote hunter's shots: a short muzzle flash at the gun and a thin faint
+/// tracer along the shot. Both are camera-facing streaks of a fixed screen
+/// width, so they do not depend on the viewing angle.
 #[cfg(feature = "multiplayer")]
 fn build_remote_shot_streaks(
     shots: &[(c2_multiplayer::hnet_proto::msg::ShotSeen, f32)],
@@ -978,30 +1130,80 @@ fn build_remote_shot_streaks(
         let u = shot.origin.to_units();
         let (ax, az) = c2_core::frame::local(f64::from(u[0]), f64::from(u[2]));
         let a = [ax, u[1], az];
+        let alpha = c2_core::frame::hunter_alpha(f64::from(shot.yaw.to_degrees()));
+        let beta = f64::from(shot.pitch.to_degrees()).to_radians() as f32;
+        let cp = beta.cos();
+        let dir = [alpha.cos() * cp, beta.sin(), alpha.sin() * cp];
+        let at = |d: f32| [a[0] + dir[0] * d, a[1] + dir[1] * d, a[2] + dir[2] * d];
         let b = if let Some(imp) = shot.impacts.first() {
             let iu = imp.point.to_units();
             let (bx, bz) = c2_core::frame::local(f64::from(iu[0]), f64::from(iu[2]));
             [bx, iu[1], bz]
         } else {
-            let alpha = c2_core::frame::hunter_alpha(f64::from(shot.yaw.to_degrees()));
-            let beta = f64::from(shot.pitch.to_degrees()).to_radians() as f32;
-            let cp = beta.cos();
-            [
-                ax + alpha.cos() * cp * 4000.0,
-                u[1] + beta.sin() * 4000.0,
-                az + alpha.sin() * cp * 4000.0,
-            ]
+            at(4000.0)
         };
-        let alpha = (*ttl / 0.25).clamp(0.0, 1.0);
+        let life = (*ttl / SHOT_LIFE).clamp(0.0, 1.0);
+        let flash = ((*ttl - (SHOT_LIFE - FLASH_LIFE)) / FLASH_LIFE).clamp(0.0, 1.0);
+        if flash > 0.0 {
+            out.push(crate::render::Streak {
+                a: at(FLASH_START),
+                wa: FLASH_WIDTH,
+                b: at(FLASH_START + FLASH_LENGTH),
+                wb: FLASH_WIDTH * 0.2,
+                colour: [1.0, 0.85, 0.4, flash],
+            });
+        }
         out.push(crate::render::Streak {
-            a,
-            wa: 4.0,
+            a: at(FLASH_START + FLASH_LENGTH),
+            wa: TRACER_WIDTH,
             b,
-            wb: 2.0,
-            colour: [1.0, 0.88, 0.45, alpha],
+            wb: TRACER_WIDTH * 0.5,
+            colour: [1.0, 0.88, 0.45, life * TRACER_STRENGTH],
         });
     }
     out
+}
+
+#[cfg(all(test, feature = "multiplayer"))]
+mod shot_streak_tests {
+    use super::*;
+    use c2_multiplayer::hnet_proto::msg::ShotSeen;
+
+    fn seen() -> ShotSeen {
+        use c2_multiplayer::hnet_proto::msg::Ammo;
+        use c2_multiplayer::hnet_proto::types::{Heading, Pitch, Pos, Ref};
+        ShotSeen {
+            hunt: 0,
+            shooter: 1,
+            shot: 1,
+            fire_time: Default::default(),
+            weapon: Ref(1),
+            ammo: Ammo::Regular,
+            origin: Pos::from_units(100.0, 10.0, 100.0),
+            yaw: Heading::from_degrees(30.0),
+            pitch: Pitch::from_degrees(0.0),
+            impacts: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_shot_is_a_thin_tracer_and_a_short_flash() {
+        let streaks = build_remote_shot_streaks(&[(seen(), SHOT_LIFE)]);
+        assert_eq!(streaks.len(), 2);
+        for s in &streaks {
+            // Two units are the frame's height: nothing may be a big share.
+            assert!(s.wa <= 0.05 && s.wb <= 0.05, "{s:?}");
+        }
+        assert!(streaks[1].colour[3] <= TRACER_STRENGTH + 1e-6);
+    }
+
+    #[test]
+    fn the_flash_ends_early_and_the_tracer_fades() {
+        let late = build_remote_shot_streaks(&[(seen(), 0.1)]);
+        assert_eq!(late.len(), 1);
+        assert!(late[0].colour[3] < TRACER_STRENGTH);
+        assert!(build_remote_shot_streaks(&[(seen(), 0.0)])[0].colour[3] == 0.0);
+    }
 }
 
 /// The breath bar starts to fade out below this share of full health.

@@ -4,16 +4,29 @@
 //! and the canonical synthetic grid), C2RS puppet management on [`c2_core::dino::Herd`],
 //! and offline conformance replay reading dumps directly from C2RS's puppets.
 
+pub mod content_check;
 pub mod discovery;
+pub mod extraction;
+pub mod feed;
 pub mod host;
+mod host_figures;
 pub mod hunter;
+pub mod landing;
 pub mod mod_join;
+pub mod moderation;
 pub mod observer;
 pub mod puppets;
 pub mod replay;
+pub mod respawn;
+pub mod rig;
 pub mod sim;
+pub mod spectate;
 pub mod stats;
 pub mod synthetic;
+pub mod world_fx;
+
+#[cfg(test)]
+mod rejoin_tests;
 
 pub use hnet;
 pub use hnet_mods;

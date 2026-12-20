@@ -2,16 +2,57 @@
 
 use super::*;
 
-/// Filtering never changes an entry's hunt bit or picture number.
-pub(super) fn animal_order(names: &[String], first: usize, all: bool) -> Vec<usize> {
+/// The animals the hunt menu lists: its own (`..first`), the roaming
+/// add-ons with "All dinos huntable" on, and those `offered` (aquatics the
+/// instance lists). A name in `blocked` (a Field Guide class of Water
+/// ambient) is listed only with "All dinos huntable"; a name in `never`
+/// (a class of Ambient or Other) is never listed. Filtering never changes
+/// an entry's hunt bit or picture number.
+pub(super) fn animal_order(
+    names: &[String],
+    first: usize,
+    all: bool,
+    offered: impl Fn(usize) -> bool,
+    blocked: &[String],
+    never: &[String],
+) -> Vec<usize> {
     let mut seen = std::collections::HashSet::new();
     names
         .iter()
         .enumerate()
         .filter_map(|(i, name)| {
-            ((all || i < first) && seen.insert(name.trim().to_ascii_lowercase())).then_some(i)
+            let key = name.trim().to_ascii_lowercase();
+            let shown = all || (i < first || offered(i)) && !blocked.contains(&key);
+            (shown && !never.contains(&key) && seen.insert(key)).then_some(i)
         })
         .collect()
+}
+
+/// The lower-cased names of the animals a recipe's Field Guide classes put
+/// in any of `classes` (`_GUIDE.TXT`), with the record's name for each of
+/// the hunt menu's own slots (`..first`): an empty list without the file.
+pub(super) fn class_names(
+    huntdat: &Path,
+    names: &[String],
+    first: usize,
+    classes: &[c2_formats::species_reg::GuideClass],
+) -> Vec<String> {
+    let Some(p) = crate::species_play::active_registry(huntdat) else {
+        return Vec::new();
+    };
+    let classed: Vec<String> = crate::species_play::guide_classes(huntdat, &p)
+        .into_iter()
+        .filter(|c| classes.contains(&c.class))
+        .map(|c| c.animal.trim().to_ascii_lowercase())
+        .collect();
+    let mut out = classed.clone();
+    for (k, n) in names.iter().enumerate().take(first) {
+        let record = crate::species_play::menu_animal(&p, k).map(|r| r.trim().to_ascii_lowercase());
+        if record.is_some_and(|r| classed.contains(&r)) {
+            out.push(n.trim().to_ascii_lowercase());
+        }
+    }
+    out
 }
 
 /// The hunt lists: `_MENU.TXT` if the game has one (Modder's Edition
@@ -307,7 +348,51 @@ mod roster_tests {
         .into_iter()
         .map(str::to_string)
         .collect();
-        assert_eq!(animal_order(&names, 3, false), [0, 1]);
-        assert_eq!(animal_order(&names, 3, true), [0, 1, 3, 4]);
+        let none = |_: usize| false;
+        assert_eq!(animal_order(&names, 3, false, none, &[], &[]), [0, 1]);
+        assert_eq!(animal_order(&names, 3, true, none, &[], &[]), [0, 1, 3, 4]);
+    }
+
+    #[test]
+    fn offered_aquatics_are_listed_without_all_dinos_huntable() {
+        let names: Vec<_> = ["Rex", "Raptor", "Moschops", "Fish"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let offered = |i: usize| i == 2;
+        assert_eq!(animal_order(&names, 2, false, offered, &[], &[]), [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_water_ambient_class_blocks_the_listing_unless_all_are_huntable() {
+        let names: Vec<_> = ["Rex", "Raptor", "Moschops"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let blocked = ["moschops".to_string(), "rex".to_string()];
+        let offered = |i: usize| i == 2;
+        assert_eq!(animal_order(&names, 2, false, offered, &blocked, &[]), [1]);
+        assert_eq!(
+            animal_order(&names, 2, true, offered, &blocked, &[]),
+            [0, 1, 2]
+        );
+    }
+
+    #[test]
+    fn an_ambient_or_other_class_is_never_listed() {
+        let names: Vec<_> = ["Rex", "Raptor", "Moschops", "Poacher", "Ichth"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let never = ["raptor".to_string(), "poacher".to_string()];
+        let water = ["moschops".to_string()];
+        let offered = |i: usize| i == 2;
+        for all in [false, true] {
+            let got = animal_order(&names, 4, all, offered, &water, &never);
+            assert!(!got.contains(&1) && !got.contains(&3), "all={all}: {got:?}");
+            assert!(got.contains(&0), "a huntable is listed");
+            // Water ambient: hidden without "All dinos huntable", listed with.
+            assert_eq!(got.contains(&2), all, "all={all}");
+        }
     }
 }

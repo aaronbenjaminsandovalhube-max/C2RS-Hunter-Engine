@@ -32,7 +32,10 @@ const DISTANT_EVERY: u32 = 8;
 const AFRAID_EVERY: u32 = 2;
 /// Ambient animals, and so ambient species loaded.
 const AMBIENTS: usize = 4;
-const SPRAY_CAP: SprayCap = SprayCap { bursts: 60, rings: 64 };
+const SPRAY_CAP: SprayCap = SprayCap {
+    bursts: 60,
+    rings: 64,
+};
 
 /// The hunted menu animals: the first three slots.
 fn targets() -> Bits {
@@ -52,10 +55,18 @@ fn hunt_seed() -> u32 {
 pub fn load(install: &Install, scene: &Scene) -> Result<Loaded, i32> {
     let targets = targets();
     let area = load::area(&install.vfs, scene.area, TimeOfDay::Day).map_err(|_| -2)?;
-    let rules = install.rules.hunt_with(scene.area, TimeOfDay::Day, targets, &[]);
+    let rules = install
+        .rules
+        .hunt_with(scene.area, TimeOfDay::Day, targets, &[]);
     // The species the Old 3DS's memory plan loads for these picks: the
     // hunter, the targets, the first ambient species and the brachiosaur.
-    let brach = |i: usize| rules.res.characters.get(i).is_some_and(|d| dino::DinoInfo::from_def(d).ai == dino::ai::BRACH);
+    let brach = |i: usize| {
+        rules
+            .res
+            .characters
+            .get(i)
+            .is_some_and(|d| dino::DinoInfo::from_def(d).ai == dino::ai::BRACH)
+    };
     let ambients: Vec<usize> = (0..rules.roles.len())
         .filter(|&i| rules.roles[i] == Role::Ambient && !brach(i))
         .take(AMBIENTS)
@@ -73,7 +84,11 @@ pub fn load(install: &Install, scene: &Scene) -> Result<Loaded, i32> {
     let room = c2_core::profile::new_player("Benchmark", 0, 0);
     let o = room.options;
     let mut rng = MsRand::new(seed);
-    let cell = area.landings.get(seed as usize % area.landings.len().max(1)).copied().ok_or(-11)?;
+    let cell = area
+        .landings
+        .get(seed as usize % area.landings.len().max(1))
+        .copied()
+        .ok_or(-11)?;
     let player = Player::new(&area, cell);
     let mut herd = Herd {
         species,
@@ -84,7 +99,12 @@ pub fn load(install: &Install, scene: &Scene) -> Result<Loaded, i32> {
         &area,
         (player.x, player.z),
         &mut rng,
-        PlaceOptions { density: o.dens, opt_agres: o.agres, targets, max_ambient: Some(AMBIENTS as i32) },
+        PlaceOptions {
+            density: o.dens,
+            opt_agres: o.agres,
+            targets,
+            max_ambient: Some(AMBIENTS as i32),
+        },
     );
     let weapons = Weapons::new(Vec::new(), Vec::new(), Bits::NONE, false);
     let opts = HuntOptions {
@@ -116,7 +136,10 @@ pub fn load(install: &Install, scene: &Scene) -> Result<Loaded, i32> {
         bench::fill(&mut hunt.herd, &area, start, &mut rng, n);
         bench::gather(&mut hunt.herd, &area, start, &mut rng, plan::CROWD_CELLS);
     }
-    let fx = FX_FILES.iter().map(|f| pcm(install, &alloc::format!("HUNTDAT/SOUNDFX/{f}"))).collect();
+    let fx = FX_FILES
+        .iter()
+        .map(|f| pcm(install, &alloc::format!("HUNTDAT/SOUNDFX/{f}")))
+        .collect();
     Ok(Loaded {
         area,
         hunt,
@@ -151,7 +174,10 @@ pub fn step(
     let p = &mut hunt.player;
     (p.x, p.y, p.z, p.alpha, p.beta) = (x, y, z, alpha, 0.0);
     let input = HuntInput {
-        controls: Controls { mouse_sens: 128.0, ..Controls::default() },
+        controls: Controls {
+            mouse_sens: 128.0,
+            ..Controls::default()
+        },
         ..Default::default()
     };
     for _ in 0..TICKS_PER_FRAME {
@@ -161,5 +187,10 @@ pub fn step(
 
 /// Where the herd is, as the results' `state` column.
 pub fn state(hunt: &Hunt) -> u32 {
-    plan::fnv(hunt.herd.chars.iter().flat_map(|c| c.pos.iter().map(|v| v.to_bits())))
+    plan::fnv(
+        hunt.herd
+            .chars
+            .iter()
+            .flat_map(|c| c.pos.iter().map(|v| v.to_bits())),
+    )
 }

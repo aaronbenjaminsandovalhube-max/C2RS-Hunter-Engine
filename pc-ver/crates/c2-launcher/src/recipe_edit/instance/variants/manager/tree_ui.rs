@@ -5,10 +5,13 @@
 //! identity, Field Guide secrecy, Move) sit under each dinosaur's
 //! Advanced section.
 
+use c2_mods::rules::Rules;
+use c2_mods::species::category::Category;
 use c2_mods::species::review::Review;
 use eframe::egui::{self, RichText};
 
 use super::picker::Choice;
+use super::spawn;
 use super::tree::{self, Dino, Filter, Pick, Source, Status};
 use crate::recipe_edit::instance::variants::review::{self, Act, Ctx};
 use crate::theme;
@@ -73,6 +76,8 @@ pub(super) fn sources_ui(
     sources: &[Source],
     ctx: &Ctx<'_>,
     review: &Review,
+    rules: &mut Rules,
+    areas: &[String],
     acts: &mut Vec<Act>,
 ) {
     let needle = v.search.trim().to_lowercase();
@@ -97,8 +102,24 @@ pub(super) fn sources_ui(
             .id_salt(("variant-source", &src.id))
             .default_open(open)
             .show(ui, |ui| {
-                for d in shown {
-                    dino_ui(ui, v, src, d, ctx, review, open && !needle.is_empty(), acts);
+                for (cat, dinos) in src.grouped(v.filter, &needle) {
+                    ui.label(
+                        RichText::new(format!("{} ({})", cat.heading(), dinos.len()))
+                            .strong()
+                            .color(theme::dim()),
+                    );
+                    for d in dinos {
+                        dino_ui(
+                            ui,
+                            v,
+                            src,
+                            d,
+                            (ctx, review),
+                            (&mut *rules, areas),
+                            open && !needle.is_empty(),
+                            acts,
+                        );
+                    }
                 }
             });
     }
@@ -107,18 +128,46 @@ pub(super) fn sources_ui(
     }
 }
 
+/// A small group picker for a species the Field Guide class picker skips
+/// (a huntable): the same `[[settings.species.class]]` answer.
+fn group_ui(ui: &mut egui::Ui, d: &Dino, id: &str, acts: &mut Vec<Act>) {
+    use c2_mods::species::guide_class::GuideClass;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Group").color(theme::text()));
+        egui::ComboBox::from_id_salt(("group", id))
+            .width(180.0)
+            .selected_text(d.category.name())
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(false, "From the game").clicked() {
+                    acts.push(Act::GuideClass(id.to_string(), None));
+                }
+                for c in GuideClass::ALL {
+                    let name = Category::Huntable.with_class(Some(c)).name();
+                    if ui.selectable_label(false, name).clicked() {
+                        acts.push(Act::GuideClass(id.to_string(), Some(c)));
+                    }
+                }
+            });
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
 fn dino_ui(
     ui: &mut egui::Ui,
     v: &mut View,
     src: &Source,
     d: &Dino,
-    ctx: &Ctx<'_>,
-    review: &Review,
+    (ctx, review): (&Ctx<'_>, &Review),
+    (rules, areas): (&mut Rules, &[String]),
     searching: bool,
     acts: &mut Vec<Act>,
 ) {
-    let mut head = format!("{} — {} skins", d.name, d.skin_count());
+    let mut head = format!(
+        "{} — {} skins · {}",
+        d.name,
+        d.skin_count(),
+        d.category.name()
+    );
     if let Some(k) = d.menu_slot {
         head.push_str(&format!(" · slot {k}"));
     }
@@ -174,8 +223,19 @@ fn dino_ui(
                 review::always_ui(ui, ctx.s, &d.species, acts);
                 review::same_color_ui(ui, ctx.s, &d.species, acts);
             });
+            let mut names: Vec<String> = Vec::new();
+            for sp in d.species.iter().filter_map(species) {
+                if !names.contains(&sp.name) {
+                    names.push(sp.name.clone());
+                }
+            }
+            let aquatic = matches!(d.category, Category::Aquatic | Category::AquaticAmbient);
+            spawn::ui(ui, rules, &names, areas, aquatic);
             for sp in d.species.iter().filter_map(species) {
                 review::guide_class_ui(ui, ctx, sp, d.species.len() > 1, acts);
+                if sp.wild.is_none() && ctx.s.class_of(&sp.id).is_none() {
+                    group_ui(ui, d, &sp.id, acts);
+                }
             }
             egui::CollapsingHeader::new(
                 RichText::new("Advanced: score, rarity, menu identity, secrets")
@@ -211,12 +271,12 @@ fn skin_row(
             .on_hover_text("Its mod. Placing a skin never changes where it comes from.");
         }
         if k.modified {
-            ui.label(RichText::new("●").color(theme::gold()).small())
+            ui.label(RichText::new("•").color(theme::gold()).small())
                 .on_hover_text("You changed this skin's place or settings.");
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let alone = d.skin_count() < 2;
-            let b = ui.add_enabled(!alone, egui::Button::new("−").small());
+            let b = ui.add_enabled(!alone, egui::Button::new("-").small());
             let b = if alone {
                 b.on_disabled_hover_text("A dinosaur keeps at least one skin.")
             } else {

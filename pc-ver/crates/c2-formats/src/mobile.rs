@@ -419,7 +419,7 @@ fn tga_rgba(d: &[u8]) -> Option<Rgba> {
 /// RGBA into a `.CAR` texture: 256 wide, `RGB555`, rows of the image
 /// (wider or narrower images are resampled to 256 columns); dim
 /// see-through texels black.
-fn car_texture(img: &Rgba) -> Result<Vec<u16>, FormatError> {
+pub(crate) fn car_texture(img: &Rgba) -> Result<Vec<u16>, FormatError> {
     let (w, h) = (img.width.max(1), img.height);
     let rows = texture_rows(w, h)?;
     let mut out = Vec::with_capacity(rows * TEXTURE_WIDTH);

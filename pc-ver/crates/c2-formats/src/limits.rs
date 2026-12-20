@@ -27,6 +27,16 @@ pub const CONSOLE_MAX_IMAGE_PIXELS: usize = 4096 * 4096;
 /// 256.
 pub const MAX_TEXTURE_ROWS: usize = 4096;
 
+/// Bytes of one `.glb` file read: 64 MiB, far above a figure or creature model
+/// with a 2048 x 2048 texture.
+pub const MAX_GLB_BYTES: usize = 64 << 20;
+
+/// Vertices and triangles of one converted glTF model. A `.CAR` of the games
+/// has a few thousand; the ceiling keeps a file's declared counts from sizing
+/// a buffer.
+pub const MAX_GLTF_VERTICES: usize = 1 << 16;
+pub const MAX_GLTF_FACES: usize = 1 << 17;
+
 /// Terrain tiles of a phone area's atlas (`Hunt.h: Textures[1024]`). The
 /// phone games' have at most 256, all their maps' byte-wide tile numbers
 /// reach.

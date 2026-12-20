@@ -65,7 +65,7 @@ impl Menu {
             out += &format!("dino={}\n", self.columns[1].names[i]);
         }
         for (i, n) in self.columns[2].names.iter().enumerate() {
-            if c.weapons >> i & 1 != 0 {
+            if c.weapons.has(i) {
                 out += &format!("weapon={n}\n");
             }
         }
@@ -87,7 +87,7 @@ impl Menu {
         };
         let mut c = self.choice.clone();
         c.dinos = Bits::NONE;
-        c.weapons = 0;
+        c.weapons = Bits::NONE;
         for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
             match k {
                 "area" => {
@@ -107,7 +107,7 @@ impl Menu {
                 }
                 "weapon" => {
                     if let Some(i) = self.columns[2].names.iter().position(|n| n == v) {
-                        c.weapons |= 1u128.checked_shl(i as u32).unwrap_or(0);
+                        c.weapons.set(i);
                     }
                 }
                 _ => {}
@@ -119,12 +119,12 @@ impl Menu {
         // What the account can't pay for, or the limits bar, is dropped.
         if self.remaining() < 0 {
             self.choice.dinos = Bits::NONE;
-            self.choice.weapons = 0;
+            self.choice.weapons = Bits::NONE;
             self.choice.equip = old.equip;
         }
         if !self.within_picks() {
             self.choice.dinos = Bits::NONE;
-            self.choice.weapons = 0;
+            self.choice.weapons = Bits::NONE;
         }
         // An area whose island rules changed since keeps what it allows.
         self.prune_island();

@@ -6,13 +6,17 @@ Vulkan or GLES), audio (kira over AAudio) and menus, in the phone layout.
 **No game files are in the APK.** It plays a game you built from **your own
 mobile APK** (Carnivores: Dinosaur Hunter or Carnivores: Ice Age), or from your
 own **PC Carnivores 2** install, copied to the phone. A mobile APK base keeps the
-phone's menu art and touch buttons. A PC base has no phone art of its own: give it
-your Android APK as a **UI-only overlay** (below) and it plays with the phone's menus
-and touch screen, with its own animals, weapons and maps. The launcher does not
-build an Android package for a PC base without the overlay (the app needs the APK's touch
-controls, and custom touch controls are not built yet). If the app is given a game with no
-phone kit anyway, it locks into the DHC OS menu (the terminal with the Advanced DHC OS UI,
-which takes touch). With the phone's kit the DHC OS terminal stays a choice in the options.
+phone's menu art and touch buttons. A PC base with its own menu pictures
+(`HUNTDAT/MENU/MENUM.TGA`, from your PC install) starts on the PC's classic menu board, with
+touch reading the board's buttons (a touch that misses a small button lands on the nearest
+one) and a one-time notice that the PC menu can be awkward on a touch screen. Controllers
+work as they do on the PC. For the phone's own menus, give the PC base your Android APK as a
+**UI-only overlay** (below). The launcher does not build an Android package for a base with
+neither the PC's menu pictures nor the overlay: the app needs a menu, and custom touch
+controls are not built yet. If the app is given a game with no menu pictures and no phone
+kit anyway, it locks into the DHC OS menu (the terminal with the Advanced DHC OS UI,
+which takes touch). With the phone's kit or the PC menu pictures the DHC OS terminal stays a
+choice in the options.
 A standalone game can be combined beside either base on the PC (below).
 
 ### The phone's menus over a PC game (UI-only overlay)
@@ -33,10 +37,23 @@ major focus so far.
 Status: runs on a Retroid Pocket 5 (Android 13, Adreno 650, Vulkan): menus in the phone layout, and
 hunter registration with the soft keyboard. Hunts are not yet checked on the device.
 
+## The launcher and the game
+
+The app's icon opens the launcher (`c2-launcher`'s screens, in a process of its own: a winit event loop
+runs once per process). It lists instances and starts the game, which is the platform's `NativeActivity`
+running `c2-pc`. To start an instance the launcher writes the `c2-pc` arguments to `files/launch-args.txt`
+and starts the game activity over JNI (`c2-android/src/phone.rs`); the game reads and deletes the file
+(`take_launch_args`), so a start with no file plays the installed `files/game/` as before, or offers
+**Get from PC** when there is none. A second activity needs a class of its own, so the launcher's is an
+empty `NativeActivity` subclass (`java/`), built to a dex by `build-apk.sh` with `javac` and `d8`.
+The one-game apps the desktop launcher builds keep the one-activity manifest
+(`AndroidManifest.instance.xml`). File and folder pickers are not available on the phone yet: the
+launcher works with what is in its data folder.
+
 ## Build
 
-Needs the Android SDK (a platform and build-tools), the NDK, Python 3 and
-`rustup target add aarch64-linux-android`. No Gradle or Java project.
+Needs the Android SDK (a platform and build-tools), the NDK, a JDK (`javac`), Python 3 and
+`rustup target add aarch64-linux-android`. No Gradle project.
 
 ```sh
 cd android-ver
@@ -45,7 +62,8 @@ ANDROID_HOME=~/Android/Sdk ./build-apk.sh      # -> target/c2rs.apk (arm64-v8a)
 
 The script picks the newest NDK, build-tools and platform under `ANDROID_HOME`
 (`ANDROID_NDK_HOME` overrides the NDK) and signs with Android's usual debug key
-(`~/.android/debug.keystore`, made on first use).
+(`~/.android/debug.keystore`, made on first use). Releases are signed with the release key given in
+`C2RS_KEYSTORE`, `C2RS_KEY_ALIAS`, `C2RS_KS_PASS` and optionally `C2RS_KEY_PASS` (`docs/RELEASING.md`).
 
 ## Put a game on the phone
 
@@ -80,7 +98,10 @@ when running the launcher from this tree.
 - **Updates need the same key.** Android installs an app over an earlier one only when both are signed with
   the same key. Keep `debug.keystore`, and copy it to any other computer you build on. With another key the
   install is refused until the app is uninstalled, which deletes its folder under `Android/data/`: copy the
-  saves (`c2rs/`) off the phone first.
+  saves (`c2rs/`) off the phone first. The release app's own update (Settings > Check for updates now)
+  checks this before Android's installer opens: it refuses an APK of another package, one that is not
+  newer, or one signed with another key, and says which. An app built here with the debug key is
+  therefore never updated from a release; install the release by hand after saving `c2rs/`.
 - **Install over adb** installs the package last built on the connected device, after
   asking. It does not build: use **Build Android package** first, and again after
   changing the instance. It needs USB debugging on, and adb from the tools folder,

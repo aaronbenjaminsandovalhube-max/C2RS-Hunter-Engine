@@ -3,6 +3,7 @@
 //! `_RES.TXT` only defines, so a hunt's k-th pick is `_RES.TXT`'s k-th
 //! weapon. The console's own `install.rs` and `hunt_setup.rs`, over
 //! synthetic games: a single folder, and the real combine and add-on merge.
+#![allow(dead_code)] // included console sources: some items are read only by the console build
 #![allow(clippy::expect_used)]
 
 extern crate alloc;
@@ -17,6 +18,8 @@ extern crate alloc;
     clippy::large_enum_variant,
     clippy::chunks_exact_to_as_chunks
 )]
+#[path = "../../../../wiiu-ver/perf-probe/src/pick_mask.rs"]
+mod pick_mask;
 #[path = "../../../../wiiu-ver/perf-probe/src/install.rs"]
 mod install;
 #[allow(dead_code)]
@@ -70,8 +73,8 @@ fn check_mapping(inst: &install::Install, want: &[Offered<'_>], defined: usize) 
     let picks = (0..want.len()).map(|k| 1u32 << k).chain([all, u32::MAX]);
     for weapons in picks {
         let choice = hunt_setup::HuntChoice {
-            weapons,
-            animals: 1 << raptor,
+            weapons: pick_mask::PickMask::from_u64(u64::from(weapons)),
+            animals: pick_mask::PickMask::from_u64(1 << raptor),
             ..Default::default()
         };
         let l = hunt_setup::load(Some(inst), &choice, &hunt_setup::new_save(), 7)

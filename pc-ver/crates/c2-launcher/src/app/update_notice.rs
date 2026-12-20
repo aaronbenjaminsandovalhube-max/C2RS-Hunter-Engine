@@ -71,6 +71,11 @@ const NOTICES: &[Notice] = &[
     },
 ];
 
+/// Whether any of the update notices still has to be shown.
+pub(crate) fn any_pending(seen: &BTreeSet<String>) -> bool {
+    next(seen).is_some()
+}
+
 /// Whether a notice with `id` still has to be shown.
 pub(crate) fn pending(seen: &BTreeSet<String>, id: &str) -> bool {
     !seen.contains(id)
@@ -112,6 +117,7 @@ fn names(dir: &Path) -> impl Iterator<Item = String> {
 /// Every notice there is, taken as seen.
 pub(super) fn mark_all_seen(seen: &mut BTreeSet<String>) {
     seen.extend(NOTICES.iter().map(|n| n.id.to_string()));
+    seen.insert(super::sources::WHATS_NEW.to_string());
 }
 
 impl super::Launcher {

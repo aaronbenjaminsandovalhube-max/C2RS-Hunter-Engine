@@ -22,7 +22,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 # `lan`: getting a game from the PC launcher (the Android app, `from_pc.rs`).
 c2-core = { workspace = true, features = ["lan"] }
-c2-formats.workspace = true
+c2-formats = { workspace = true, features = ["touch-theme"] }
 c2-net = { workspace = true, features = ["lan"] }
 c2-mods.workspace = true
 c2-vfs.workspace = true
@@ -31,7 +31,7 @@ c2-regress = { path = "../c2-regress" }
 # Without `lua` only its plain values and weather types (no Lua runtime).
 c2-script = { path = "../c2-script", default-features = false }
 c2-multiplayer = { path = "../c2-multiplayer", optional = true }
-serde_json = "1"
+serde_json = { workspace = true }
 serde.workspace = true
 png.workspace = true
 toml.workspace = true
@@ -42,6 +42,8 @@ bytemuck.workspace = true
 pollster.workspace = true
 kira.workspace = true
 font8x8.workspace = true
+# The classic menu's MORE lettering (`menu/patch.rs`), from the vendored Cinzel.
+ab_glyph = { version = "0.2", default-features = false, features = ["libm", "variable-fonts"] }
 
 # Android (android-ver/): the game's own loop on the activity (app_android.rs);
 # winit still needs an activity backend to build there, and gives the key types.

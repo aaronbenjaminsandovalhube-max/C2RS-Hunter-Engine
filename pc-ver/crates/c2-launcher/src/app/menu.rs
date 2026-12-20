@@ -156,13 +156,7 @@ impl Launcher {
                 "Advanced DHC OS UI: Always On",
             )
             .changed();
-        help(
-            ui,
-            "Forces the game's Advanced DHC OS UI on for this instance and fixes its in-game \
-             switch (Options > DHC OS). The look only: it turns on no advanced AI, hardcore hunt, \
-             mission or other rule. Applies only while the DHC OS terminal is on. PC and \
-             Android; Windows and Android packages keep it.",
-        );
+        help(ui, crate::touch::DHC_ADVANCED_HELP.get());
         changed
     }
 
@@ -253,7 +247,7 @@ impl Launcher {
                 .is_some_and(|p| describe_game(p).is_some());
             ui.label(RichText::new(shown).color(if ok { theme::path() } else { theme::red() }));
             if ui.button("Browse...").clicked() {
-                if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                     self.cfg.ice_age = Some(p);
                     changed = true;
                 }

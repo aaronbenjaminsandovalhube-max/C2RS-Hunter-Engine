@@ -1,34 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- c2rs for Android: a NativeActivity running libc2_android.so (no Java). -->
+<!-- c2rs for Android: two NativeActivities running libc2_android.so: the launcher and the game. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.c2rs"
-    android:versionCode="1100"
-    android:versionName="0.11.0">
+    android:versionCode="10000"
+    android:versionName="1.0.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <!-- "Get from PC" and LAN multiplayer discovery/sessions. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- The launcher's update: hands a downloaded, checked release APK to the
+         system installer, which asks the player to confirm. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:label="c2rs"
-        android:hasCode="false"
         android:extractNativeLibs="false"
         android:appCategory="game"
         android:isGame="true">
         <!-- Lets simpleperf sample the game from adb (Android 10+); nothing else. -->
         <profileable android:shell="true" />
+        <!-- The launcher: the app's icon. A process of its own, because a winit
+             event loop runs once per process; it starts the game activity.
+             The class is a bare NativeActivity subclass (java/), as two
+             components cannot share one class name. -->
         <activity
-            android:name="android.app.NativeActivity"
+            android:name="io.github.c2rs.LauncherActivity"
             android:exported="true"
-            android:screenOrientation="sensorLandscape"
+            android:process=":launcher"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density"
-            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
             <meta-data android:name="android.app.lib_name" android:value="c2_android" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- The game, started by the launcher (files/launch-args.txt) or as the
+             installed game. Not an icon of its own. -->
+        <activity
+            android:name="android.app.NativeActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            <meta-data android:name="android.app.lib_name" android:value="c2_android" />
+        </activity>
+        <!-- The update APK for the system installer, read only: one file in
+             files/update-apk/ (internal storage), reachable only with the
+             read grant the launcher gives the installer (java/UpdateProvider). -->
+        <provider
+            android:name="io.github.c2rs.UpdateProvider"
+            android:authorities="io.github.c2rs.update"
+            android:exported="false"
+            android:grantUriPermissions="true"
+            android:process=":launcher" />
     </application>
 </manifest>

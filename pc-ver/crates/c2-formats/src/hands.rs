@@ -19,7 +19,16 @@
 //! keep owner 5               ; show these, whatever else says
 //! keep piece 2
 //! menu art                   ; the DHC armoury shows the menu picture, not the model
+//! grip 150 -35 55            ; a gun held in a hand (remote hunters): forward, up, scale %
 //! ```
+//!
+//! `grip <forward> <up> <scale>` says where a gun sits in a hand when it is
+//! shown held (a remote hunter's gun in multiplayer): the point of the
+//! model, in the model's own units, that is put at the hand (`forward`
+//! along the barrel from the end nearest the camera, `up` above the model's
+//! origin; whole numbers) and the model's size as a percentage (55 is
+//! 0.55 times its view-model size). The last `grip` line of a model wins;
+//! values out of range ([`Grip::LIMIT`], [`Grip::SCALE`]) skip the line.
 //!
 //! An owner is a vertex's bone (`Vertex::owner`). A piece is a connected
 //! part of the mesh, numbered from 0 by its first face
@@ -63,8 +72,56 @@ pub enum Part {
     Piece(u32),
 }
 
+/// Where a gun sits in a hand: whole numbers, so rules compare and
+/// round-trip exactly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Grip {
+    /// Along the barrel from the view model's camera end, model units.
+    pub forward: i32,
+    /// Above the model's origin, model units (negative: below it).
+    pub up: i32,
+    /// Size as a percentage of the view model's (55: 0.55 times).
+    pub scale: u32,
+}
+
+impl Grip {
+    /// The largest offset read, either way, model units.
+    pub const LIMIT: i32 = 2000;
+    /// The sizes read, percent.
+    pub const SCALE: core::ops::RangeInclusive<u32> = 5..=400;
+    /// A gun with no grip data of its own: the first held-gun fit.
+    pub const DEFAULT: Grip = Grip {
+        forward: 150,
+        up: -35,
+        scale: 55,
+    };
+
+    /// The size as a factor.
+    pub fn factor(&self) -> f32 {
+        self.scale as f32 / 100.0
+    }
+
+    /// `forward up scale` as three numbers, or none if malformed or out of
+    /// range.
+    fn parse(words: &[&str]) -> Option<Grip> {
+        let [f, u, s] = words else { return None };
+        let (forward, up, scale) = (f.parse().ok()?, u.parse().ok()?, s.parse().ok()?);
+        let g = Grip { forward, up, scale };
+        g.valid().then_some(g)
+    }
+
+    /// Whether every number is in range.
+    pub fn valid(&self) -> bool {
+        self.forward.abs() <= Self::LIMIT
+            && self.up.abs() <= Self::LIMIT
+            && Self::SCALE.contains(&self.scale)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rule {
+    /// Where a held gun sits in the hand (`grip`).
+    Grip(Grip),
     /// Start from nothing hidden, ignoring what was recognised.
     KeepAll,
     /// The DHC armoury shows the gun's menu picture instead of its model,
@@ -128,6 +185,12 @@ impl Hands {
                     instance: false,
                     rules: Vec::new(),
                 }),
+                (Some("grip"), Some(_)) => {
+                    if let (Some(m), Some(g)) = (h.models.last_mut(), Grip::parse(&words[1..])) {
+                        m.rules.push(Rule::Grip(g));
+                        total += 1;
+                    }
+                }
                 (Some("scope"), Some("instance")) => {
                     if let Some(m) = h.models.last_mut() {
                         m.instance = true;
@@ -188,6 +251,15 @@ impl Hands {
             .iter()
             .filter(move |m| m.id.eq_ignore_ascii_case(id))
             .flat_map(|m| m.rules.iter())
+    }
+
+    /// The grip of model `id`: the last `grip` line for it; none when it has
+    /// none.
+    pub fn grip(&self, id: &str) -> Option<Grip> {
+        self.rules_for(id).fold(None, |g, r| match r {
+            Rule::Grip(n) => Some(*n),
+            _ => g,
+        })
     }
 
     /// Whether the rules for `id` ask for the menu picture (`menu art`).
@@ -272,7 +344,7 @@ impl Hands {
     /// The file's text: `header` (each line made a comment), then each
     /// model's line and its rules, numbers joined into ranges. Reading it
     /// back gives the same rules (each model's in a fixed order: `keep
-    /// all`, drops, keeps).
+    /// all`, menu art, grip, drops, keeps).
     pub fn write(&self, header: &str) -> String {
         let mut out = String::new();
         for line in header.lines() {
@@ -299,6 +371,12 @@ impl Hands {
             }
             if m.rules.contains(&Rule::MenuArt) {
                 out.push_str("menu art\n");
+            }
+            if let Some(g) = m.rules.iter().rev().find_map(|r| match r {
+                Rule::Grip(g) => Some(g),
+                _ => None,
+            }) {
+                out.push_str(&format!("grip {} {} {}\n", g.forward, g.up, g.scale));
             }
             for (verb, keep) in [("drop", false), ("keep", true)] {
                 for (kind, owner) in [("owner", true), ("piece", false)] {
@@ -348,6 +426,30 @@ fn ranges(ns: &[i64]) -> String {
 mod tests {
     use super::*;
     use alloc::vec;
+
+    #[test]
+    fn a_grip_parses_round_trips_and_the_last_one_wins() {
+        let h = Hands::parse(
+            b"model sha256:aa\ngrip 10 20 30\ngrip 150 -35 55\ngrip 1 2\ngrip x 1 1\n\
+              grip 9999 0 50\ngrip 0 0 4\nmodel sha256:bb\ndrop piece 1\n",
+        );
+        let g = Grip {
+            forward: 150,
+            up: -35,
+            scale: 55,
+        };
+        assert_eq!(g, Grip::DEFAULT, "the first fit");
+        assert_eq!(
+            h.grip("SHA256:AA"),
+            Some(g),
+            "last valid line wins; bad ones skipped"
+        );
+        assert_eq!(h.grip("sha256:bb"), None);
+        let back = Hands::parse(h.write("").as_bytes());
+        assert_eq!(back.grip("sha256:aa"), Some(g));
+        assert_eq!(back.models[0].rules.len(), 1, "written once");
+        assert!(h.write("").contains("grip 150 -35 55\n"));
+    }
 
     #[test]
     fn rules_are_read_per_model_by_content() {

@@ -247,6 +247,7 @@ pub struct Launch {
     pub weapons: Bits,
 }
 
+#[allow(clippy::large_enum_variant)] // the Hunt launch is large; boxing it would touch every caller
 pub enum Action {
     None,
     Hunt(Launch),

@@ -16,6 +16,7 @@
 //! secret 2 AREA1,AREA3 Tyrannosaurus   ; 2 more on AREA1 and AREA3
 //! secret 1 * Velociraptor
 //! hide Tyrannosaurus         ; in the game, but not in the hunt menu
+//! offer Moschops             ; a scored aquatic listed in the hunt menu
 //! hunt max_firearms 2        ; the hardcore hunt ruleset ([`crate::hardcore`])
 //! survival                   ; survival offered (the launcher's switch)
 //! survival_waves scripted    ; Modded and Hardcore waves: budget or scripted
@@ -207,6 +208,9 @@ pub struct Rules {
     pub secrets: Vec<Secret>,
     /// Animals kept off the hunt menu (they still roam, as secrets).
     pub hidden: Vec<String>,
+    /// Scored aquatic animals listed in the hunt menu without "All dinos
+    /// huntable" (the `offer` lines). Unscored ones are never offered.
+    pub offered: Vec<String>,
     /// The hardcore hunt ruleset (`hunt` lines); default: every rule off.
     pub hunt: crate::hardcore::Hunt,
     /// Survival is offered in the menus (the `survival` line, the
@@ -230,6 +234,28 @@ fn names_area(areas: &[String], stem: &str) -> bool {
         || areas
             .iter()
             .any(|a| a == "*" || a.eq_ignore_ascii_case(stem))
+}
+
+/// Whether `list` names the `i`-th animal of `names` (the second "Raptor"
+/// is "Raptor #2").
+fn names_entry(list: &[String], names: &[String], i: usize) -> bool {
+    let Some(name) = names.get(i).map(|n| n.trim()) else {
+        return false;
+    };
+    let n = 1 + names[..i]
+        .iter()
+        .filter(|m| m.trim().eq_ignore_ascii_case(name))
+        .count();
+    list.iter().any(|h| {
+        let h = h.trim();
+        match h
+            .rsplit_once(" #")
+            .map(|(a, k)| (a.trim(), k.parse::<usize>()))
+        {
+            Some((a, Ok(k))) if a.eq_ignore_ascii_case(name) => k == n,
+            _ => n == 1 && h.eq_ignore_ascii_case(name),
+        }
+    })
 }
 
 impl Rules {
@@ -285,23 +311,13 @@ impl Rules {
     /// Whether the hunt menu's `i`-th animal of `names` is kept off it
     /// (the second "Raptor" is "Raptor #2").
     pub fn hides(&self, names: &[String], i: usize) -> bool {
-        let Some(name) = names.get(i).map(|n| n.trim()) else {
-            return false;
-        };
-        let n = 1 + names[..i]
-            .iter()
-            .filter(|m| m.trim().eq_ignore_ascii_case(name))
-            .count();
-        self.hidden.iter().any(|h| {
-            let h = h.trim();
-            match h
-                .rsplit_once(" #")
-                .map(|(a, k)| (a.trim(), k.parse::<usize>()))
-            {
-                Some((a, Ok(k))) if a.eq_ignore_ascii_case(name) => k == n,
-                _ => n == 1 && h.eq_ignore_ascii_case(name),
-            }
-        })
+        names_entry(&self.hidden, names, i)
+    }
+
+    /// Whether the `i`-th animal of `names` is one the instance lists in the
+    /// hunt menu (`offer`), matched as [`Rules::hides`] does.
+    pub fn offers(&self, names: &[String], i: usize) -> bool {
+        names_entry(&self.offered, names, i)
     }
 
     /// Reads the file. Unknown keys and bad values are skipped, so a newer
@@ -365,6 +381,12 @@ impl Rules {
                         r.hidden.push(name);
                     }
                 }
+                "offer" => {
+                    let name = words.collect::<Vec<_>>().join(" ");
+                    if !name.is_empty() {
+                        r.offered.push(name);
+                    }
+                }
                 "hunt" => r.hunt.parse_line(words),
                 "survival" => r.survival = true,
                 "survival_waves" => {
@@ -414,6 +436,9 @@ impl Rules {
         for h in &self.hidden {
             s += &format!("hide {h}\n");
         }
+        for o in &self.offered {
+            s += &format!("offer {o}\n");
+        }
         self.hunt.lines(&mut s);
         if self.survival {
             s += "survival\n";
@@ -460,6 +485,7 @@ mod tests {
                 },
             ],
             hidden: vec!["Raptor #2".into(), "Rex".into()],
+            offered: vec!["Moschops".into(), "Raptor #2".into()],
             survival: true,
             scuba: true,
             advanced_dhc_ui: true,
@@ -507,6 +533,17 @@ mod tests {
             .to_vec();
         let hidden: Vec<usize> = (0..5).filter(|&i| r.hides(&names, i)).collect();
         assert_eq!(hidden, [1, 2]);
+    }
+
+    #[test]
+    fn offered_animals_are_matched_like_hidden_ones_including_numbers() {
+        let r = sample();
+        let names: Vec<String> = ["Raptor", "Moschops", "Raptor", "Trike"]
+            .map(String::from)
+            .to_vec();
+        let offered: Vec<usize> = (0..5).filter(|&i| r.offers(&names, i)).collect();
+        assert_eq!(offered, [1, 2]);
+        assert!(!Rules::default().offers(&names, 1));
     }
 
     #[test]

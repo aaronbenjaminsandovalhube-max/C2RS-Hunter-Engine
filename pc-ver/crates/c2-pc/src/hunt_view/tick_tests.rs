@@ -566,7 +566,7 @@ fn run_ticks_hunter_session_syncs_state_shots_and_trophies_over_virtual_net() {
     let shot_events = vec![
         GameEvent::WeaponSound {
             weapon: 0,
-            sound: 0,
+            sound: c2_core::game::weapon_anim::FIRE,
         },
         GameEvent::Impact {
             hit: Hit::Character {
@@ -719,7 +719,7 @@ fn run_ticks_host_session_syncs_herd_and_remote_hunter() {
         &base.area.map,
         species_ids.clone(),
         vec![w_ref],
-        Vec::new(),
+        vec![Ref(0)],
     )
     .expect("host session");
     let mut session = ObserverSession::from_host(host_sess);
@@ -772,11 +772,25 @@ fn run_ticks_host_session_syncs_herd_and_remote_hunter() {
         ..Default::default()
     });
 
+    let planned = c2_multiplayer::hnet_proto::msg::DropPoint {
+        player: c2_multiplayer::host::HOST_PLAYER_ID,
+        pos: c2_multiplayer::hnet_proto::types::Pos::from_units(300.0, 0.0, 400.0),
+        heading: c2_multiplayer::hnet_proto::types::Heading::from_degrees(90.0),
+    };
+    let mut lobby = session.launch_info().settings.expect("lobby");
+    lobby.flags.0 |= c2_multiplayer::hnet_proto::msg::LobbyFlags::SUPPLIES;
     session
         .host_mut()
         .expect("host session")
-        .start_hunt(&[], &[])
+        .set_lobby(lobby)
+        .expect("supplies on");
+    session
+        .host_mut()
+        .expect("host session")
+        .start_hunt(std::slice::from_ref(&planned), &[])
         .expect("start hunt");
+    // The host launches at the drop point its authority was given.
+    assert_eq!(session.launch_info().drops, vec![planned]);
 
     for _ in 0..40 {
         clock.advance_ms(TICK_MS as u64);
@@ -822,8 +836,136 @@ fn run_ticks_host_session_syncs_herd_and_remote_hunter() {
             .expect("client step");
     }
 
+    let remote = session
+        .host()
+        .expect("host session")
+        .remote_hunters()
+        .to_vec();
+    assert_eq!(remote.len(), 1);
     assert_eq!(
-        session.host().expect("host session").remote_hunters().len(),
-        1
+        remote[0].life,
+        c2_multiplayer::hnet_proto::types::Life::Alive,
+        "a client that has arrived must be a living target on the host"
     );
+    assert!(
+        (remote[0].pos[0] - base.hunt.player.x).abs() < 64.0
+            && (remote[0].pos[2] - base.hunt.player.z).abs() < 64.0,
+        "remote hunter position {:?} should match the client's hunter",
+        remote[0].pos
+    );
+
+    // The client extracts: the host's session reports it for the kill feed,
+    // lists both players on the scoreboard, and the end of the hunt brings results.
+    session.drain_session_events();
+    client
+        .evacuate([lx, y, lz])
+        .expect("the hunter starts its evacuation");
+    for _ in 0..6 {
+        clock.advance_ms(TICK_MS as u64);
+        let _ = session.step_events_with_area(&mut base.hunt, &base.area, &[]);
+        client
+            .step(&mut client_herd, &base.terrain, &species_refs)
+            .expect("client step");
+    }
+    let events = session.drain_session_events();
+    let names = c2_multiplayer::feed::Names {
+        local: session.local_player(),
+        player: &|p| session.player_label(p),
+        species: &|_| "creature".to_owned(),
+    };
+    let mut feed = c2_multiplayer::feed::KillFeed::default();
+    for e in &events {
+        feed.ingest(e, &names);
+    }
+    assert!(
+        feed.lines()
+            .iter()
+            .any(|l| l.text == "RemoteBot is evacuating"),
+        "feed: {:?}",
+        feed.lines()
+    );
+    assert_eq!(session.scoreboard().len(), 2);
+
+    // A call another hunter makes is heard where it was made.
+    session.drain_events();
+    client
+        .send_call(Ref(0), 1, [lx, y, lz])
+        .expect("the client calls");
+    for _ in 0..6 {
+        clock.advance_ms(TICK_MS as u64);
+        let _ = session.step_events_with_area(&mut base.hunt, &base.area, &[]);
+        client
+            .step(&mut client_herd, &base.terrain, &species_refs)
+            .expect("client step");
+    }
+    assert!(
+        session.drain_events().iter().any(|e| matches!(
+            e,
+            c2_core::game::GameEvent::Call {
+                call: 10,
+                variant: 1,
+                pos: Some(_)
+            }
+        )),
+        "the call is heard"
+    );
+
+    // Lightning the host's scripts strike reaches the client.
+    session.share_lightning(1000.0, 2000.0);
+    let mut strikes = 0;
+    for _ in 0..6 {
+        clock.advance_ms(TICK_MS as u64);
+        let _ = session.step_events_with_area(&mut base.hunt, &base.area, &[]);
+        strikes += client
+            .step(&mut client_herd, &base.terrain, &species_refs)
+            .expect("client step")
+            .lightning
+            .len();
+    }
+    assert_eq!(strikes, 1, "the client sees the host's strike");
+
+    // Supply drops: the client's call reaches the host's feed; the host's own
+    // bag is collected by standing at it.
+    let (bx, bz) = (base.hunt.player.x, base.hunt.player.z);
+    let bag = [bx, base.hunt.player.y, bz];
+    session.request_supply(bag).expect("host supply drop");
+    assert!(session.request_supply(bag).is_err(), "one bag at a time");
+    assert!(
+        !session.pick_up_bag([bx + 40.0 * 256.0, 0.0, bz]),
+        "too far"
+    );
+    assert!(session.pick_up_bag(bag), "standing at the bag takes it");
+    assert!(session.own_bag().is_none());
+    session.end_hunt_for_all().expect("end the hunt");
+    let _ = session.step_events_with_area(&mut base.hunt, &base.area, &[]);
+    assert!(session
+        .drain_session_events()
+        .iter()
+        .any(|e| matches!(e, c2_multiplayer::feed::SessionEvent::HuntEnd(_))));
+}
+
+#[cfg(feature = "multiplayer")]
+#[test]
+fn a_session_restart_reapplies_the_drop_point_and_shields_the_hunter() {
+    let area = minimal_area();
+    let mut hunt = minimal_hunt(&area);
+    let landing = (hunt.player.x, hunt.player.z);
+    let drop = ([1234.0, 77.0, 4321.0], 1.25);
+    super::update::respawn_at_drop_point(&mut hunt, Some(drop));
+    assert_eq!(
+        (
+            hunt.player.x,
+            hunt.player.y,
+            hunt.player.z,
+            hunt.player.alpha
+        ),
+        (drop.0[0], drop.0[1], drop.0[2], drop.1)
+    );
+    assert!(hunt.opts.session && hunt.shielded());
+
+    // Without a drop point the seeded landing stays.
+    let mut other = minimal_hunt(&area);
+    super::update::respawn_at_drop_point(&mut other, None);
+    assert_eq!((other.player.x, other.player.z), landing);
+    assert!(other.shielded());
 }

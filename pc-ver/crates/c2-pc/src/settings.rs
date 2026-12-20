@@ -84,6 +84,13 @@ pub struct PcSettings {
     /// none (1 = on; off by default). Other games always sway; the row is
     /// shown only in an APK-based game (`instance_rules::apk_base`).
     pub rifle_sway: i32,
+    /// A kill of a land ambient with a trophy spot earns a trophy (0 = off:
+    /// only scored animals do; trophies already kept stay either way).
+    pub all_trophies: i32,
+    /// The most characters placed in one hunt of a dialect game (the
+    /// launcher's "Animals per hunt"; 256..=1014, 256 the original's).
+    /// Multiplayer and the 3DS keep 256 ([`PcSettings::hunt_chars`]).
+    pub animals_per_hunt: i32,
     /// Ammunition in a game built from the Android APK: 0 = bullet pictures,
     /// 1 = a count such as 6/6; either is drawn top left. The row is shown
     /// only in an APK-based game (`instance_rules::apk_base`).
@@ -105,6 +112,9 @@ pub struct PcSettings {
     pub crosshair_dot: i32,
     /// The phone layout's own settings (`settings_touch`).
     pub touch: crate::settings_touch::TouchPrefs,
+    /// The touch buttons' theme (`touch_theme`): empty = unset, else a theme
+    /// id or `default`.
+    pub touch_theme: crate::touch_theme::ThemeKey,
     /// The PC key (a Windows virtual-key code, as the hunter's key map
     /// holds) that flips `hide_hud` in a hunt; H by default. Kept here, not
     /// in the hunter's save, whose key table is the original's.
@@ -270,6 +280,8 @@ impl Default for PcSettings {
             hints: 0,
             fire_reloads_empty: i32::from(cfg!(target_os = "android")),
             rifle_sway: 0,
+            all_trophies: 0,
+            animals_per_hunt: 256,
             ammo_count: 0,
             pause_pickers: 1,
             hide_hud: 0,
@@ -277,6 +289,7 @@ impl Default for PcSettings {
             no_tranq_stamp: 0,
             crosshair_dot: 0,
             touch: crate::settings_touch::TouchPrefs::default(),
+            touch_theme: crate::touch_theme::ThemeKey::default(),
             hide_hud_key: DEFAULT_HIDE_HUD_KEY,
             dismiss_key: DEFAULT_DISMISS_KEY,
             beam_key: DEFAULT_BEAM_KEY,
@@ -365,6 +378,15 @@ fn keep_unreadable(file: &Path) -> bool {
 }
 
 impl PcSettings {
+    /// Characters one dialect hunt may hold: [`Self::animals_per_hunt`],
+    /// but a multiplayer session (`session`) always keeps the original's 256.
+    pub fn hunt_chars(&self, session: bool) -> usize {
+        if session {
+            return c2_core::dino::MEE_CHARS_DEFAULT;
+        }
+        c2_core::dino::clamp_mee_chars(self.animals_per_hunt.max(0) as usize)
+    }
+
     /// The saved settings, or the defaults (nothing changed from the
     /// original) if there are none or they can't be read.
     pub fn load() -> Self {
@@ -415,6 +437,10 @@ impl PcSettings {
                 }
                 continue;
             }
+            if k.trim() == "touch_theme" {
+                s.touch_theme = crate::touch_theme::ThemeKey::parse(v);
+                continue;
+            }
             let v: i32 = v.trim().parse().unwrap_or(0);
             match k.trim() {
                 "render_distance" => s.render = v.clamp(0, 255),
@@ -430,6 +456,8 @@ impl PcSettings {
                 "teleport" => s.teleport = i32::from(v != 0),
                 "fire_reloads_empty" => s.fire_reloads_empty = i32::from(v != 0),
                 "rifle_sway" => s.rifle_sway = i32::from(v != 0),
+                "all_trophies" => s.all_trophies = i32::from(v != 0),
+                "animals_per_hunt" => s.animals_per_hunt = v.clamp(256, 1014),
                 "ammo_count" => s.ammo_count = i32::from(v != 0),
                 "pause_pickers" => s.pause_pickers = i32::from(v != 0),
                 "hide_hud" => s.hide_hud = i32::from(v != 0),
@@ -541,7 +569,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_theme = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\nkill_card = {}\nno_tranq_stamp = {}\ndismiss_key = {}\nbeam_key = {}\nswap_key = {}\nfly_key = {}\nreload_key = {}\nmap_key = {}\nship_key = {}\ndodge_key = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nall_trophies = {}\nanimals_per_hunt = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_theme = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\nkill_card = {}\nno_tranq_stamp = {}\ndismiss_key = {}\nbeam_key = {}\nswap_key = {}\nfly_key = {}\nreload_key = {}\nmap_key = {}\nship_key = {}\ndodge_key = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -565,6 +593,8 @@ impl PcSettings {
             s.render_scale,
             s.fire_reloads_empty,
             s.rifle_sway,
+            s.all_trophies,
+            s.animals_per_hunt,
             s.ammo_count,
             s.pause_pickers,
             s.hide_hud,
@@ -609,6 +639,7 @@ impl PcSettings {
             s.pad_map.to_text()
         )
             + &s.touch.to_text()
+            + &s.touch_theme.to_text()
     }
 
     /// Cells out to which objects are models, given the cells drawn
@@ -742,6 +773,42 @@ mod tests {
             ..PcSettings::default()
         };
         assert_eq!(PcSettings::parse(&bound.to_text()).hide_hud_key, 113);
+    }
+
+    #[test]
+    fn animals_per_hunt_defaults_clamps_and_round_trips() {
+        assert_eq!(PcSettings::parse("").animals_per_hunt, 256);
+        assert_eq!(PcSettings::default().hunt_chars(false), 256);
+        assert_eq!(
+            PcSettings::parse("animals_per_hunt = 10\n").animals_per_hunt,
+            256
+        );
+        assert_eq!(
+            PcSettings::parse("animals_per_hunt = 9999\n").animals_per_hunt,
+            1014
+        );
+        let big = PcSettings {
+            animals_per_hunt: 700,
+            ..PcSettings::default()
+        };
+        assert_eq!(PcSettings::parse(&big.to_text()), big);
+        assert_eq!(big.hunt_chars(false), 700);
+        assert_eq!(
+            big.hunt_chars(true),
+            256,
+            "multiplayer keeps the original's"
+        );
+    }
+
+    #[test]
+    fn all_trophies_defaults_off_and_round_trips() {
+        assert_eq!(PcSettings::parse("").all_trophies, 0);
+        assert_eq!(PcSettings::parse("all_trophies = 1\n").all_trophies, 1);
+        let on = PcSettings {
+            all_trophies: 1,
+            ..PcSettings::default()
+        };
+        assert_eq!(PcSettings::parse(&on.to_text()), on);
     }
 
     #[test]

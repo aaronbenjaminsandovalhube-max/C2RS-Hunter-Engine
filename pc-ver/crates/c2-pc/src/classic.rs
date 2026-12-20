@@ -111,6 +111,8 @@ mod tests {
                     "2" => "1",
                     // A mask whose default is every bit (`dhc_crt_layers`).
                     "7" => "3",
+                    // The animals per hunt, whose default is its lowest.
+                    "256" => "300",
                     // The controller's buttons: a whole other assignment.
                     _ if k == "pad_map" => "15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0",
                     _ => "7",

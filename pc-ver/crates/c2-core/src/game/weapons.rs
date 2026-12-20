@@ -263,6 +263,24 @@ impl Weapons {
         }
     }
 
+    /// Leaves weapon `i` behind.
+    fn drop_weapon(&mut self, i: usize) {
+        self.present.clear(i);
+        self.shots_left[i] = 0;
+        self.ammo_mag[i] = 0;
+        self.chambered[i] = 0;
+        self.mag_shots[i] = 0;
+        self.stash[i] = Default::default();
+    }
+
+    /// Re-aims at the first carried weapon when the current one is gone.
+    fn reselect(&mut self, first: Option<usize>) {
+        if !self.present.has(self.current) {
+            self.current = first.unwrap_or(0);
+            self.target = self.current;
+        }
+    }
+
     /// Only the first `n` carried weapons stay (the hardcore hunt ruleset's
     /// firearm cap); the rest are left behind.
     pub fn keep_first(&mut self, n: usize) {
@@ -277,17 +295,35 @@ impl Weapons {
                 first.get_or_insert(i);
                 continue;
             }
-            self.present.clear(i);
-            self.shots_left[i] = 0;
-            self.ammo_mag[i] = 0;
-            self.chambered[i] = 0;
-            self.mag_shots[i] = 0;
-            self.stash[i] = Default::default();
+            self.drop_weapon(i);
         }
-        if !self.present.has(self.current) {
-            self.current = first.unwrap_or(0);
-            self.target = self.current;
+        self.reselect(first);
+    }
+
+    /// Only the carried weapons named in `names` stay (a mission's locked
+    /// loadout; case ignored). Nothing changes when none of them is
+    /// carried, so a hunter is never left unarmed. Returns whether the
+    /// lock applied.
+    pub fn keep_named(&mut self, names: &[alloc::string::String]) -> bool {
+        let listed = |i: usize| {
+            names
+                .iter()
+                .any(|n| n.trim().eq_ignore_ascii_case(self.info[i].name.trim()))
+        };
+        let n = self.info.len().min(Bits::LEN);
+        let keep: alloc::vec::Vec<usize> = (0..n)
+            .filter(|&i| self.present.has(i) && listed(i))
+            .collect();
+        if keep.is_empty() {
+            return false;
         }
+        for i in 0..n {
+            if self.present.has(i) && !keep.contains(&i) {
+                self.drop_weapon(i);
+            }
+        }
+        self.reselect(keep.first().copied());
+        true
     }
 
     /// One more load of rounds in every carried weapon's reserve (an

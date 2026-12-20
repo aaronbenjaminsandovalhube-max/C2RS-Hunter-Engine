@@ -19,6 +19,8 @@ mod health_bar;
 mod hooks;
 mod hunt_record;
 mod mee_weapon;
+pub mod mission;
+pub mod mission_hud;
 mod observer;
 mod options;
 pub mod radar;
@@ -49,16 +51,18 @@ pub use health_bar::{
     HealthBar, HealthBarRects, HEALTH_BAR_ALPHA, HEALTH_BAR_BACK, HEALTH_BAR_FULL,
 };
 pub use hooks::{Harm, Hook, Hooks, HuntTuning};
-pub use hunt_record::{HuntEnd, HuntRecord};
+pub use hunt_record::{HuntEnd, HuntRecord, MissionEnd, MissionUnlock};
 pub use mee_weapon::{Aqua, MeeWeapon};
+pub use mission::{Fail, MissionPlan, MissionPlay, MissionResult};
+pub use mission_hud::{HudView, MissionStatus};
 pub use options::{
     validate_session, Aim, HuntInput, HuntOptions, SessionRefusal, MAX_CALL, SESSION_VIEW_R,
 };
 pub use scuba::SCUBA_SCORE;
-pub use session::Outcome;
+pub use session::{Outcome, RESPAWN_SHIELD_MS};
 pub use spawn_rules::{index_named, species_named};
 pub use state::{Hunt, Wind, MAX_HEALTH};
-pub use summary::{Death, Ending, Finished, HuntKind, HuntSummary, SummaryKill};
+pub use summary::{Death, Ending, Finished, HuntKind, HuntSummary, SummaryKill, Unbanked};
 pub use survival::{
     classic_identity, dangerous, dangerous_ai, is_trex, price_species, roster, survival_area,
     survival_weapon, wave_budget, Arena, Survival, SurvivalKind, SurvivalOptions, WaveList,

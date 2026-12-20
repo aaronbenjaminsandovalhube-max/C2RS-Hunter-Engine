@@ -40,7 +40,7 @@ pub(super) fn terminal_warning(missions: usize, terminal_on: bool) -> Option<&'s
 }
 
 /// The ids of `list`'s points on `area`.
-fn ids_on(list: &[Marker], area: &str) -> Vec<String> {
+pub(super) fn ids_on(list: &[Marker], area: &str) -> Vec<String> {
     list.iter()
         .filter(|m| same_area(&m.area, area))
         .map(|m| m.id.trim().to_string())
@@ -107,7 +107,7 @@ pub(super) fn remove(w: &mut World, i: usize) {
 }
 
 /// The validator's findings for mission `i`, without their key's prefix.
-fn faults(w: &World, names: &Names, i: usize) -> Vec<String> {
+pub(super) fn faults(w: &World, names: &Names, i: usize) -> Vec<String> {
     let prefix = format!("settings.world.missions[{i}]");
     let mut out = Vec::new();
     c2_mods::mission::check(w, Some(names), &mut |key, message| {
@@ -192,14 +192,14 @@ fn kills_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, animals: &[String]) {
 }
 
 /// What the editor offers a mission's lists from.
-struct Offer<'a> {
-    names: &'a Names,
+pub(super) struct Offer<'a> {
+    pub(super) names: &'a Names,
     /// Every mission's id.
-    ids: &'a [String],
-    spawns: &'a [Marker],
-    extractions: &'a [Marker],
+    pub(super) ids: &'a [String],
+    pub(super) spawns: &'a [Marker],
+    pub(super) extractions: &'a [Marker],
     /// The recipe's Worlds: they decide which animals a map allows.
-    groups: &'a [MapGroup],
+    pub(super) groups: &'a [MapGroup],
 }
 
 fn mission_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, o: &Offer) {
@@ -291,6 +291,17 @@ fn mission_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, o: &Offer) {
                 "none",
             );
             ui.end_row();
+            ui.label("Tier");
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut m.hard, false, "Easy");
+                ui.radio_value(&mut m.hard, true, "Hard")
+                    .on_hover_text("A hard mission costs points and may wait for the easy ones.");
+                ui.checkbox(&mut m.trophies, "Kills count as trophies");
+            });
+            ui.end_row();
+            ui.label("Leaving early");
+            super::mission_rules::escape_menu(ui, ("mission-escape", k), &mut m.escape, true);
+            ui.end_row();
             ui.label("Time limit");
             ui.horizontal(|ui| {
                 let mut on = m.time_limit.is_some();
@@ -351,9 +362,9 @@ impl Extras {
         );
         ui.label(
             RichText::new(
-                "Editor and data only so far: missions are saved in the recipe and built into \
-                 the game, and the game does not offer them yet. They will be listed by the DHC \
-                 OS terminal only. Play Vanilla leaves them out.",
+                "Missions are saved in the recipe and built into the game. The DHC OS terminal \
+                 lists them in an easy and a hard tab; a 3DS build leaves out any mission its \
+                 memory plan cannot hold, and says which. Play Vanilla leaves them out.",
             )
             .color(theme::gold()),
         );
@@ -364,6 +375,7 @@ impl Extras {
              by one of its exit points. Entry and exit points are the player starts and \
              extraction points drawn in the map editor above.",
         );
+        super::mission_rules::mission_rules_ui(ui, &mut w.mission_rules);
         let terminal_on = crate::game_cfg::flag(crate::game_cfg::DHC_TERMINAL);
         if let Some(text) = terminal_warning(w.missions.len(), terminal_on) {
             ui.label(RichText::new(text).color(theme::red()));
@@ -409,6 +421,19 @@ impl Extras {
             spawns: &spawns,
             extractions: &extractions,
         };
+        if crate::touch::phone() {
+            // The touch form: cards and stacked fields (`missions_touch`).
+            let area = if names.areas.contains(&self.world.area) {
+                self.world.area.clone()
+            } else {
+                names.areas.first().cloned().unwrap_or_default()
+            };
+            super::missions_touch::phone_ui(ui, &mut w, &names, &offer, &area);
+            if w != before {
+                r.settings.world = (w != World::default()).then_some(w);
+            }
+            return;
+        }
         let (mut gone, mut copy) = (None, None);
         for k in 0..w.missions.len() {
             let found = faults(&w, &names, k);
@@ -422,7 +447,7 @@ impl Extras {
             let title = if found.is_empty() {
                 RichText::new(title).color(theme::text())
             } else {
-                RichText::new(format!("{title}  ⚠ {}", found.len())).color(theme::warn())
+                RichText::new(format!("{title}  ({})", found.len())).color(theme::warn())
             };
             egui::CollapsingHeader::new(title)
                 .id_salt(("mission", k))

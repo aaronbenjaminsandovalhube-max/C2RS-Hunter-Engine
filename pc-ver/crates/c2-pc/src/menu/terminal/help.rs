@@ -10,6 +10,9 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "Measurement" => "Metric or US units for lengths and weights.",
         "Blood" => "Blood sprays and trails.",
         "Death animation" => "The camera around a dead hunter; off: a black screen.",
+        "Allow all dinos to be trophies" => {
+            "A kill of a land ambient with a trophy spot earns a trophy. Kept trophies stay."
+        }
         "All dinos huntable" => "Lists roaming add-on animals in the hunt setup.",
         "Total number of secret dinos on map" => "Unpicked huntable animals on the map; 0: none.",
         "Dynamic time" => "A day and night cycle in the hunt, with night gear.",

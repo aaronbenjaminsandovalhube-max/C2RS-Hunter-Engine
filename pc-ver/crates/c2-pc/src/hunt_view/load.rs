@@ -82,6 +82,11 @@ impl HuntView {
         if let Some(kind) = setup.survival {
             survival_setup(&mut setup, kind)?;
         }
+        // A multiplayer session keeps the original's 256 animals a hunt.
+        #[cfg(feature = "multiplayer")]
+        {
+            setup.pc.animals_per_hunt = setup.pc.hunt_chars(session.is_some()) as i32;
+        }
         // The hardcore hunt ruleset may leave night vision out.
         if setup.survival.is_none() && setup.hardcore {
             let huntdat = setup.map.parent().and_then(|p| p.parent());
@@ -126,10 +131,15 @@ impl HuntView {
             .file_stem()
             .and_then(|s| c2_formats::mee::area_of(&s.to_string_lossy()));
         crate::species_play::play_identity(&huntdat, &mut species, area_no);
+        #[cfg(feature = "multiplayer")]
+        let mp_figures = session
+            .is_some()
+            .then(|| crate::net::hunter_figures::HunterFigures::load(&huntdat, &res))
+            .flatten();
         let menu = crate::menu::menu_data(&huntdat)?;
         c2_core::game::price_species(&mut species, &menu);
         if setup.survival.is_some() {
-            setup.weapons = 1u128 << shotgun(&res, &menu)?;
+            setup.weapons = c2_formats::bits::Bits::bit(shotgun(&res, &menu)?);
         }
         setup.survival_budget =
             crate::survival_setup::budget(&crate::instance_rules::get(), menu.survival_budget);
@@ -138,6 +148,17 @@ impl HuntView {
             load_weapons(gpu, view.globals(), &mut hud, &huntdat, &res.weapons);
         let kit = load_kit(gpu, &mut hud, &huntdat, &setup, res.weapons.len());
         weapons.hide_scoped = kit.is_some();
+        let touch_art = (kit.is_some() || crate::touch_theme::kitless_touch()).then(|| {
+            let root = crate::touch_theme::themes_root();
+            let choice = crate::touch_theme::choose(setup.pc.touch_theme, &root);
+            crate::touch_theme::TouchTheme::load(
+                gpu,
+                &mut hud,
+                &choice,
+                &root,
+                kit.as_ref().map(|k| &k.touch),
+            )
+        });
         let gauges = kit
             .is_none()
             .then(|| gauges::Gauges::load(gpu, view.globals(), &huntdat))
@@ -233,6 +254,7 @@ impl HuntView {
             map_heading: setup.pc.map_heading != 0,
             map_mobile: setup.pc.map_mobile != 0 || kit.is_some(),
             kit,
+            touch_art,
             gauges,
             gauges_hidden: false,
             map_cursor: None,
@@ -293,7 +315,11 @@ impl HuntView {
             #[cfg(feature = "multiplayer")]
             mp_streaks: None,
             #[cfg(feature = "multiplayer")]
+            mp_figures,
+            #[cfg(feature = "multiplayer")]
             mp_shots: Vec::new(),
+            #[cfg(feature = "multiplayer")]
+            mp_hud: Default::default(),
             #[cfg(feature = "multiplayer")]
             chat_open: false,
             #[cfg(feature = "multiplayer")]

@@ -154,7 +154,7 @@ fn original(m: &mut Menu) {
     // A hidden item can't be picked even when asked for.
     m.pick(1, RAPTOR);
     m.pick(2, SHOTGUN);
-    assert!(!m.choice.dinos.has(RAPTOR) && m.choice.weapons == 0);
+    assert!(!m.choice.dinos.has(RAPTOR) && m.choice.weapons.is_empty());
     let mut out = Vec::new();
     m.draw_setup(&mut out, 0);
     assert!(!out.is_empty());
@@ -167,14 +167,14 @@ fn prices(m: &mut Menu) {
     m.pick(1, RAPTOR);
     m.pick(2, SHOTGUN);
     // AREA2 issues only the pistol, so the shotgun is refused there.
-    assert_eq!(m.choice.weapons, 0);
+    assert!(m.choice.weapons.is_empty());
     m.pick(2, PISTOL);
     assert_eq!(m.remaining(), 50);
     assert_eq!(m.hidden_cost(0), 50);
     m.pick(0, 0);
     assert_eq!((m.choice.area, m.remaining()), (0, 0));
     assert!(m.choice.dinos.is_empty());
-    assert_eq!(m.choice.weapons, 1 << PISTOL);
+    assert_eq!(m.choice.weapons, Bits::bit(PISTOL));
     // Refused, nothing is dropped.
     fresh(m, 60, 1);
     m.pick(1, RAPTOR);
@@ -189,27 +189,27 @@ fn leftovers(m: &mut Menu) {
     // the area hides.
     fresh(m, 1000, 0);
     m.choice.survival = Some(SurvivalKind::Modded);
-    m.choice.weapons = 1 << SHOTGUN;
+    m.choice.weapons = Bits::bit(SHOTGUN);
     assert_eq!(
         m.listed(2),
         [PISTOL, SHOTGUN, RIFLE],
         "a survival hides none"
     );
     m.open_setup();
-    assert_eq!((m.choice.survival, m.choice.weapons), (None, 0));
+    assert_eq!((m.choice.survival, m.choice.weapons), (None, Bits::NONE));
     // A remembered hunt on the area, kept before the area hid its picks.
     fresh(m, 150, 0);
     m.pc.remember_hunt = 1;
     m.choice.dinos = Bits::bit(DODO);
     m.choice.dinos.set(RAPTOR);
-    m.choice.weapons = (1 << PISTOL) | (1 << SHOTGUN);
+    m.choice.weapons = Bits::bit(PISTOL) | Bits::bit(SHOTGUN);
     m.remember_hunt();
     m.choice = Choice::default();
     m.recall_hunt();
     m.pc.remember_hunt = 0;
     // With the hidden picks counted the account would not cover the rest.
     assert_eq!(m.choice.dinos.iter().collect::<Vec<_>>(), [DODO]);
-    assert_eq!(m.choice.weapons, 1 << PISTOL);
+    assert_eq!(m.choice.weapons, Bits::bit(PISTOL));
     assert_eq!(m.remaining(), 150 - 100 - 1 - 10);
 }
 
@@ -273,4 +273,75 @@ fn terminal(m: &mut Menu) {
     out.clear();
     m.draw_terminal(&mut out);
     assert!(!out.is_empty());
+}
+
+const WIDE_CHILD: &str = "C2_TEST_MENU_WIDE_WEAPONS";
+
+/// A game with 700 weapons and one animal, free of charge.
+fn wide_game(root: &Path) -> PathBuf {
+    let huntdat = root.join("game/HUNTDAT");
+    std::fs::create_dir_all(huntdat.join("AREAS")).unwrap();
+    let mut res = String::from("weapons {\n");
+    for i in 0..700 {
+        res += &format!("{{\n name = 'Gun {i:03}'\n price = 0\n}}\n");
+    }
+    res +=
+        "}\ncharacters {\n{\n name = 'Rex'\n ai = 10\n price = 0\n}\n}\nprices {\n area = 0\n}\n";
+    std::fs::write(huntdat.join("_RES.TXT"), res).unwrap();
+    std::fs::write(huntdat.join("AREAS/AREA1.MAP"), []).unwrap();
+    root.join("game")
+}
+
+/// Weapons 200 and 600 are picked, dropped and recalled like any other.
+#[test]
+#[ignore = "requires an available wgpu adapter"]
+fn weapons_past_127_pick_drop_and_survive_a_recall() {
+    if let Some(root) = std::env::var_os(WIDE_CHILD) {
+        let (gpu, _target) = Gpu::offscreen((800, 600)).unwrap();
+        let mut m = Menu::new(&gpu, &wide_game(Path::new(&root)), None).unwrap();
+        m.name = "Wide".into();
+        m.accept_waiver();
+        m.pc.remember_hunt = 1;
+        m.pc.all_huntable = 0;
+        m.offer_animals();
+        fresh(&mut m, 1000, 0);
+        for w in [200, 600] {
+            m.pick(2, w);
+            assert!(m.choice.weapons.has(w), "weapon {w} picked");
+        }
+        m.pick(2, 200);
+        assert!(!m.choice.weapons.has(200) && m.choice.weapons.has(600));
+        m.pick(2, 200);
+        m.pick(0, 0);
+        m.pick(1, 0);
+        m.remember_hunt();
+        m.choice = Choice::default();
+        m.recall_hunt();
+        assert_eq!(m.choice.weapons.iter().collect::<Vec<_>>(), [200, 600]);
+        std::fs::write(Path::new(&root).join("child-ran"), []).unwrap();
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/test-menu-wide")
+        .join(std::process::id().to_string());
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "--include-ignored"])
+        .arg(format!(
+            "{module}::weapons_past_127_pick_drop_and_survive_a_recall"
+        ))
+        .env(WIDE_CHILD, &root)
+        .env("XDG_DATA_HOME", root.join("user"))
+        .env("APPDATA", root.join("user"))
+        .env("HOME", root.join("user"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(
+        root.join("child-ran").exists(),
+        "the child test did not run"
+    );
+    std::fs::remove_dir_all(&root).unwrap();
 }

@@ -12,6 +12,7 @@
 //! [settings.rules]
 //! times = ["day"]                 # empty: dawn, day and night
 //! hidden = ["Tyrannosaurus Rex"]  # not in the hunt menu; still a secret
+//! offered = ["Moschops"]          # a scored aquatic listed in the hunt menu
 //! scuba_gear = true               # the gear page offers scuba gear
 //! advanced_dhc_ui = true          # the launcher's "Advanced DHC OS UI: Always On"
 //!
@@ -57,6 +58,10 @@ pub struct Rules {
     /// Animals kept off the hunt menu (they can still spawn as secrets).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hidden: Vec<String>,
+    /// Scored aquatic animals listed in the hunt menu (Variant manager:
+    /// "allow selectable in hunt menu").
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub offered: Vec<String>,
     /// The gear page offers scuba gear (not in the original; hidden
     /// unless set).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -285,6 +290,12 @@ impl Rules {
                 .map(|h| h.trim().to_string())
                 .filter(|h| !h.is_empty())
                 .collect(),
+            offered: self
+                .offered
+                .iter()
+                .map(|h| h.trim().to_string())
+                .filter(|h| !h.is_empty())
+                .collect(),
             hunt: Default::default(),
             survival: false,
             survival_setup: self.survival.to_format(),
@@ -466,12 +477,14 @@ mod tests {
                 max_huntable: Some(2),
             }],
             hidden: vec!["Rex".into()],
+            offered: vec![" Moschops ".into()],
             ..Rules::default()
         };
         assert!(r.push(&mut vfs).unwrap_or(false));
         let f = fmt::Rules::parse(&vfs.read(fmt::PATH).unwrap_or_default());
         assert_eq!(f.max_huntable("AREA2"), Some(2));
         assert_eq!(f.hidden, ["Rex"]);
+        assert_eq!(f.offered, ["Moschops"]);
     }
 
     #[test]

@@ -54,12 +54,20 @@ fn test_code(path: &str) -> bool {
 
 /// Variables a test reads that decide nothing about whether it runs: extra
 /// output, report-only switches and options.
-const OPTIONS: [&str; 17] = [
+const OPTIONS: [&str; 23] = [
     "C2_3DS_SHOTS",
     "C2_COOK_BIN",
     "C2_COOK_BIN_BEFORE",
     "C2_CTX_BASELINE",
     "C2_CTX_DUMP",
+    // Rewrites the pinned model-texture table from the local files.
+    "C2_BLESS_MODEL_TEXTURES",
+    // A local Fallen Kings HUNTDAT copy, and folders the menu tests dump art into.
+    "C2_FK_HUNTDAT",
+    "C2_INCOMPATIBLE_DUMP",
+    "C2_MORE_DUMP",
+    // Makes a missing game a failure instead of a skip.
+    "C2_REQUIRE_GAME",
     "C2_KEEP_BUILT",
     "C2_MENU_FONT",
     "C2_MENU_SHOTS",
@@ -72,6 +80,8 @@ const OPTIONS: [&str; 17] = [
     "C2_TEST_MENU_LISTING",
     "C2_TEST_REGRESS_PROFILE",
     "C2_TEST_REGRESS_REPEAT",
+    // Set by a test for its own child process.
+    "C2_TEST_MENU_WIDE_WEAPONS",
     // Set by the real-data report (`--require`).
     "C2_REQUIRE_REAL_DATA",
 ];

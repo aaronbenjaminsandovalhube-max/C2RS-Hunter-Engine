@@ -58,6 +58,11 @@ extern void c2_hunt_screens_close(void *, void *);
  * bit 0 shows the map (R). */
 enum { OVERLAY_QUADS = 13, OVERLAY_MAP = 1 };
 extern uint32_t c2_overlay_draw(void *, void *, uint8_t *, uint32_t, float *, float *, uint32_t);
+/* The GamePad's mission HUD (src/mission_hud.rs): its 1024x1024 texture and
+ * one quad (6 vertices of 4 floats; returns the count, plus 256 if the
+ * texture changed); and a touch (854x480), 1 if it took it. */
+extern uint32_t c2_mission_hud_draw(void *, void *, uint8_t *, uint32_t, float *, float *);
+extern uint32_t c2_mission_hud_touch(void *, float, float);
 /* A tap on the GamePad map: teleport there (world units), if it's on. */
 extern uint32_t c2_teleport(void *, float, float);
 

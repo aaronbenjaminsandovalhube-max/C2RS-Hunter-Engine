@@ -41,6 +41,11 @@ local function locked(inner)
   if inner == nil then
     return {__newindex = guarded_newindex, __metatable = false}
   end
+  -- Copying a `__gc` or `__close` would put it on the lock itself; refuse
+  -- it here rather than rely on Lua refusing the change of a locked table.
+  if rawget(inner, "__gc") ~= nil or rawget(inner, "__close") ~= nil then
+    error("a metatable with __gc or __close is not allowed", 0)
+  end
   local copy = {}
   for k, v in next, inner do copy[k] = v end
   copy.__index = function(t, k)

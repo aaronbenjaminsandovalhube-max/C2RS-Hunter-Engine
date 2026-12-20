@@ -65,6 +65,12 @@ mod prompts;
 mod regress;
 mod screens;
 mod script_look;
+#[cfg(feature = "multiplayer")]
+mod session_admin;
+#[cfg(feature = "multiplayer")]
+mod session_hud;
+#[cfg(feature = "multiplayer")]
+mod session_spectate;
 mod settings;
 #[cfg(test)]
 mod settings_tests;
@@ -73,6 +79,7 @@ mod survival_hud;
 #[cfg(test)]
 mod tick_tests;
 mod touch;
+mod touch_draw;
 #[cfg(test)]
 mod touch_hud_tests;
 mod touch_layout;
@@ -119,7 +126,7 @@ pub struct HuntSetup {
     /// `TargetDino`: bit per AI.
     pub targets: c2_formats::bits::Bits,
     /// `WeaponPres`: bit per `_RES.TXT` weapon.
-    pub weapons: u128,
+    pub weapons: c2_formats::bits::Bits,
     pub double_ammo: bool,
     pub night_vision: bool,
     pub flashlight: bool,
@@ -139,6 +146,9 @@ pub struct HuntSetup {
     /// The instance's hardcore hunt ruleset (`hunt` lines of `_RULES.TXT`)
     /// applies. Off: a regular hunt, whatever the rules file holds.
     pub hardcore: bool,
+    /// A mission hunt (`c2_core::game::MissionPlan`): the hunter starts at
+    /// its entry, with the locked weapons, and the hunt plays it.
+    pub mission: Option<c2_core::game::MissionPlan>,
     /// The player (`trophy0N.sav`).
     pub reg: i32,
     /// Return to the menu afterwards (otherwise close the window).
@@ -170,6 +180,9 @@ pub struct HuntView {
     map_at: (f32, f32),
     /// The phone game's hunt screen (an APK-built game).
     kit: Option<HuntKit>,
+    /// The touch buttons' art (`touch_theme`): with the kit, or drawn on
+    /// Android without it.
+    touch_art: Option<crate::touch_theme::TouchTheme>,
     /// The original's wind indicator and compass (not with the kit, which
     /// has its own), and Caps Lock's toggle that hides them.
     gauges: Option<gauges::Gauges>,
@@ -280,6 +293,9 @@ pub struct HuntView {
     /// 3D streak renderer for remote hunters and shots (`multiplayer` feature).
     #[cfg(feature = "multiplayer")]
     mp_streaks: Option<crate::render::StreakRenderer>,
+    /// The hunter model remote hunters are drawn with, if the install has one.
+    #[cfg(feature = "multiplayer")]
+    mp_figures: Option<crate::net::hunter_figures::HunterFigures>,
     /// Recent remote shots with remaining display time in seconds (`multiplayer` feature).
     #[cfg(feature = "multiplayer")]
     mp_shots: Vec<(c2_multiplayer::hnet_proto::msg::ShotSeen, f32)>,
@@ -289,6 +305,9 @@ pub struct HuntView {
     /// Current in-hunt chat line being typed (`multiplayer` feature).
     #[cfg(feature = "multiplayer")]
     chat_input: String,
+    /// Kill feed, scoreboard, results and the extraction rule (`multiplayer` feature).
+    #[cfg(feature = "multiplayer")]
+    mp_hud: session_hud::SessionHud,
     /// Whether the F3 performance/network diagnostics overlay is visible.
     debug_hud: bool,
     /// Most recent `update_hunt` duration in milliseconds.

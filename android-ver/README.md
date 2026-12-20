@@ -98,7 +98,10 @@ when running the launcher from this tree.
 - **Updates need the same key.** Android installs an app over an earlier one only when both are signed with
   the same key. Keep `debug.keystore`, and copy it to any other computer you build on. With another key the
   install is refused until the app is uninstalled, which deletes its folder under `Android/data/`: copy the
-  saves (`c2rs/`) off the phone first.
+  saves (`c2rs/`) off the phone first. The release app's own update (Settings > Check for updates now)
+  checks this before Android's installer opens: it refuses an APK of another package, one that is not
+  newer, or one signed with another key, and says which. An app built here with the debug key is
+  therefore never updated from a release; install the release by hand after saving `c2rs/`.
 - **Install over adb** installs the package last built on the connected device, after
   asking. It does not build: use **Build Android package** first, and again after
   changing the instance. It needs USB debugging on, and adb from the tools folder,

@@ -47,6 +47,20 @@ in-place updates for everyone. The first release APK signed with it cannot updat
 installed from a debug-signed local build. Local builds keep using the debug key
 (`~/.android/debug.keystore`) and are never attached to a release.
 
+**The app updates itself through the system installer.** In the launcher, Settings > Updates >
+**Check for updates now** reads the latest GitHub release; a Yes downloads its APK into the app's
+internal storage (`files/update-apk/`, not the shared `Android/data/` folder) and checks it against
+the release's `SHA256SUMS`. Before the installer opens, the launcher reads the APK's package name,
+version code and signing certificates with `PackageManager.getPackageArchiveInfo` and compares them
+with the installed app (`c2-launcher` `update/apk_check.rs`). It refuses, saying which, an APK of
+another package, one whose version code is not higher, one with no readable signature, and one
+signed with another key (a v3 key rotation whose lineage holds the installed key is accepted).
+**Install** then hands the APK to the system installer through the app's own read-only provider
+(`UpdateProvider`, `content://io.github.c2rs.update/<apk>`, not exported, a one-off read grant),
+which needs `REQUEST_INSTALL_PACKAGES`. The installer asks the player to confirm; the first time,
+Android asks them to allow installs from C2RS, and the launcher opens that setting. Nothing installs
+silently. So each release's `versionCode` must be higher than the last (step 1 above).
+
 Validate the attached APK before publishing, on a phone with no earlier c2rs build and then on
 one that has the previous release:
 
@@ -55,6 +69,10 @@ one that has the previous release:
    shows the release key's certificate, and it is the same one as the previous release's.
 2. Update over the previous release without uninstalling: it installs, and the saves and
    instances under `Android/data/io.github.c2rs/files/` are still there.
+   `tools/android_update_check.sh PREVIOUS.apk NEW.apk` does this over adb: it first refuses a pair
+   with another package, a version code that is not higher or another signer, then installs the
+   previous APK, notes the files in that folder, installs the new one over it and checks each is
+   still there with its size. It never uninstalls; `--dry-run` checks the two files only.
 3. Check touch scrolling through a long instance list and a long add-on list, and a tap on every
    control being reachable with a finger.
 4. Open Settings and a text field: the soft keyboard appears, text can be typed and deleted, and
@@ -64,6 +82,10 @@ one that has the previous release:
    returns to the launcher.
 6. The launcher has no Build, 3DS, Wii U, Windows, VR, tools-folder or LAN-sharing entries and no
    weapon hands editor.
+7. After publishing (the app reads only the latest release): on a phone with the previous release,
+   Settings > Check for updates now offers the new version; Yes downloads and checks it, Install
+   opens Android's installer (after the "install unknown apps" setting the first time), and the
+   confirmed update keeps the saves and instances.
 
 ## Release toolchain
 

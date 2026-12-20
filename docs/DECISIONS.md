@@ -11852,3 +11852,30 @@ so `plan` merged the ring and the wording into one lit run, read no medallion, a
 reads the runs at a 4 px gap, and a first run that starts near the plate's left edge, is at least half the plate's height
 wide and ends within 1.2 plate heights is split off as the medallion; the erase then starts at the ring's edge plus 3 px,
 as for HUNT, MORE and TROPHY. Regression test: `patch_tests.rs` (`medallion_close_to_its_wording_is_not_erased`).
+
+## 2026-12-20 - Android: the launcher installs its update through the system installer, after its own checks
+
+The Android launcher downloaded and verified the release APK but left the install to the player. It now hands the
+APK to the system installer, which asks the player to confirm (never a silent install). Choices:
+
+- **Where the APK lives.** `files/update-apk/` in the app's internal storage, not the shared `Android/data/` folder
+  the earlier version used (that folder is removed at start). The installer reads it only through `UpdateProvider`,
+  a read-only, unexported provider serving that one folder's `*.apk` names, with the one-off read grant of the
+  `ACTION_VIEW` intent. AndroidX's `FileProvider` is not used: the APK has no AndroidX, and the provider is
+  about 100 lines of platform Java.
+- **`ACTION_VIEW` with a content URI, not a `PackageInstaller` session.** A session needs a status receiver
+  and a mutable `PendingIntent`, for no gain here: the installer confirms either way, and the launcher's own
+  checks run before it.
+- **Checks before the installer.** Android refuses an APK of another package, an older version code or another
+  key, but with an unexplained error, or for another key only after an uninstall that deletes the saves. The
+  launcher reads both apps' details through `PackageManager` (`UpdateInstaller.java`, a thin JNI adapter in
+  `update/apk_install.rs`) and decides in a pure function, `update::apk_check::check_update`, which refuses
+  another package, a version code that is not higher, an APK with no signature, an installed app whose signer
+  is unreadable, and another key, each in plain words. A single key rotated with an APK Signature Scheme v3
+  lineage that holds the installed key is accepted, as Android accepts it.
+- **Permission.** `REQUEST_INSTALL_PACKAGES` is declared in the release manifest only (not in instance apps). When
+  the player has not allowed installs from C2RS, Install opens that setting and says to come back.
+
+Regression tests: `update/apk_check.rs` (each refusal and the accepted cases), `update/tests.rs`
+(`an_apk_name_with_a_path_in_it_is_not_taken`) and `tools/test_android_update_check.py` for
+`tools/android_update_check.sh`, the over-adb check of RELEASING.md's step 2. On-device test pending.

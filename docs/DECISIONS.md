@@ -11771,3 +11771,9 @@ Four problems from the first on-screen check of RT MODE, fixed one at a time.
   which took the ground in them to 0.53 to 0.71 of its lit value. `SUN_SHADOW` 0.5 -> 0.35 (full shade keeps 0.65 of
   the sun). Whole-frame luma, RT on over RT off, over six ground views: 0.62 to 1.03 before, 0.74 to 1.03 after; the
   hunt day view (seed 1): off 52.8, RT on before 44.0, after 47.4. Lit ground, RT on over off: 1.02 to 1.06.
+- God rays: with the sun in frame they were all but invisible, because only sky pixels over 0.55 luma fed them and a
+  cloudy day sky sits at 0.3 to 0.5, so only the sun's core counted, at 0.45 strength. `RAY_STRENGTH` 0.45 -> 1.5,
+  `THRESHOLD` 0.55 -> 0.40, `DECAY` 0.965 -> 0.97 (48 samples kept). Shafts now show through canopy gaps with a
+  moderate bloom around the sun (AREA2, yaw 0.4, pitch 0.85). Unchanged: the height ramp (none at or below the
+  horizon, so none at night), none underwater or with the settings menu open, and the HUD drawing after the
+  composite (the HUD identity test passes).

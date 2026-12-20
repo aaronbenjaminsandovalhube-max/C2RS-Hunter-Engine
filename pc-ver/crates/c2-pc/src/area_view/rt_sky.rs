@@ -9,7 +9,7 @@ use crate::scene::Scene;
 use glam::{Vec3, Vec4};
 
 /// God ray strength with the sun high, in front of the camera, on screen.
-pub const RAY_STRENGTH: f32 = 0.45;
+pub const RAY_STRENGTH: f32 = 1.5;
 
 /// How far past the screen's edge the sun still lights rays, as a share of
 /// the screen (they fade to nothing over it).

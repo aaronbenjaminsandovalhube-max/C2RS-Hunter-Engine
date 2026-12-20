@@ -31,8 +31,8 @@ struct Params {
 
 const STEPS: i32 = 48;
 const DENSITY: f32 = 0.95;
-const DECAY: f32 = 0.965;
-const THRESHOLD: f32 = 0.55;
+const DECAY: f32 = 0.97;
+const THRESHOLD: f32 = 0.4;
 const TINT: vec3<f32> = vec3<f32>(1.0, 0.88, 0.62);
 
 const DUST_RGB: vec3<f32> = vec3<f32>(0.78, 0.64, 0.45);

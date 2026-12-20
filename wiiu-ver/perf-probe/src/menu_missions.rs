@@ -71,10 +71,31 @@ pub enum Hit {
 /// and the six gear items, with the game's prices.
 pub fn catalog(n: &Install) -> Catalog {
     let shown = n.animals.len() - n.hidden;
-    let area_price = |k: usize| n.rules.menu.areas.get(k.wrapping_sub(1)).map_or(0, |a| a.price);
+    let area_price = |k: usize| {
+        n.rules
+            .menu
+            .areas
+            .get(k.wrapping_sub(1))
+            .map_or(0, |a| a.price)
+    };
     Catalog {
-        areas: n.areas.iter().map(|a| Item { stem: a.file.clone(), ..Item::new(&a.name, area_price(a.number)) }).collect(),
-        animals: n.animals.iter().take(shown).map(|a| Item { key: a.key.clone(), ..Item::new(&a.name, a.price) }).collect(),
+        areas: n
+            .areas
+            .iter()
+            .map(|a| Item {
+                stem: a.file.clone(),
+                ..Item::new(&a.name, area_price(a.number))
+            })
+            .collect(),
+        animals: n
+            .animals
+            .iter()
+            .take(shown)
+            .map(|a| Item {
+                key: a.key.clone(),
+                ..Item::new(&a.name, a.price)
+            })
+            .collect(),
         weapons: n
             .weapons
             .iter()
@@ -84,7 +105,12 @@ pub fn catalog(n: &Install) -> Catalog {
         equipment: EQUIPMENT_NAMES
             .iter()
             .enumerate()
-            .map(|(i, e)| Item::new(e, n.rules.menu.accessory_prices.get(i).copied().unwrap_or(0)))
+            .map(|(i, e)| {
+                Item::new(
+                    e,
+                    n.rules.menu.accessory_prices.get(i).copied().unwrap_or(0),
+                )
+            })
             .collect(),
     }
 }
@@ -102,7 +128,10 @@ pub fn offered(n: &Install) -> Option<Box<Missions>> {
 fn playable(m: &mut Missions, cat: &Catalog) {
     m.retain_playable(cat);
     let fits: Vec<bool> = (0..m.list.len())
-        .map(|i| m.loadout(i, cat).is_some_and(|l| l.animals.iter().chain(&l.weapons).all(|&k| k < PICKS)))
+        .map(|i| {
+            m.loadout(i, cat)
+                .is_some_and(|l| l.animals.iter().chain(&l.weapons).all(|&k| k < PICKS))
+        })
         .collect();
     let mut it = fits.into_iter();
     m.list.retain(|_| it.next().unwrap_or(false));
@@ -157,10 +186,14 @@ fn row_rect(i: usize) -> Rect {
 /// What a touch at (`x`, `y`) hits, with the question open or not.
 pub fn hit(x: f32, y: f32, asking: bool) -> Option<Hit> {
     if asking {
-        return [(ASK_OK, Hit::Unlock), (ASK_CANCEL, Hit::Cancel), (ASK_HIDE, Hit::Hide)]
-            .into_iter()
-            .find(|(r, _)| r.contains(x, y))
-            .map(|(_, h)| h);
+        return [
+            (ASK_OK, Hit::Unlock),
+            (ASK_CANCEL, Hit::Cancel),
+            (ASK_HIDE, Hit::Hide),
+        ]
+        .into_iter()
+        .find(|(r, _)| r.contains(x, y))
+        .map(|(_, h)| h);
     }
     let fixed = [
         (EASY_TAB, Hit::Tab(false)),
@@ -172,18 +205,31 @@ pub fn hit(x: f32, y: f32, asking: bool) -> Option<Hit> {
     if let Some((_, h)) = fixed.into_iter().find(|(r, _)| r.contains(x, y)) {
         return Some(h);
     }
-    (0..VISIBLE).find(|&i| row_rect(i).contains(x, y)).map(Hit::Row)
+    (0..VISIBLE)
+        .find(|&i| row_rect(i).contains(x, y))
+        .map(Hit::Row)
 }
 
 impl Menu {
     /// Opens the page: a terminal over the game's lists, with the hunter's
     /// points and records as they are now.
     pub(super) fn open_missions(&mut self) {
-        let (Some(n), Some(list)) = (self.install.as_ref(), self.mission_list.as_deref()) else { return };
-        let rules = Rules { dhc: n.dhc.clone(), limits: Default::default() };
+        let (Some(n), Some(list)) = (self.install.as_ref(), self.mission_list.as_deref()) else {
+            return;
+        };
+        let rules = Rules {
+            dhc: n.dhc.clone(),
+            limits: Default::default(),
+        };
         let mut term = Terminal::new(catalog(n), rules, self.room.score, false);
         term.offer_missions(list.clone(), self.record.missions.clone());
-        let Some(at) = term.main_items().iter().position(|&m| m == c2_core::dhc::terminal::MainItem::Missions) else { return };
+        let Some(at) = term
+            .main_items()
+            .iter()
+            .position(|&m| m == c2_core::dhc::terminal::MainItem::Missions)
+        else {
+            return;
+        };
         term.act(Act::Pick(at));
         if term.screen != Screen::Missions {
             return;
@@ -232,7 +278,9 @@ impl Menu {
     /// Button edges on the page; whether the screen changed.
     pub(super) fn mission_input(&mut self, buttons: u32) -> bool {
         use button::*;
-        let Some(b) = self.missions.as_mut() else { return false };
+        let Some(b) = self.missions.as_mut() else {
+            return false;
+        };
         b.term.notice = None;
         let asking = b.term.unlock_ask().is_some();
         let mut acts: Vec<Act> = Vec::new();
@@ -241,7 +289,14 @@ impl Menu {
                 acts.push(Act::HideWarning);
             }
         } else {
-            for (bit, a) in [(UP, Act::Up), (DOWN, Act::Down), (LEFT, Act::Left), (RIGHT, Act::Right), (L, Act::Left), (R, Act::Right)] {
+            for (bit, a) in [
+                (UP, Act::Up),
+                (DOWN, Act::Down),
+                (LEFT, Act::Left),
+                (RIGHT, Act::Right),
+                (L, Act::Left),
+                (R, Act::Right),
+            ] {
                 if buttons & bit != 0 {
                     acts.push(a);
                 }
@@ -265,17 +320,27 @@ impl Menu {
 
     /// A GamePad tap on the page; whether it hit anything.
     pub(super) fn mission_touch(&mut self, x: f32, y: f32) -> bool {
-        let Some(b) = self.missions.as_mut() else { return false };
+        let Some(b) = self.missions.as_mut() else {
+            return false;
+        };
         b.term.notice = None;
-        let Some(h) = hit(x, y, b.term.unlock_ask().is_some()) else { return false };
+        let Some(h) = hit(x, y, b.term.unlock_ask().is_some()) else {
+            return false;
+        };
         let first = b.first;
         let tab = b.term.mission_hard();
         match h {
-            Hit::Tab(hard) if hard != tab => self.mission_act(if hard { Act::Right } else { Act::Left }),
+            Hit::Tab(hard) if hard != tab => {
+                self.mission_act(if hard { Act::Right } else { Act::Left })
+            }
             Hit::Tab(_) => {}
             Hit::Scroll(down) => {
                 let rows = b.term.mission_rows().len();
-                b.first = if down { (first + 1).min(rows.saturating_sub(VISIBLE)) } else { first.saturating_sub(1) };
+                b.first = if down {
+                    (first + 1).min(rows.saturating_sub(VISIBLE))
+                } else {
+                    first.saturating_sub(1)
+                };
             }
             Hit::Back => self.mission_act(Act::Back),
             Hit::Row(i) => self.mission_act(Act::Pick(first + i)),
@@ -289,7 +354,9 @@ impl Menu {
 
     /// One action for the terminal, then what it asks for.
     fn mission_act(&mut self, a: Act) {
-        let Some(b) = self.missions.as_mut() else { return };
+        let Some(b) = self.missions.as_mut() else {
+            return;
+        };
         b.term.act(a);
         if b.term.screen != Screen::Missions {
             return self.close_missions();
@@ -304,7 +371,9 @@ impl Menu {
         }
         match b.term.take_outcome() {
             Some(Outcome::Mission { index }) => self.start_mission(index),
-            Some(Outcome::MissionUnlock { index, cost, hide }) => self.unlock_mission(index, cost, hide),
+            Some(Outcome::MissionUnlock { index, cost, hide }) => {
+                self.unlock_mission(index, cost, hide)
+            }
             _ => {}
         }
     }
@@ -312,11 +381,22 @@ impl Menu {
     /// Starts mission `index`: its locked loadout as the hunt's choice, its
     /// plan for the hunt (`take_mission_plan`).
     fn start_mission(&mut self, index: usize) {
-        let Some(b) = self.missions.as_ref() else { return };
-        let (Some(l), Some(plan)) = (b.term.mission_loadout(index), b.term.missions().and_then(|m| m.plan(index))) else { return };
+        let Some(b) = self.missions.as_ref() else {
+            return;
+        };
+        let (Some(l), Some(plan)) = (
+            b.term.mission_loadout(index),
+            b.term.missions().and_then(|m| m.plan(index)),
+        ) else {
+            return;
+        };
         let base = self.mission_start.prev.unwrap_or(self.choice);
         let choice = mission_choice(base, &l);
-        if self.install.as_ref().is_some_and(|i| crate::hunt_setup::too_many_models(i, &choice)) {
+        if self
+            .install
+            .as_ref()
+            .is_some_and(|i| crate::hunt_setup::too_many_models(i, &choice))
+        {
             self.message = Some("Too many animals in this mission for one hunt");
             if let Some(b) = self.missions.as_mut() {
                 b.term.notice = Some(c2_core::dhc::terminal::Notice::NoTargets);
@@ -335,9 +415,24 @@ impl Menu {
     /// and both files are written as soon as the card is at hand
     /// (`write_missions`).
     fn unlock_mission(&mut self, index: usize, cost: i32, hide: bool) {
-        let Some(id) = self.missions.as_ref().and_then(|b| b.term.missions()).and_then(|m| m.list.get(index)).map(|e| e.mission.id.clone()) else { return };
+        let Some(id) = self
+            .missions
+            .as_ref()
+            .and_then(|b| b.term.missions())
+            .and_then(|m| m.list.get(index))
+            .map(|e| e.mission.id.clone())
+        else {
+            return;
+        };
         self.room.score = self.room.score.saturating_sub(cost);
-        HuntRecord { unlock: Some(MissionUnlock { id, hide_warning: hide }), ..HuntRecord::default() }.apply(&mut self.record);
+        HuntRecord {
+            unlock: Some(MissionUnlock {
+                id,
+                hide_warning: hide,
+            }),
+            ..HuntRecord::default()
+        }
+        .apply(&mut self.record);
         self.changed(super::PROFILE_SAVE);
         self.changed(super::PROFILE_RECORD);
         self.mission_start.dirty = true;
@@ -359,15 +454,27 @@ impl Menu {
     // ---- Drawing ------------------------------------------------------
 
     pub(super) fn draw_missions(&self, c: &mut Canvas) {
-        let Some(b) = self.missions.as_deref() else { return };
+        let Some(b) = self.missions.as_deref() else {
+            return;
+        };
         let t = self.theme();
         let term = &b.term;
         self.header(c, "Missions");
         let hard = term.mission_hard();
         for (r, label, on) in [(EASY_TAB, "Easy", !hard), (HARD_TAB, "Hard", hard)] {
             c.fill(r, if on { t.focus } else { t.panel });
-            c.frame(r, if on { 4.0 } else { 2.0 }, if on { t.white } else { t.edge });
-            c.text_centered(&self.font, r, 26.0, if on { t.white } else { t.text }, label);
+            c.frame(
+                r,
+                if on { 4.0 } else { 2.0 },
+                if on { t.white } else { t.edge },
+            );
+            c.text_centered(
+                &self.font,
+                r,
+                26.0,
+                if on { t.white } else { t.text },
+                label,
+            );
         }
         let points = format!("Points: {}", term.score);
         c.text(&self.font, 460.0, 106.0, 26.0, t.gold, &points);
@@ -378,30 +485,72 @@ impl Menu {
         let Some(list) = term.missions() else { return };
         let (done_ink, failed_ink) = (rgb(list.rules.done_color), rgb(list.rules.failed_color));
         for (slot, row) in rows.iter().skip(b.first).take(VISIBLE).enumerate() {
-            let Some(e) = list.list.get(row.index) else { continue };
+            let Some(e) = list.list.get(row.index) else {
+                continue;
+            };
             let at = row_rect(slot);
             let focused = b.first + slot == term.mission_row();
             let open = row.lock.is_none();
             c.fill(at, if focused { t.focus } else { t.panel });
-            let edge = if row.failed { failed_ink } else if focused { t.white } else { t.edge };
+            let edge = if row.failed {
+                failed_ink
+            } else if focused {
+                t.white
+            } else {
+                t.edge
+            };
             c.frame(at, if focused || row.failed { 3.0 } else { 2.0 }, edge);
             // The mission's animals, greyed once it is completed.
             let mut x = at.x + 10.0;
-            for pic in self.mission_pictures(&e.mission.animals, &e.mission.kills).into_iter().take(3) {
+            for pic in self
+                .mission_pictures(&e.mission.animals, &e.mission.kills)
+                .into_iter()
+                .take(3)
+            {
                 if let Some(img) = self.pic(pic) {
                     let bright = if row.done { 0.3 } else { 1.0 };
-                    c.image_fit(&mut self.tiles.borrow_mut(), pic as u32, img, rect(x, at.y + 12.0, 64.0, 56.0), bright);
+                    c.image_fit(
+                        &mut self.tiles.borrow_mut(),
+                        pic as u32,
+                        img,
+                        rect(x, at.y + 12.0, 64.0, 56.0),
+                        bright,
+                    );
                 }
                 x += 70.0;
             }
             let (tx, ink) = (at.x + 224.0, if open { t.white } else { t.dim });
-            let name = if e.mission.title.is_empty() { &e.mission.id } else { &e.mission.title };
+            let name = if e.mission.title.is_empty() {
+                &e.mission.id
+            } else {
+                &e.mission.title
+            };
             c.text(&self.font, tx, at.y + 6.0, 26.0, ink, name);
-            let join = |v: &[String], none: &str| if v.is_empty() { String::from(none) } else { v.join(", ") };
+            let join = |v: &[String], none: &str| {
+                if v.is_empty() {
+                    String::from(none)
+                } else {
+                    v.join(", ")
+                }
+            };
             let guns = format!("Guns: {}", join(&e.mission.weapons, "none"));
-            c.text(&self.font, tx, at.y + 36.0, 20.0, if open { t.text } else { t.dim }, &guns);
+            c.text(
+                &self.font,
+                tx,
+                at.y + 36.0,
+                20.0,
+                if open { t.text } else { t.dim },
+                &guns,
+            );
             let gear = format!("Gear: {}", join(&e.mission.equipment, "none"));
-            c.text(&self.font, tx, at.y + 58.0, 20.0, if open { t.text } else { t.dim }, &gear);
+            c.text(
+                &self.font,
+                tx,
+                at.y + 58.0,
+                20.0,
+                if open { t.text } else { t.dim },
+                &gear,
+            );
             // The status, right aligned: what the row is waiting for.
             let (status, tone) = match &row.lock {
                 _ if row.done && row.best > 0 => (format!("DONE  {}", clock(row.best)), done_ink),
@@ -413,7 +562,14 @@ impl Menu {
                 None => (String::from("Open"), t.text),
             };
             let w = measure(&self.font, 22.0, &status);
-            c.text(&self.font, at.x + at.w - 16.0 - w, at.y + 8.0, 22.0, tone, &status);
+            c.text(
+                &self.font,
+                at.x + at.w - 16.0 - w,
+                at.y + 8.0,
+                22.0,
+                tone,
+                &status,
+            );
             // The bar: empty until completed, then green; red once failed.
             let bar = rect(tx, at.y + ROW_H - 14.0, at.w - (tx - at.x) - 16.0, 8.0);
             c.fill(bar, t.well);
@@ -426,10 +582,18 @@ impl Menu {
         self.button(c, BACK, "Back", false, true);
         let hint = match term.notice {
             Some(n) => n.text(),
-            None => String::from("A: play or unlock   B: back   Left/Right or L/R: easy and hard   Up/Down: rows"),
+            None => String::from(
+                "A: play or unlock   B: back   Left/Right or L/R: easy and hard   Up/Down: rows",
+            ),
         };
         let ink = if term.notice.is_some() { t.gold } else { t.dim };
-        c.text_centered(&self.font, rect(250.0, 660.0, 780.0, 26.0), 20.0, ink, &hint);
+        c.text_centered(
+            &self.font,
+            rect(250.0, 660.0, 780.0, 26.0),
+            20.0,
+            ink,
+            &hint,
+        );
         if let Some(ask) = term.unlock_ask() {
             self.draw_unlock(c, ask.cost, ask.hide, term.score);
         }
@@ -437,12 +601,28 @@ impl Menu {
 
     /// The menu pictures of a mission's animals (its list, then the animals
     /// its kills name): slots in `pics`, each animal once.
-    fn mission_pictures(&self, animals: &[String], kills: &[c2_formats::mission::Kill]) -> Vec<usize> {
-        let Some(n) = self.install.as_ref() else { return Vec::new() };
+    fn mission_pictures(
+        &self,
+        animals: &[String],
+        kills: &[c2_formats::mission::Kill],
+    ) -> Vec<usize> {
+        let Some(n) = self.install.as_ref() else {
+            return Vec::new();
+        };
         let mut out: Vec<usize> = Vec::new();
-        for name in animals.iter().chain(kills.iter().map(|k| &k.name)).filter(|s| !s.is_empty()) {
-            let at = n.animals.iter().position(|a| a.name.trim().eq_ignore_ascii_case(name.trim()));
-            if let Some(i) = at.map(|i| self.bases.pic_dino + i).filter(|i| self.pic(*i).is_some()) {
+        for name in animals
+            .iter()
+            .chain(kills.iter().map(|k| &k.name))
+            .filter(|s| !s.is_empty())
+        {
+            let at = n
+                .animals
+                .iter()
+                .position(|a| a.name.trim().eq_ignore_ascii_case(name.trim()));
+            if let Some(i) = at
+                .map(|i| self.bases.pic_dino + i)
+                .filter(|i| self.pic(*i).is_some())
+            {
                 if !out.contains(&i) {
                     out.push(i);
                 }
@@ -457,16 +637,46 @@ impl Menu {
         c.fill(rect(0.0, 0.0, WIDTH, HEIGHT), [0, 0, 0, 170]);
         c.fill(PANEL, t.panel);
         c.frame(PANEL, 3.0, t.gold);
-        self.shadowed(c, PANEL.x + 40.0, PANEL.y + 24.0, 34.0, t.gold, "Unlock this mission");
+        self.shadowed(
+            c,
+            PANEL.x + 40.0,
+            PANEL.y + 24.0,
+            34.0,
+            t.gold,
+            "Unlock this mission",
+        );
         let price = format!("Cost {cost} points of your {score}");
-        c.text(&self.font, PANEL.x + 40.0, PANEL.y + 80.0, 26.0, t.white, &price);
-        c.paragraph(&self.font, PANEL.x + 40.0, PANEL.y + 140.0, PANEL.w - 80.0, PANEL.y + 380.0, 26.0, t.text, UNLOCK_WARNING);
+        c.text(
+            &self.font,
+            PANEL.x + 40.0,
+            PANEL.y + 80.0,
+            26.0,
+            t.white,
+            &price,
+        );
+        c.paragraph(
+            &self.font,
+            PANEL.x + 40.0,
+            PANEL.y + 140.0,
+            PANEL.w - 80.0,
+            PANEL.y + 380.0,
+            26.0,
+            t.text,
+            UNLOCK_WARNING,
+        );
         let hide_box = rect(ASK_HIDE.x, ASK_HIDE.y + 4.0, 36.0, 36.0);
         c.frame(hide_box, 2.0, t.white);
         if hide {
             c.fill(hide_box.inset(7.0), t.gold);
         }
-        c.text(&self.font, ASK_HIDE.x + 52.0, ASK_HIDE.y + 8.0, 26.0, t.white, "Hide next time   (X)");
+        c.text(
+            &self.font,
+            ASK_HIDE.x + 52.0,
+            ASK_HIDE.y + 8.0,
+            26.0,
+            t.white,
+            "Hide next time   (X)",
+        );
         self.button(c, ASK_OK, "Unlock (A)", true, true);
         self.button(c, ASK_CANCEL, "Cancel (B)", false, true);
     }

@@ -45,11 +45,16 @@ pub fn collect(
     sun_k: f32,
 ) {
     let view = sim.hunt.opts.view_r as f32 * CELL;
-    let Some(species) = sim.hunt.herd.species.get(ch.ctype) else { return };
-    if !shadow::in_range(eye, ch.pos, view) || shadow::alpha(ch, species, sim.hunt.opts.tranq).is_none() {
+    let Some(species) = sim.hunt.herd.species.get(ch.ctype) else {
+        return;
+    };
+    if !shadow::in_range(eye, ch.pos, view)
+        || shadow::alpha(ch, species, sim.hunt.opts.tranq).is_none()
+    {
         return;
     }
-    let flat: Vec<[f32; 3]> = shadow::flatten(ch, posed, sun_k, |x, z| sim.area.land_height(x, z) + LIFT).collect();
+    let flat: Vec<[f32; 3]> =
+        shadow::flatten(ch, posed, sun_k, |x, z| sim.area.land_height(x, z) + LIFT).collect();
     for face in &model.faces {
         let corners = face.v.map(|v| flat.get(v as usize).copied());
         if let [Some(a), Some(b), Some(c)] = corners {

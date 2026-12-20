@@ -10,12 +10,12 @@
 use super::{Menu, PROFILE_RECORD, PROFILE_SAVE};
 use crate::ui::{rect, Canvas, Rect, Rgba, WIDTH};
 use alloc::{format, string::String, vec::Vec};
-use core::cell::{Cell, RefCell};
 use c2_core::dhc::hunt_end::console::Unsaved;
 use c2_core::game::{Hunt, HuntEnd};
 use c2_core::save_file::{self, Disk};
 use c2_core::save_queue::recovery::{self, RecordCopy};
 use c2_core::save_queue::{RetryClock, NOTICE};
+use core::cell::{Cell, RefCell};
 
 /// The files in the app's folder, by `PROFILE_*`.
 pub const FILES: [&str; 2] = ["trophy00.sav", "trophy00.rec"];
@@ -28,7 +28,9 @@ const NOTICE_INK: Rgba = [255, 184, 102, 255];
 /// The folders to make for `dir` (ending in `/`), outermost first: the card
 /// makes one at a time (`sd_disk.rs`).
 pub fn folders(dir: &str) -> impl Iterator<Item = &str> {
-    dir.match_indices('/').map(move |(at, _)| &dir[..at]).filter(|f| !f.is_empty())
+    dir.match_indices('/')
+        .map(move |(at, _)| &dir[..at])
+        .filter(|f| !f.is_empty())
 }
 
 /// How the hunter's files stand against the card.
@@ -120,7 +122,10 @@ impl Menu {
     pub fn write_profile(&mut self, disk: &mut dyn Disk, which: u32) -> Result<(), String> {
         let i = usize::from(which != PROFILE_SAVE);
         if self.standing.unreadable[i] {
-            return Err(format!("Could not write {}: it could not be read at start", FILES[i]));
+            return Err(format!(
+                "Could not write {}: it could not be read at start",
+                FILES[i]
+            ));
         }
         let stored = if which == PROFILE_SAVE {
             save_file::store_save(disk, FILES[i], &self.room)
@@ -131,7 +136,9 @@ impl Menu {
             "write {} (waiting {}): {}",
             FILES[i],
             self.standing.waiting[i],
-            stored.as_ref().map_or_else(|e| format!("ERR {e}"), |()| String::from("ok"))
+            stored
+                .as_ref()
+                .map_or_else(|e| format!("ERR {e}"), |()| String::from("ok"))
         ));
         stored?;
         self.standing.waiting[i] = false;
@@ -144,7 +151,9 @@ impl Menu {
             self.diag(String::from("nothing waits any more: notice cleared"));
             self.full = true;
             if core::mem::take(&mut self.standing.reported) != [None, None] {
-                self.standing.log.push(String::from("the unsaved hunt has been saved"));
+                self.standing
+                    .log
+                    .push(String::from("the unsaved hunt has been saved"));
             }
         }
         Ok(())
@@ -162,11 +171,23 @@ impl Menu {
         let wave = hunt.wave();
         let area = String::from(self.area_numbered(hunt.area_no));
         let map = format!("AREA{}", hunt.area_no);
-        let names: Vec<String> = weapons.iter().map(|&w| String::from(self.weapon_name(w))).collect();
+        let names: Vec<String> = weapons
+            .iter()
+            .map(|&w| String::from(self.weapon_name(w)))
+            .collect();
         let weapon = |k: usize| names.get(k).cloned().unwrap_or_default();
-        self.diag(format!("keep_hunt left={left} survival={} kills={kills}", hunt.survival.is_some()));
+        self.diag(format!(
+            "keep_hunt left={left} survival={} kills={kills}",
+            hunt.survival.is_some()
+        ));
         let mission = hunt.mission_end();
-        let end = HuntEnd { completed: left, map: &map, area: &area, weapon: &weapon, best_score: 0 };
+        let end = HuntEnd {
+            completed: left,
+            map: &map,
+            area: &area,
+            weapon: &weapon,
+            best_score: 0,
+        };
         if let Some(lines) = hunt.take_record(&end) {
             lines.apply(&mut self.record);
             self.changed(PROFILE_RECORD);
@@ -179,14 +200,21 @@ impl Menu {
                 if hunt.opts.trophy {
                     format!("Trophy room {saved}")
                 } else {
-                    format!("Hunt {saved}: {kills} kill{}, score {}", if kills == 1 { "" } else { "s" }, hunt.room.score)
+                    format!(
+                        "Hunt {saved}: {kills} kill{}, score {}",
+                        if kills == 1 { "" } else { "s" },
+                        hunt.room.score
+                    )
                 }
             };
             let (done, not) = (said("saved"), said("not saved yet"));
             self.notice = Some(done.clone());
             self.standing.said = Some((done, not));
         } else if left {
-            self.notice = Some(format!("Survival ended at wave {wave}, {kills} kill{}", if kills == 1 { "" } else { "s" }));
+            self.notice = Some(format!(
+                "Survival ended at wave {wave}, {kills} kill{}",
+                if kills == 1 { "" } else { "s" }
+            ));
         }
         // A mission says how it went, not how many points it made.
         if let Some(end) = mission {
@@ -227,7 +255,10 @@ impl Menu {
     /// recovery copy (`c2_core::save_queue::recovery`), once for the same
     /// data. `app`: the app's folder under `wiiu/apps/`.
     pub fn close_profiles(&mut self, disk: &mut dyn Disk, app: &str) {
-        self.diag(format!("close_profiles: waiting {:?}", self.standing.waiting));
+        self.diag(format!(
+            "close_profiles: waiting {:?}",
+            self.standing.waiting
+        ));
         for which in [PROFILE_SAVE, PROFILE_RECORD] {
             if self.standing.waiting[which as usize] {
                 if let Err(why) = self.write_profile(disk, which) {
@@ -263,7 +294,11 @@ impl Menu {
                     Some(path) => format!("SD card {path}"),
                     None => format!("wiiu/apps/{app}/{at}"),
                 };
-                (true, format!("error: the hunt is not saved; a recovery copy is at {at}"), format!("Not saved yet. Recovery copy: {at}"))
+                (
+                    true,
+                    format!("error: the hunt is not saved; a recovery copy is at {at}"),
+                    format!("Not saved yet. Recovery copy: {at}"),
+                )
             }
             Err(why) => (
                 false,
@@ -281,7 +316,10 @@ impl Menu {
     /// it holds waits.
     pub fn save_profiles(&mut self, disk: &mut dyn Disk) -> u32 {
         let mut failed = 0;
-        self.diag(format!("save_profiles: waiting {:?}", self.standing.waiting));
+        self.diag(format!(
+            "save_profiles: waiting {:?}",
+            self.standing.waiting
+        ));
         for which in [PROFILE_SAVE, PROFILE_RECORD] {
             if let Err(why) = self.write_profile(disk, which) {
                 failed |= 1 << which;
@@ -290,7 +328,10 @@ impl Menu {
                 }
             }
         }
-        self.diag(format!("save_profiles: failed mask {failed:#04b}, notice showing {}", self.standing.failing));
+        self.diag(format!(
+            "save_profiles: failed mask {failed:#04b}, notice showing {}",
+            self.standing.failing
+        ));
         failed
     }
 
@@ -300,7 +341,9 @@ impl Menu {
         self.standing.failing = true;
         let reported = &mut self.standing.reported[which as usize];
         if reported.as_ref() != Some(&why) {
-            self.standing.log.push(format!("error: could not save the hunt: {why}; it is kept and will be tried again"));
+            self.standing.log.push(format!(
+                "error: could not save the hunt: {why}; it is kept and will be tried again"
+            ));
             *reported = Some(why);
         }
     }
@@ -319,7 +362,10 @@ impl Menu {
                 }
             }
         }
-        self.diag(format!("retry done: notice showing {}", self.standing.failing));
+        self.diag(format!(
+            "retry done: notice showing {}",
+            self.standing.failing
+        ));
         !self.standing.failing
     }
 

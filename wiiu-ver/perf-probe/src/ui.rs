@@ -45,8 +45,16 @@ impl Image {
         if pic.width == 0 || pic.height == 0 {
             return None;
         }
-        let px = pic.pixels.iter().map(|&p| c2_core::color::rgb555_to_rgba8(p, 255)).collect();
-        Some(Image { w: pic.width, h: pic.height, px })
+        let px = pic
+            .pixels
+            .iter()
+            .map(|&p| c2_core::color::rgb555_to_rgba8(p, 255))
+            .collect();
+        Some(Image {
+            w: pic.width,
+            h: pic.height,
+            px,
+        })
     }
     /// A model drawn as a menu picture (`c2_formats::portrait`), the size
     /// of the original pictures (357x208), on `back` (pictures are opaque).
@@ -58,7 +66,13 @@ impl Image {
             .chunks_exact(4)
             .map(|p| {
                 let a = u32::from(p[3]);
-                core::array::from_fn(|k| if k == 3 { 255 } else { ((u32::from(p[k]) * a + u32::from(back[k]) * (255 - a)) / 255) as u8 })
+                core::array::from_fn(|k| {
+                    if k == 3 {
+                        255
+                    } else {
+                        ((u32::from(p[k]) * a + u32::from(back[k]) * (255 - a)) / 255) as u8
+                    }
+                })
             })
             .collect();
         Some(Image { w, h, px })
@@ -90,7 +104,9 @@ impl Font {
     pub fn new(bytes: Option<&'static [u8]>) -> Font {
         bytes
             .and_then(|b| FontRef::try_from_slice(b).ok())
-            .map_or(Font::Bitmap, |f| Font::Ttf(f, RefCell::new(Glyphs::default())))
+            .map_or(Font::Bitmap, |f| {
+                Font::Ttf(f, RefCell::new(Glyphs::default()))
+            })
     }
 }
 
@@ -161,7 +177,13 @@ impl HexShape {
         let (cx, cy) = r.center();
         let (hw, hh) = (r.w * 0.5 * s, r.h * 0.5 * s);
         let n = libm::sqrtf(hh * hh + hw * hw * 0.25);
-        HexShape { cx: cx * s, cy: cy * s, hw, hh, inv_n: if n > 0.0 { 1.0 / n } else { 0.0 } }
+        HexShape {
+            cx: cx * s,
+            cy: cy * s,
+            hw,
+            hh,
+            inv_n: if n > 0.0 { 1.0 / n } else { 0.0 },
+        }
     }
     fn cover(&self, x: usize, y: usize) -> f32 {
         if self.hw <= 0.0 || self.hh <= 0.0 {
@@ -190,13 +212,23 @@ pub struct Canvas<'a> {
 impl<'a> Canvas<'a> {
     pub fn new(px: &'a mut [u8], pitch: usize, w: usize, h: usize) -> Self {
         assert!(px.len() >= pitch * h * 4 && pitch >= w);
-        Canvas { px, pitch, w, h, s: w as f32 / WIDTH, clip: (0, 0, w, h) }
+        Canvas {
+            px,
+            pitch,
+            w,
+            h,
+            s: w as f32 / WIDTH,
+            clip: (0, 0, w, h),
+        }
     }
 
     /// A canvas at `s` pixels per logical unit, whatever its size (the hunt
     /// overlay: regions of a small texture at the TV's scale).
     pub fn with_scale(px: &'a mut [u8], pitch: usize, w: usize, h: usize, s: f32) -> Self {
-        Canvas { s, ..Self::new(px, pitch, w, h) }
+        Canvas {
+            s,
+            ..Self::new(px, pitch, w, h)
+        }
     }
 
     // Logical rectangle to a clamped pixel span.
@@ -214,7 +246,12 @@ impl<'a> Canvas<'a> {
     fn span(&self, r: &Rect) -> (usize, usize, usize, usize) {
         let (x0, y0, x1, y1) = self.span_full(r);
         let (cx0, cy0, cx1, cy1) = self.clip;
-        (x0.max(cx0), y0.max(cy0), x1.min(cx1).max(x0.max(cx0)), y1.min(cy1).max(y0.max(cy0)))
+        (
+            x0.max(cx0),
+            y0.max(cy0),
+            x1.min(cx1).max(x0.max(cx0)),
+            y1.min(cy1).max(y0.max(cy0)),
+        )
     }
 
     // Logical rectangle to a pixel span, inside the canvas.
@@ -252,7 +289,8 @@ impl<'a> Canvas<'a> {
             let rest = da * (255 - a) / 255;
             let out = a + rest;
             for k in 0..3 {
-                self.px[i + k] = ((c[k] as u32 * a + self.px[i + k] as u32 * rest + out / 2) / out) as u8;
+                self.px[i + k] =
+                    ((c[k] as u32 * a + self.px[i + k] as u32 * rest + out / 2) / out) as u8;
             }
             self.px[i + 3] = out as u8;
         }
@@ -311,7 +349,9 @@ impl<'a> Canvas<'a> {
         let (x0, y0, x1, y1) = self.span(&r);
         for y in y0..y1 {
             let t = (y - y0) as f32 / (y1 - y0).max(1) as f32;
-            let c: Rgba = core::array::from_fn(|k| (top[k] as f32 + (bottom[k] as f32 - top[k] as f32) * t) as u8);
+            let c: Rgba = core::array::from_fn(|k| {
+                (top[k] as f32 + (bottom[k] as f32 - top[k] as f32) * t) as u8
+            });
             for x in x0..x1 {
                 self.blend(x, y, c, 1.0);
             }
@@ -376,7 +416,12 @@ impl<'a> Canvas<'a> {
 
     /// A filled circle, antialiased.
     pub fn disc(&mut self, cx: f32, cy: f32, radius: f32, c: Rgba) {
-        let (x0, y0, x1, y1) = self.span(&rect(cx - radius - 1.0, cy - radius - 1.0, radius * 2.0 + 2.0, radius * 2.0 + 2.0));
+        let (x0, y0, x1, y1) = self.span(&rect(
+            cx - radius - 1.0,
+            cy - radius - 1.0,
+            radius * 2.0 + 2.0,
+            radius * 2.0 + 2.0,
+        ));
         let (pcx, pcy, pr) = (cx * self.s, cy * self.s, radius * self.s);
         for y in y0..y1 {
             for x in x0..x1 {
@@ -392,7 +437,16 @@ impl<'a> Canvas<'a> {
     /// `src` (a part of `img`, in its pixels) scaled into `dst`, `bright`
     /// scaling the colour. The scaled result is kept in `cache` under `id`
     /// (which names `img`), so an unchanged picture is copied, not resampled.
-    pub fn image_cached(&mut self, cache: &mut TileCache, id: u32, img: &Image, src: Rect, dst: Rect, clip: Clip, bright: f32) {
+    pub fn image_cached(
+        &mut self,
+        cache: &mut TileCache,
+        id: u32,
+        img: &Image,
+        src: Rect,
+        dst: Rect,
+        clip: Clip,
+        bright: f32,
+    ) {
         let (cr, ch) = match clip {
             Clip::None => (0, rect(0.0, 0.0, 0.0, 0.0)),
             Clip::Hex(h) => (1, h),
@@ -438,11 +492,24 @@ impl<'a> Canvas<'a> {
                     px.push([0; 4]);
                     continue;
                 }
-                let c = img.sample(src.x + (x as f32 + 0.5 - ox) * kx, src.y + (y as f32 + 0.5 - oy) * ky);
-                px.push([(c[0] * bright) as u8, (c[1] * bright) as u8, (c[2] * bright) as u8, (cov * 255.0 + 0.5) as u8]);
+                let c = img.sample(
+                    src.x + (x as f32 + 0.5 - ox) * kx,
+                    src.y + (y as f32 + 0.5 - oy) * ky,
+                );
+                px.push([
+                    (c[0] * bright) as u8,
+                    (c[1] * bright) as u8,
+                    (c[2] * bright) as u8,
+                    (cov * 255.0 + 0.5) as u8,
+                ]);
             }
         }
-        Tile { x0, y0, w: x1 - x0, px }
+        Tile {
+            x0,
+            y0,
+            w: x1 - x0,
+            px,
+        }
     }
 
     fn put(&mut self, t: &Tile) {
@@ -450,7 +517,10 @@ impl<'a> Canvas<'a> {
         if t.w == 0 {
             return;
         }
-        let (kx0, kx1) = (cx0.saturating_sub(t.x0).min(t.w), cx1.saturating_sub(t.x0).min(t.w));
+        let (kx0, kx1) = (
+            cx0.saturating_sub(t.x0).min(t.w),
+            cx1.saturating_sub(t.x0).min(t.w),
+        );
         for (row, line) in t.px.chunks(t.w).enumerate() {
             let y = t.y0 + row;
             if y < cy0 || y >= cy1 {
@@ -464,11 +534,26 @@ impl<'a> Canvas<'a> {
     }
 
     /// The whole of `img` fitted inside `dst`, centred, keeping its shape.
-    pub fn image_fit(&mut self, cache: &mut TileCache, id: u32, img: &Image, dst: Rect, bright: f32) -> Rect {
+    pub fn image_fit(
+        &mut self,
+        cache: &mut TileCache,
+        id: u32,
+        img: &Image,
+        dst: Rect,
+        bright: f32,
+    ) -> Rect {
         let k = (dst.w / img.w as f32).min(dst.h / img.h as f32);
         let (w, h) = (img.w as f32 * k, img.h as f32 * k);
         let r = rect(dst.x + (dst.w - w) * 0.5, dst.y + (dst.h - h) * 0.5, w, h);
-        self.image_cached(cache, id, img, rect(0.0, 0.0, img.w as f32, img.h as f32), r, Clip::None, bright);
+        self.image_cached(
+            cache,
+            id,
+            img,
+            rect(0.0, 0.0, img.w as f32, img.h as f32),
+            r,
+            Clip::None,
+            bright,
+        );
         r
     }
 
@@ -479,7 +564,9 @@ impl<'a> Canvas<'a> {
             Font::Ttf(f, glyphs) => {
                 let px_size = libm::roundf(size * self.s * 4.0) / 4.0;
                 let scaled = f.as_scaled(PxScale::from(px_size));
-                let base = libm::roundf(y * self.s + scaled.ascent() + (size * self.s - scaled.height()) * 0.5) as i32;
+                let base = libm::roundf(
+                    y * self.s + scaled.ascent() + (size * self.s - scaled.height()) * 0.5,
+                ) as i32;
                 let mut pen = x * self.s;
                 let mut last = None;
                 let mut glyphs = glyphs.borrow_mut();
@@ -495,9 +582,17 @@ impl<'a> Canvas<'a> {
                     let quarter = ((pen - whole) * 4.0) as u8 & 3;
                     let key = (id.0, (px_size * 4.0) as u32, quarter);
                     let g = glyphs.map.entry(key).or_insert_with(|| {
-                        let glyph = id.with_scale_and_position(scaled.scale, ab_glyph::point(quarter as f32 / 4.0, 0.0));
+                        let glyph = id.with_scale_and_position(
+                            scaled.scale,
+                            ab_glyph::point(quarter as f32 / 4.0, 0.0),
+                        );
                         let Some(outline) = f.outline_glyph(glyph) else {
-                            return Coverage { x: 0, y: 0, w: 0, cov: Vec::new() };
+                            return Coverage {
+                                x: 0,
+                                y: 0,
+                                w: 0,
+                                cov: Vec::new(),
+                            };
                         };
                         let b = outline.px_bounds();
                         let w = b.width() as usize;
@@ -507,7 +602,12 @@ impl<'a> Canvas<'a> {
                                 *c = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
                             }
                         });
-                        Coverage { x: b.min.x as i32, y: b.min.y as i32, w, cov }
+                        Coverage {
+                            x: b.min.x as i32,
+                            y: b.min.y as i32,
+                            w,
+                            cov,
+                        }
                     });
                     pen += scaled.h_advance(id);
                     last = Some(id);
@@ -520,7 +620,11 @@ impl<'a> Canvas<'a> {
                         for (col, &v) in line.iter().enumerate() {
                             let px = ox + col as i32;
                             if v > 0 && px >= self.clip.0 as i32 && px < self.clip.2 as i32 {
-                                self.blend_alpha((py as usize * self.pitch + px as usize) * 4, c, (v as u32 * c[3] as u32 + 127) / 255);
+                                self.blend_alpha(
+                                    (py as usize * self.pitch + px as usize) * 4,
+                                    c,
+                                    (v as u32 * c[3] as u32 + 127) / 255,
+                                );
                             }
                         }
                     }
@@ -532,7 +636,11 @@ impl<'a> Canvas<'a> {
                 let mut pen = x;
                 for ch in s.chars() {
                     let code = ch as usize;
-                    let glyph = if code < 128 { font8x8::legacy::BASIC_LEGACY[code] } else { [0; 8] };
+                    let glyph = if code < 128 {
+                        font8x8::legacy::BASIC_LEGACY[code]
+                    } else {
+                        [0; 8]
+                    };
                     self.bitmap_glyph(&glyph, pen, y + cell * 0.5, cell, c);
                     pen += cell * 8.0;
                 }
@@ -551,7 +659,10 @@ impl<'a> Canvas<'a> {
                     for sx in 0..3 {
                         let gx = ((px as f32 + (sx as f32 + 0.5) / 3.0) / self.s - x) / cell;
                         let gy = ((py as f32 + (sy as f32 + 0.5) / 3.0) / self.s - y) / cell;
-                        if (0.0..8.0).contains(&gx) && (0.0..8.0).contains(&gy) && glyph[gy as usize] & (1 << gx as usize) != 0 {
+                        if (0.0..8.0).contains(&gx)
+                            && (0.0..8.0).contains(&gy)
+                            && glyph[gy as usize] & (1 << gx as usize) != 0
+                        {
                             n += 1;
                         }
                     }
@@ -566,12 +677,29 @@ impl<'a> Canvas<'a> {
     /// Text centred in `r` horizontally (and vertically for one line).
     pub fn text_centered(&mut self, font: &Font, r: Rect, size: f32, c: Rgba, s: &str) {
         let w = measure(font, size, s);
-        self.text(font, r.x + (r.w - w) * 0.5, r.y + (r.h - size) * 0.5, size, c, s);
+        self.text(
+            font,
+            r.x + (r.w - w) * 0.5,
+            r.y + (r.h - size) * 0.5,
+            size,
+            c,
+            s,
+        );
     }
 
     /// Text wrapped to `w`, from `y`, lines `size * 1.25` apart, stopping
     /// before `max_y`. Blank lines in `s` are kept as paragraph breaks.
-    pub fn paragraph(&mut self, font: &Font, x: f32, y: f32, w: f32, max_y: f32, size: f32, c: Rgba, s: &str) -> f32 {
+    pub fn paragraph(
+        &mut self,
+        font: &Font,
+        x: f32,
+        y: f32,
+        w: f32,
+        max_y: f32,
+        size: f32,
+        c: Rgba,
+        s: &str,
+    ) -> f32 {
         let mut line_y = y;
         for line in wrap(font, size, w, s) {
             if line_y + size > max_y {
@@ -611,7 +739,11 @@ pub fn wrap(font: &Font, size: f32, w: f32, s: &str) -> Vec<alloc::string::Strin
     for para in s.lines() {
         let mut line = String::new();
         for word in para.split_whitespace() {
-            let candidate = if line.is_empty() { String::from(word) } else { alloc::format!("{line} {word}") };
+            let candidate = if line.is_empty() {
+                String::from(word)
+            } else {
+                alloc::format!("{line} {word}")
+            };
             if !line.is_empty() && measure(font, size, &candidate) > w {
                 out.push(core::mem::replace(&mut line, String::from(word)));
             } else {

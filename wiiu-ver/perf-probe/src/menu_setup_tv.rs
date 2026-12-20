@@ -7,7 +7,7 @@
 
 use alloc::vec::Vec;
 
-use super::{rect, Id, Menu, Mark, Page, Rect, EQUIPMENT, TIMES};
+use super::{rect, Id, Mark, Menu, Page, Rect, EQUIPMENT, TIMES};
 use crate::ui::Canvas;
 
 /// The focused row's picture and text.
@@ -38,7 +38,9 @@ impl Menu {
     /// targets. Empty when the page is not a DHC OS list page.
     pub fn tv_rows(&self) -> Vec<(Id, Rect)> {
         let mut v = Vec::new();
-        let Some((kind, _, _, _)) = self.list_geometry() else { return v };
+        let Some((kind, _, _, _)) = self.list_geometry() else {
+            return v;
+        };
         // The page's list: a window of its rows, at most `max` tall.
         let max = match self.page {
             Page::Area => 8,
@@ -46,7 +48,9 @@ impl Menu {
             _ => 6,
         };
         let shown = self.rows(kind);
-        let focus = Self::list_index(self.focus).filter(|&(k, _)| k == kind).and_then(|(_, i)| shown.iter().position(|&j| j == i));
+        let focus = Self::list_index(self.focus)
+            .filter(|&(k, _)| k == kind)
+            .and_then(|(_, i)| shown.iter().position(|&j| j == i));
         let first = window(self.scroll[kind], max, shown.len(), focus);
         let mut y = TV_PICKS.y + HEAD;
         for &i in shown.iter().skip(first).take(max) {
@@ -67,7 +71,14 @@ impl Menu {
                 }
             }
             Page::Gear => {
-                let mut gear = alloc::vec![Id::Equip(0), Id::Equip(1), Id::Equip(2), Id::Equip(3), Id::Tranq, Id::Observer];
+                let mut gear = alloc::vec![
+                    Id::Equip(0),
+                    Id::Equip(1),
+                    Id::Equip(2),
+                    Id::Equip(3),
+                    Id::Tranq,
+                    Id::Observer
+                ];
                 if self.choice.dynamic_time != 0 {
                     gear.extend([Id::Equip(4), Id::Equip(5)]);
                 }
@@ -92,23 +103,96 @@ impl Menu {
             _ => ("ARMS & GEAR", 2),
         };
         let total = self.rows(kind).len();
-        c.text(&self.font, TV_PICKS.x, TV_PICKS.y + 6.0, 26.0, t.gold, heading);
+        c.text(
+            &self.font,
+            TV_PICKS.x,
+            TV_PICKS.y + 6.0,
+            26.0,
+            t.gold,
+            heading,
+        );
         let n = alloc::format!("{total}");
         let w = super::measure(&self.font, 22.0, &n);
-        c.text(&self.font, TV_PICKS.x + TV_PICKS.w - w, TV_PICKS.y + 8.0, 22.0, t.dim, &n);
+        c.text(
+            &self.font,
+            TV_PICKS.x + TV_PICKS.w - w,
+            TV_PICKS.y + 8.0,
+            22.0,
+            t.dim,
+            &n,
+        );
         for (id, r) in self.tv_rows() {
             let (focused, enabled) = (self.focus == id, self.enabled(id));
             match id {
-                Id::Area(i) => self.list_row(c, r, self.area_name(i), Mark::Radio, ch.area == i as u32, focused, true),
-                Id::Animal(i) => self.list_row(c, r, self.animal_name(i), Mark::Check, ch.animals.has(i) && enabled, focused, enabled),
-                Id::Weapon(i) => self.list_row(c, r, self.weapon_name(i), Mark::Check, ch.weapons.has(i), focused, enabled),
-                Id::Time(i) => self.list_row(c, r, TIMES[i], Mark::Radio, ch.time == i as u32, focused, true),
+                Id::Area(i) => self.list_row(
+                    c,
+                    r,
+                    self.area_name(i),
+                    Mark::Radio,
+                    ch.area == i as u32,
+                    focused,
+                    true,
+                ),
+                Id::Animal(i) => self.list_row(
+                    c,
+                    r,
+                    self.animal_name(i),
+                    Mark::Check,
+                    ch.animals.has(i) && enabled,
+                    focused,
+                    enabled,
+                ),
+                Id::Weapon(i) => self.list_row(
+                    c,
+                    r,
+                    self.weapon_name(i),
+                    Mark::Check,
+                    ch.weapons.has(i),
+                    focused,
+                    enabled,
+                ),
+                Id::Time(i) => self.list_row(
+                    c,
+                    r,
+                    TIMES[i],
+                    Mark::Radio,
+                    ch.time == i as u32,
+                    focused,
+                    true,
+                ),
                 Id::Equip(i) => {
-                    let on = [ch.camo, ch.radar, ch.scent, ch.double_ammo, ch.night_vision, ch.flashlight][i] != 0;
+                    let on = [
+                        ch.camo,
+                        ch.radar,
+                        ch.scent,
+                        ch.double_ammo,
+                        ch.night_vision,
+                        ch.flashlight,
+                    ][i] != 0;
                     self.list_row(c, r, EQUIPMENT[i], Mark::Check, on, focused, enabled)
                 }
-                Id::Tranq => self.list_row(c, r, if ch.half_tranq() { "Tranquilizer (half)" } else { "Tranquilizer" }, Mark::Check, ch.tranq != 0 && enabled, focused, enabled),
-                Id::Observer => self.list_row(c, r, "Observer mode", Mark::Check, ch.observer != 0, focused, enabled),
+                Id::Tranq => self.list_row(
+                    c,
+                    r,
+                    if ch.half_tranq() {
+                        "Tranquilizer (half)"
+                    } else {
+                        "Tranquilizer"
+                    },
+                    Mark::Check,
+                    ch.tranq != 0 && enabled,
+                    focused,
+                    enabled,
+                ),
+                Id::Observer => self.list_row(
+                    c,
+                    r,
+                    "Observer mode",
+                    Mark::Check,
+                    ch.observer != 0,
+                    focused,
+                    enabled,
+                ),
                 _ => {}
             }
         }

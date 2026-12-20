@@ -48,7 +48,9 @@ struct Benchmark {
 }
 
 fn append(path: &str, text: &str) -> bool {
-    let Ok(size) = u32::try_from(text.len()) else { return false };
+    let Ok(size) = u32::try_from(text.len()) else {
+        return false;
+    };
     unsafe { c2_sd_append(path.as_ptr(), path.len(), text.as_ptr(), size) == 0 }
 }
 
@@ -67,7 +69,12 @@ impl Benchmark {
 
     /// "scene 2/6 area1-travel: `what`" in the progress file.
     fn note(&self, what: &str) {
-        let line = format!("scene {}/{} {}: {what}", self.index + 1, self.order.len(), self.name());
+        let line = format!(
+            "scene {}/{} {}: {what}",
+            self.index + 1,
+            self.order.len(),
+            self.name()
+        );
         append(&self.progress, &format!("{line}\n"));
         log(&format!("Benchmark {line}"));
     }
@@ -81,8 +88,17 @@ impl Benchmark {
     /// The first `runNNN` with neither file, so no run replaces another.
     fn begin(&mut self) -> bool {
         unsafe { c2_sd_mkdir(FOLDER.as_ptr(), FOLDER.len()) };
-        let free = (1..1000).map(|n| (format!("{FOLDER}/run{n:03}.csv"), format!("{FOLDER}/run{n:03}-progress.txt"))).find(|(a, b)| !exists(a) && !exists(b));
-        let Some((results, progress)) = free else { return false };
+        let free = (1..1000)
+            .map(|n| {
+                (
+                    format!("{FOLDER}/run{n:03}.csv"),
+                    format!("{FOLDER}/run{n:03}-progress.txt"),
+                )
+            })
+            .find(|(a, b)| !exists(a) && !exists(b));
+        let Some((results, progress)) = free else {
+            return false;
+        };
         (self.results, self.progress) = (results, progress);
         self.index = 0;
         self.summary.clear();
@@ -116,7 +132,11 @@ pub extern "C" fn c2_bench_new() -> *mut core::ffi::c_void {
 /// Starts a run: 1 if its files could be made. `progress` gets the progress
 /// file's name (a C string), for `c2_move_panic`.
 #[no_mangle]
-pub extern "C" fn c2_bench_begin(ptr: *mut core::ffi::c_void, progress: *mut u8, capacity: u32) -> u32 {
+pub extern "C" fn c2_bench_begin(
+    ptr: *mut core::ffi::c_void,
+    progress: *mut u8,
+    capacity: u32,
+) -> u32 {
     let b = bench(ptr);
     if !b.begin() || b.progress.len() >= capacity as usize {
         return 0;
@@ -131,17 +151,28 @@ pub extern "C" fn c2_bench_begin(ptr: *mut core::ffi::c_void, progress: *mut u8,
 /// What every scene plays with, for the C side.
 #[no_mangle]
 pub extern "C" fn c2_bench_choice(out: *mut HuntChoice) {
-    unsafe { *out = choice(); }
+    unsafe {
+        *out = choice();
+    }
 }
 
 fn choice() -> HuntChoice {
-    HuntChoice { observer: 1, radar: 0, weapons: crate::pick_mask::PickMask::NONE, ..HuntChoice::default() }
+    HuntChoice {
+        observer: 1,
+        radar: 0,
+        weapons: crate::pick_mask::PickMask::NONE,
+        ..HuntChoice::default()
+    }
 }
 
 /// Loads the next scene into `result`: 0, or 1 when none is left. A scene
 /// that cannot load is recorded and passed over.
 #[no_mangle]
-pub extern "C" fn c2_bench_load(ptr: *mut core::ffi::c_void, ui: *mut core::ffi::c_void, result: *mut *mut core::ffi::c_void) -> u32 {
+pub extern "C" fn c2_bench_load(
+    ptr: *mut core::ffi::c_void,
+    ui: *mut core::ffi::c_void,
+    result: *mut *mut core::ffi::c_void,
+) -> u32 {
     let b = bench(ptr);
     let m = menu_ref(ui);
     while let Some(scene) = b.order.get(b.index).copied() {
@@ -153,11 +184,15 @@ pub extern "C" fn c2_bench_load(ptr: *mut core::ffi::c_void, ui: *mut core::ffi:
         match loaded {
             Ok(l) => {
                 b.start = (l.hunt.player.x, l.hunt.player.z);
-                b.samples = (0..TIMED).map(|_| Vec::with_capacity(plan::MEASURE as usize)).collect();
+                b.samples = (0..TIMED)
+                    .map(|_| Vec::with_capacity(plan::MEASURE as usize))
+                    .collect();
                 let room = l.hunt.room.clone();
                 let sim = crate::simulation(m, l, choice(), room, None);
                 b.note(&format!("running, {} frames", plan::SETTLE + plan::MEASURE));
-                unsafe { *result = Box::into_raw(sim).cast(); }
+                unsafe {
+                    *result = Box::into_raw(sim).cast();
+                }
                 return 0;
             }
             Err(e) => {
@@ -175,21 +210,41 @@ pub extern "C" fn c2_bench_load(ptr: *mut core::ffi::c_void, ui: *mut core::ffi:
 
 /// Frame `frame` of the scene: moves the camera and runs the simulation.
 #[no_mangle]
-pub extern "C" fn c2_bench_step(ptr: *mut core::ffi::c_void, sim: *mut core::ffi::c_void, frame: u32) {
+pub extern "C" fn c2_bench_step(
+    ptr: *mut core::ffi::c_void,
+    sim: *mut core::ffi::c_void,
+    frame: u32,
+) {
     let b = bench(ptr);
     let sim = unsafe { &mut *sim.cast::<Simulation>() };
-    let Some(scene) = b.order.get(b.index) else { return };
+    let Some(scene) = b.order.get(b.index) else {
+        return;
+    };
     let cars: Vec<Option<&c2_formats::car::Car>> = sim.cars.iter().map(Option::as_ref).collect();
     sim.events.clear();
-    bench_scene::step(&mut sim.hunt, &sim.area, &cars, scene, b.start, frame, &mut sim.events);
-    sim.notice.tick(bench_scene::TICK_MS * bench_scene::TICKS_PER_FRAME as i32);
+    bench_scene::step(
+        &mut sim.hunt,
+        &sim.area,
+        &cars,
+        scene,
+        b.start,
+        frame,
+        &mut sim.events,
+    );
+    sim.notice
+        .tick(bench_scene::TICK_MS * bench_scene::TICKS_PER_FRAME as i32);
     play_events(sim);
 }
 
 /// Frame `frame` has been drawn and took `ms` (`TIMED` of `plan::PARTS`).
 /// Records it, and writes the scene's figures after its last frame.
 #[no_mangle]
-pub extern "C" fn c2_bench_frame(ptr: *mut core::ffi::c_void, sim: *mut core::ffi::c_void, frame: u32, ms: *const f32) -> u32 {
+pub extern "C" fn c2_bench_frame(
+    ptr: *mut core::ffi::c_void,
+    sim: *mut core::ffi::c_void,
+    frame: u32,
+    ms: *const f32,
+) -> u32 {
     let b = bench(ptr);
     let sim = unsafe { &*sim.cast::<Simulation>() };
     let ms = unsafe { core::slice::from_raw_parts(ms, TIMED) };
@@ -203,10 +258,19 @@ pub extern "C" fn c2_bench_frame(ptr: *mut core::ffi::c_void, sim: *mut core::ff
     if done >= all {
         let name = b.name();
         let animals = sim.hunt.herd.chars.len();
-        b.result(&plan::rows(name, &b.samples, animals, bench_scene::state(&sim.hunt)));
+        b.result(&plan::rows(
+            name,
+            &b.samples,
+            animals,
+            bench_scene::state(&sim.hunt),
+        ));
         b.note("done, results saved");
         let t = plan::stats(b.samples.first().map_or(&[], Vec::as_slice));
-        b.summary.push(format!("{name:<14} {:5.1} fps  p95 {:5.1} ms", 1000.0 / t.mean.max(1e-3), t.p95));
+        b.summary.push(format!(
+            "{name:<14} {:5.1} fps  p95 {:5.1} ms",
+            1000.0 / t.mean.max(1e-3),
+            t.p95
+        ));
         b.index += 1;
         return SCENE_DONE;
     }
@@ -244,7 +308,15 @@ const LOADING: u32 = 1;
 /// A page into an RGBA8 surface: the offer to run, the scene being loaded,
 /// or the results.
 #[no_mangle]
-pub extern "C" fn c2_bench_page(ptr: *mut core::ffi::c_void, ui: *mut core::ffi::c_void, page: u32, pixels: *mut u8, pitch: u32, width: u32, height: u32) {
+pub extern "C" fn c2_bench_page(
+    ptr: *mut core::ffi::c_void,
+    ui: *mut core::ffi::c_void,
+    page: u32,
+    pixels: *mut u8,
+    pitch: u32,
+    width: u32,
+    height: u32,
+) {
     let b = bench(ptr);
     let m = menu_ref(ui);
     let lines: Vec<String> = match page {
@@ -256,7 +328,11 @@ pub extern "C" fn c2_bench_page(ptr: *mut core::ffi::c_void, ui: *mut core::ffi:
         ]
         .map(String::from)
         .into(),
-        LOADING => [format!("Scene {} of {}: {}", b.index + 1, b.order.len(), b.name()), "Loading... (+ stops the run)".into()].into(),
+        LOADING => [
+            format!("Scene {} of {}: {}", b.index + 1, b.order.len(), b.name()),
+            "Loading... (+ stops the run)".into(),
+        ]
+        .into(),
         _ => {
             let mut lines = b.summary.clone();
             lines.push(String::new());
@@ -265,11 +341,24 @@ pub extern "C" fn c2_bench_page(ptr: *mut core::ffi::c_void, ui: *mut core::ffi:
             lines
         }
     };
-    let px = unsafe { core::slice::from_raw_parts_mut(pixels, pitch as usize * height as usize * 4) };
+    let px =
+        unsafe { core::slice::from_raw_parts_mut(pixels, pitch as usize * height as usize * 4) };
     let c = &mut Canvas::new(px, pitch as usize, width as usize, height as usize);
     c.fill(rect(0.0, 0.0, ui::WIDTH, ui::HEIGHT), [12, 18, 12, 255]);
-    c.text_centered(&m.font, rect(0.0, 80.0, ui::WIDTH, 60.0), 56.0, [240, 200, 70, 255], "Benchmark");
+    c.text_centered(
+        &m.font,
+        rect(0.0, 80.0, ui::WIDTH, 60.0),
+        56.0,
+        [240, 200, 70, 255],
+        "Benchmark",
+    );
     for (k, line) in lines.iter().enumerate() {
-        c.text_centered(&m.font, rect(0.0, 200.0 + 44.0 * k as f32, ui::WIDTH, 36.0), 32.0, [255, 255, 255, 255], line);
+        c.text_centered(
+            &m.font,
+            rect(0.0, 200.0 + 44.0 * k as f32, ui::WIDTH, 36.0),
+            32.0,
+            [255, 255, 255, 255],
+            line,
+        );
     }
 }

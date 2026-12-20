@@ -65,7 +65,14 @@ impl MissionHud {
 
     /// Draws what changed and fills the quad: 1 with the quad (status screen
     /// or button), 0 with none; plus 256 if the texture changed.
-    pub fn draw(&mut self, menu: &Menu, hunt: &Hunt, c: &mut Canvas, pos: &mut [f32], uv: &mut [f32]) -> u32 {
+    pub fn draw(
+        &mut self,
+        menu: &Menu,
+        hunt: &Hunt,
+        c: &mut Canvas,
+        pos: &mut [f32],
+        uv: &mut [f32],
+    ) -> u32 {
         let shown = hunt.mission_hud_shown();
         let view = self.view.now(shown);
         self.view = view;
@@ -118,8 +125,15 @@ fn paint_status(menu: &Menu, c: &mut Canvas, s: &c2_core::game::MissionStatus) {
             Some(false) => (SIZE, t.red),
             None => (SIZE, t.text),
         };
-        for (k, row) in wrap(&menu.font, size, WIDTH - 80.0, &l.text).iter().enumerate() {
-            let row = if k > 0 { format!("  {row}") } else { row.clone() };
+        for (k, row) in wrap(&menu.font, size, WIDTH - 80.0, &l.text)
+            .iter()
+            .enumerate()
+        {
+            let row = if k > 0 {
+                format!("  {row}")
+            } else {
+                row.clone()
+            };
             if y + size > BACK.y - 8.0 {
                 break;
             }
@@ -139,11 +153,30 @@ pub fn canvas(px: &mut [u8], pitch: usize) -> Canvas<'_> {
 
 /// One quad: `src` (texture, logical units) shown at `dst` (screen).
 fn quad(pos: &mut [f32], uv: &mut [f32], src: Rect, dst: Rect) {
-    let (x0, x1) = (dst.x / WIDTH * 2.0 - 1.0, (dst.x + dst.w) / WIDTH * 2.0 - 1.0);
-    let (y0, y1) = (1.0 - dst.y / HEIGHT * 2.0, 1.0 - (dst.y + dst.h) / HEIGHT * 2.0);
-    let (u0, u1) = (src.x * SCALE / TEX_W as f32, (src.x + src.w) * SCALE / TEX_W as f32);
-    let (v0, v1) = (src.y * SCALE / TEX_H as f32, (src.y + src.h) * SCALE / TEX_H as f32);
-    let corners = [(x0, y0, u0, v0), (x1, y0, u1, v0), (x1, y1, u1, v1), (x0, y0, u0, v0), (x1, y1, u1, v1), (x0, y1, u0, v1)];
+    let (x0, x1) = (
+        dst.x / WIDTH * 2.0 - 1.0,
+        (dst.x + dst.w) / WIDTH * 2.0 - 1.0,
+    );
+    let (y0, y1) = (
+        1.0 - dst.y / HEIGHT * 2.0,
+        1.0 - (dst.y + dst.h) / HEIGHT * 2.0,
+    );
+    let (u0, u1) = (
+        src.x * SCALE / TEX_W as f32,
+        (src.x + src.w) * SCALE / TEX_W as f32,
+    );
+    let (v0, v1) = (
+        src.y * SCALE / TEX_H as f32,
+        (src.y + src.h) * SCALE / TEX_H as f32,
+    );
+    let corners = [
+        (x0, y0, u0, v0),
+        (x1, y0, u1, v0),
+        (x1, y1, u1, v1),
+        (x0, y0, u0, v0),
+        (x1, y1, u1, v1),
+        (x0, y1, u0, v1),
+    ];
     for (i, (x, y, u, v)) in corners.into_iter().enumerate() {
         pos[i * 4..i * 4 + 4].copy_from_slice(&[x, y, 0.0, 1.0]);
         uv[i * 4..i * 4 + 4].copy_from_slice(&[u, v, 1.0, 0.0]);

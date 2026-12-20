@@ -1,10 +1,10 @@
 //! What main.c calls for the DHC OS hunt screens (`debrief.rs`) and the
 //! hunter's files.
 use super::{menu_ref, sd_disk::SdDisk, Simulation};
-use alloc::string::String;
 use crate::debrief::{self, MenuStore, Pad};
 use crate::menu::Menu;
 use crate::ui;
+use alloc::string::String;
 
 /// Reads the hunter's save and record from the SD card, once as the app
 /// starts. Returns a bit per file that is there but couldn't be read
@@ -42,7 +42,9 @@ fn app_folder() -> String {
         fn c2_app_folder() -> *const core::ffi::c_char;
     }
     // main.c's own NUL-terminated name, kept for the whole run.
-    unsafe { core::ffi::CStr::from_ptr(c2_app_folder()) }.to_string_lossy().into_owned()
+    unsafe { core::ffi::CStr::from_ptr(c2_app_folder()) }
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// What the hunter's files have to say, to the console's log.
@@ -80,19 +82,37 @@ pub extern "C" fn c2_hunt_screens_on(ptr: *mut core::ffi::c_void) -> u32 {
 /// (`menu.h` MENU_*), whether any is down, and the GamePad's touch (its
 /// 854x480). Returns `hunt_screen.h` SCREEN_*; 0 always with the look off.
 #[no_mangle]
-pub extern "C" fn c2_hunt_screens(ptr: *mut core::ffi::c_void, ui_ptr: *mut core::ffi::c_void, buttons: u32, held: u32, touched: u32, x: f32, y: f32, ms: u32) -> u32 {
+pub extern "C" fn c2_hunt_screens(
+    ptr: *mut core::ffi::c_void,
+    ui_ptr: *mut core::ffi::c_void,
+    buttons: u32,
+    held: u32,
+    touched: u32,
+    x: f32,
+    y: f32,
+    ms: u32,
+) -> u32 {
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
     // Every frame of a hunt, with either look.
     let m = menu_ref(ui_ptr);
     retry_saves(m, ms.min(100));
-    let Some(screens) = &mut sim.debrief else { return debrief::NONE };
+    let Some(screens) = &mut sim.debrief else {
+        return debrief::NONE;
+    };
     let pad = Pad {
         ms,
         buttons,
         held: held != 0,
         touch: (touched != 0).then(|| (x * ui::WIDTH / 854.0, y * ui::HEIGHT / 480.0)),
     };
-    let state = screens.frame(&mut sim.hunt, &mut MenuStore { menu: m, disk: &mut SdDisk }, &pad);
+    let state = screens.frame(
+        &mut sim.hunt,
+        &mut MenuStore {
+            menu: m,
+            disk: &mut SdDisk,
+        },
+        &pad,
+    );
     match state {
         // The new hunt starts from the trophies as saved.
         debrief::RESTART => sim.saved_room = m.room.clone(),
@@ -108,7 +128,10 @@ pub extern "C" fn c2_hunt_screens(ptr: *mut core::ffi::c_void, ui_ptr: *mut core
 pub extern "C" fn c2_hunt_screens_close(ptr: *mut core::ffi::c_void, ui: *mut core::ffi::c_void) {
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
     if let Some(screens) = &mut sim.debrief {
-        screens.close(&mut MenuStore { menu: menu_ref(ui), disk: &mut SdDisk });
+        screens.close(&mut MenuStore {
+            menu: menu_ref(ui),
+            disk: &mut SdDisk,
+        });
     }
     c2_profile_close(ui);
 }

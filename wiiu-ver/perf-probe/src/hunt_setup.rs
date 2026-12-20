@@ -810,7 +810,9 @@ pub fn restart(
     room: &Save,
     seed: u32,
 ) -> Result<Hunt, i32> {
-    restart_mission(area, previous, choice, tables, targets, roamers, room, seed, None)
+    restart_mission(
+        area, previous, choice, tables, targets, roamers, room, seed, None,
+    )
 }
 
 /// [`restart`] of a mission hunt: the same plan again.

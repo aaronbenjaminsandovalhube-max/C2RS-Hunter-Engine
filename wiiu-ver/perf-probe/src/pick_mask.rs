@@ -99,7 +99,10 @@ mod tests {
         let mut m = PickMask::bit(0);
         m.set(511, true);
         assert_eq!(PickMask::from_text(&m.to_text()), Some(m));
-        assert_eq!(PickMask::from_text("5"), Some(PickMask([5, 0, 0, 0, 0, 0, 0, 0])));
+        assert_eq!(
+            PickMask::from_text("5"),
+            Some(PickMask([5, 0, 0, 0, 0, 0, 0, 0]))
+        );
         assert_eq!(PickMask::from_text("x"), None);
     }
 }

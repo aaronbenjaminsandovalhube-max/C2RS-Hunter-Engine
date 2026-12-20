@@ -28,13 +28,17 @@ impl Menu {
 
     /// Whether the area's island lets item `id` be picked.
     pub(super) fn island_allows(&self, id: Id) -> bool {
-        let (Some(isl), Some((tab, key))) = (self.island(), self.island_key(id)) else { return true };
+        let (Some(isl), Some((tab, key))) = (self.island(), self.island_key(id)) else {
+            return true;
+        };
         island_allows(Some(isl), tab, &key)
     }
 
     /// Whether the area hides item `id`.
     fn hidden(&self, id: Id) -> bool {
-        let (Some(isl), Some((tab, key))) = (self.island(), self.island_key(id)) else { return false };
+        let (Some(isl), Some((tab, key))) = (self.island(), self.island_key(id)) else {
+            return false;
+        };
         island_hides(Some(isl), tab, &key)
     }
 

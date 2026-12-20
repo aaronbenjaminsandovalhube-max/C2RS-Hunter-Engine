@@ -23,8 +23,12 @@ pub(super) const W: usize = 800;
 pub(super) const H: usize = 600;
 /// The hit map's options region.
 const REGION: u8 = 2;
-/// Weight of the lettering (the face ranges 400 to 900).
+/// Weight of the lettering (the face ranges 400 to 900); stems come out 6 px at the vanilla size.
 const WEIGHT: f32 = 800.0;
+/// Share of the old wording's measured height used for the new capitals. The
+/// measured box includes the bevel and the overshoot of round letters, so the
+/// vanilla capitals are about 0.84 of it (23 px of 27 on the main board).
+const CAP_SCALE: f32 = 0.84;
 const FONT: &[u8] = include_bytes!("../../assets/fonts/Cinzel.ttf");
 /// Summed channel difference (idle vs hover) of a pixel that belongs to the text.
 const LIT: i32 = 60;
@@ -570,7 +574,7 @@ fn lettering(font: &FontRef, plan: &Plan, text: &str) -> Option<Coverage> {
             .with_scale_and_position(size, point(0.0, 0.0));
         font.outline_glyph(g).map(|o| o.px_bounds().height())
     };
-    let mut size = plan.text.h() as f32 * 100.0 / cap(100.0)?.max(1.0);
+    let mut size = plan.text.h() as f32 * CAP_SCALE * 100.0 / cap(100.0)?.max(1.0);
     let left = if plan.medallion {
         plan.text.x0
     } else {

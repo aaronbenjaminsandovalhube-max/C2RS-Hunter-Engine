@@ -11767,3 +11767,15 @@ main board.
   viewer exists.
 - **Known limit.** Credits are not reachable on that Android board, since the Fallen Kings base has no other credits
   entry.
+
+## 2026-12-19 - Classic menu: stamped wording sized to the vanilla capitals
+
+- **Cause.** The stamped wording was sized to the whole measured box of the old lettering, which includes the bevel and
+  the overshoot of round letters, so it read about 20% too tall and heavy beside the baked wording.
+- **Measured** (vanilla main board, lit pixels, red minus blue): capitals 23 to 24 px high (HUNT, TROPHY 23, OPTIONS 24
+  with the round O), stems 5 to 6 px wide. Stamped MORE before: 28 px, stems 7 px. After: 23 px, stems 6 px.
+- **Fix** (`patch.rs`, `lettering`): one scale, `CAP_SCALE = 0.84`, applied to the measured height before fitting; the
+  fit for long wording (HARDCORE HUNT, INCOMPATIBLE) is unchanged. Weight stays 800: at 700 the stems were 5 px but the
+  wording looked thin beside the baked letters; at the smaller size 800 matches.
+- Vanilla and Apocalypse art are not stamped, so they are unchanged. Device appearance is not yet checked.
+

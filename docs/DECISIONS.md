@@ -11750,3 +11750,18 @@ passed in); `hunt_view/rt_weather.rs` runs it against the hunter's place each fr
   simulation or its hashes.
 - Painting (decision 8) is not built: recipes' `[settings.world]` zones have no weather fields yet, so the launcher's
   zone editor needs a recipe schema change first (`todo/awaiting.md`).
+
+## 2026-12-20 - RT MODE visual check fixes
+
+Four problems from the first on-screen check of RT MODE, fixed one at a time.
+
+- Dusk glow edge: the hard vertical edge beside the tree line was the sun billboard's halo, not the god rays. The
+  sun texture's outer halo is a few quantised steps (the faintest is 16 of 255 against 0); on a dim dusk sky the first
+  step reads as a hard-edged disc, whose far side looks like a vertical line. With RT MODE's sky on, `fs_sun` passes
+  the texel through a toe (`smoothstep(0, 0.6)` per channel) that fades the faint rings and keeps the core
+  (`SkyBodies::soft`). RT off is untouched.
+- Night brightness: at the night start the moon is high (0.82 of its radius above the horizon), so the moon was not the
+  cause; the floor was. The hunt's night (night vision off, pitch black night on) kept `STARLIGHT + MOONLIGHT * moon_y`
+  = 0.08 + 0.14 * 0.82 = 0.19 of the night render. Now `STARLIGHT` 0.30 and `MOONLIGHT` 0.40, so 0.63 with the moon
+  high and 0.30 on starlight alone (the original's pitch black keeps 0.12). Mean luma of the same night hunt view
+  (seed 1, 1280x720): RT off 3.1, RT on before 4.3, RT on after 13.7 (the night render with no darkening at all: 21.8).

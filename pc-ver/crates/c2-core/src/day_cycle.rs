@@ -28,9 +28,9 @@ const NOON_LEAN: [f32; 2] = [
 
 /// Starlight alone: the share of day light left at full night with no moon
 /// above the horizon (the original's pitch black night keeps 0.12).
-pub const STARLIGHT: f32 = 0.08;
+pub const STARLIGHT: f32 = 0.30;
 /// What a moon straight overhead adds to [`STARLIGHT`].
-pub const MOONLIGHT: f32 = 0.14;
+pub const MOONLIGHT: f32 = 0.40;
 
 /// The share of day light the night keeps, given the moon's height as the
 /// y of its unit direction: starlight, and the moon's light by how high it

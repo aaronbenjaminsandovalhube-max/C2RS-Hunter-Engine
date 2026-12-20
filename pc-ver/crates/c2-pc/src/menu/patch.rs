@@ -49,6 +49,10 @@ const MAX_STRIP: usize = 64;
 const TEXTURED: f32 = 10.0;
 /// Overlap of two repeats of the strip, and the reach of the margin-row smoothing.
 const CROSSFADE: usize = 8;
+/// Far-end strip columns checked for the plate border, and how far (of 255)
+/// from the strip's median brightness one must be to count as border.
+const BORDER_COLS: usize = 3;
+const BORDER_DEV: f32 = 14.0;
 const SMOOTH: usize = 10;
 /// Smallest fill of its bounding box that a button may have.
 const MIN_FILL: f32 = 0.85;
@@ -483,6 +487,7 @@ fn plan(idle: &[u8], hover: &[u8], hit: &[u8], region: u8) -> Option<Plan> {
     } else {
         return None;
     };
+    let strip = trim_border(idle, erase, strip);
     Some(Plan {
         button,
         erase,
@@ -496,6 +501,49 @@ fn plan(idle: &[u8], hover: &[u8], hit: &[u8], region: u8) -> Option<Plan> {
     })
 }
 
+/// Mean brightness of column `x` over the rows of `e`.
+fn column_mean(img: &[u8], e: Bx, x: usize) -> f32 {
+    let sum: f32 = (e.y0..=e.y1)
+        .map(|y| {
+            px(img, x, y)[..3]
+                .iter()
+                .map(|&c| f32::from(c))
+                .sum::<f32>()
+        })
+        .sum();
+    sum / (3 * e.h()) as f32
+}
+
+/// The strip without the plate's own border: its far end can reach the
+/// bright inner frame line, which repeating would copy into the erased box
+/// as vertical lines. Drops far-end columns while one of the last
+/// [`BORDER_COLS`] departs from the strip's median by over [`BORDER_DEV`].
+fn trim_border(img: &[u8], e: Bx, strip: Strip) -> Strip {
+    let (x0, w, right) = match strip {
+        Strip::Right(x, w) => (x, w, true),
+        Strip::Left(x, w) => (x, w, false),
+        Strip::Vertical => return strip,
+    };
+    let v: Vec<f32> = (x0..x0 + w).map(|x| column_mean(img, e, x)).collect();
+    let mut sorted = v.clone();
+    sorted.sort_by(f32::total_cmp);
+    let median = sorted[w / 2];
+    let odd = |i: usize| (v[i] - median).abs() > BORDER_DEV;
+    let mut keep = w;
+    while keep > MIN_STRIP {
+        let far = |k: usize| if right { keep - 1 - k } else { w - keep + k };
+        if (0..BORDER_COLS).any(|k| odd(far(k))) {
+            keep -= 1;
+        } else {
+            break;
+        }
+    }
+    match strip {
+        Strip::Right(x, _) => Strip::Right(x, keep),
+        _ => Strip::Left(x0 + w - keep, keep),
+    }
+}
+
 /// Spread (standard deviation) of the strip's column brightness: flat
 /// plates stay under 9, the camouflage plates of Fallen Kings read 10 to 24.
 fn texture(img: &[u8], e: Bx, strip: Strip) -> f32 {
@@ -503,18 +551,7 @@ fn texture(img: &[u8], e: Bx, strip: Strip) -> f32 {
         Strip::Right(x, w) | Strip::Left(x, w) => (x, x + w - 1),
         Strip::Vertical => (e.x0, e.x1),
     };
-    let column = |x: usize| {
-        let sum: f32 = (e.y0..=e.y1)
-            .map(|y| {
-                px(img, x, y)[..3]
-                    .iter()
-                    .map(|&c| f32::from(c))
-                    .sum::<f32>()
-            })
-            .sum();
-        sum / (3 * e.h()) as f32
-    };
-    let v: Vec<f32> = (x0..=x1).map(column).collect();
+    let v: Vec<f32> = (x0..=x1).map(|x| column_mean(img, e, x)).collect();
     let mean = v.iter().sum::<f32>() / v.len() as f32;
     (v.iter().map(|a| (a - mean).powi(2)).sum::<f32>() / v.len() as f32).sqrt()
 }

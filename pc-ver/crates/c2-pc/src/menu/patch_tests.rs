@@ -186,6 +186,50 @@ fn textured_strip_is_repeated_not_mirrored() {
     assert!(seam < 64, "hard seam of {seam}");
 }
 
+/// The strip's far end can reach the plate's bright inner frame line; it is
+/// trimmed, so no column inside the erased box is a copy of the frame line
+/// (the vertical seams on the Apocalypse plates).
+#[test]
+fn strip_stops_short_of_the_plate_border() {
+    let e = Bx {
+        x0: 100,
+        y0: 100,
+        x1: 244,
+        y1: 130,
+    };
+    let mut img = vec![0u8; W * H * 4];
+    for y in 90..140 {
+        for x in 90..310 {
+            // A flat plate of 50, a frame line of 86 at 297 (glow at 298).
+            let v = match x {
+                297 => 86,
+                298 => 60,
+                _ => 50,
+            };
+            set(&mut img, x, y, [v, v, v]);
+        }
+    }
+    let strip = Strip::Right(245, 54);
+    let Strip::Right(_, w) = trim_border(&img, e, strip) else {
+        panic!("a right strip stays a right strip");
+    };
+    assert!(
+        (40..=52).contains(&w),
+        "frame line left in the strip: {w} wide"
+    );
+    let trimmed = trim_border(&img, e, strip);
+    erase(&mut img, e, trimmed);
+    for x in e.x0..=e.x1 {
+        let v = column_mean(&img, e, x);
+        assert!((v - 50.0).abs() < 4.0, "seam at column {x}: {v}");
+    }
+    // A clean strip is left whole.
+    assert_eq!(
+        trim_border(&img, e, Strip::Right(245, 40)),
+        Strip::Right(245, 40)
+    );
+}
+
 #[test]
 fn flat_plates_keep_the_mirror_and_the_strip_measure_is_low() {
     let (art, _) = Spec::new().art();

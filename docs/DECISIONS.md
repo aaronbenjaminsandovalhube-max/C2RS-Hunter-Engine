@@ -11833,3 +11833,13 @@ Sizing each label from its own vanilla ink made QUIT's tail enlarge it. Without 
 If any of the five fails to letter, the board falls back to MORE alone, then to the badge. Regression test:
 `patch_tests.rs` (`main_board_letters_all_five_buttons_in_one_face`, and the real-art check), with the local Apocalypse art and the
 Fallen Kings art.
+
+## 2026-12-20 - Classic menu: erase strips stop short of the plate border
+
+The vertical lines on the restyled and blank classic plates (Apocalypse art) came from the erase source, not from the
+lettering or the plate's own texture. The strip repeated over the erased box reached the plate's bright inner frame line
+(a 2 px column about 35 brighter than the plate), and each repeat copied it into the box as a full-height line; the
+original plate has no such lines. `trim_border` now drops far-end strip columns while one of the last three departs
+from the strip's median brightness by more than 14, so the strip ends inside the frame. The earlier note that the
+seams were the plate's periodic texture was wrong for these lines. Regression test: `patch_tests.rs`
+(`strip_stops_short_of_the_plate_border`).

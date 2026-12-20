@@ -144,8 +144,19 @@ def render(packages):
     return ('\n\n'.join(parts) + '\n').encode()
 
 
+# Fonts compiled into the executables: (name, license file under the repository).
+FONTS = (('Cinzel (classic menu MORE button)',
+          'pc-ver/crates/c2-pc/assets/fonts/Cinzel-OFL.txt'),)
+
+
+def font_notices(root):
+    rule = '=' * 72
+    return ''.join(f'\n{rule}\nFont: {name}\n\n{(root / path).read_text()}'
+                   for name, path in FONTS).encode()
+
+
 def collect(root, platform):
     packages = []
     for workspace, roots in BINARIES.items():
         packages.extend(dependencies(cargo_metadata(root, workspace, platform), roots))
-    return render(packages)
+    return render(packages) + font_notices(root)

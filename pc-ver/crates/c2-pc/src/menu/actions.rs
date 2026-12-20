@@ -64,6 +64,11 @@ pub(super) struct Offer {
     pub multiplayer: bool,
     /// The pack has a mission this build can play.
     pub missions: bool,
+    /// The classic board's OPTIONS button is MORE (`patch.rs`): the board
+    /// is patched and at least one of Survival, Hardcore Hunt and Missions
+    /// is offered. Options (the settings screen) then sits on the MORE
+    /// page. With none of them the art stays vanilla, with OPTIONS.
+    pub options_is_more: bool,
 }
 
 /// What clicking region `region` of a main-menu board does; `None` for an
@@ -106,10 +111,8 @@ impl Offer {
             add(true, Trophy, "TROPHY");
             add(true, More, "MORE");
         } else if self.more {
-            // The classic board's MORE page: what the original art has no
-            // slot for and that is not a mode of its own.
-            add(self.missions, Missions, "MISSIONS");
-            add(true, Back, "BACK");
+            // The classic board's MORE page: the entries of its slots.
+            v.extend(self.more_slots().into_iter().flatten());
         } else {
             add(true, Hunt, "HUNT");
             add(
@@ -120,14 +123,44 @@ impl Offer {
             add(self.survival, Survival, "SURVIVAL");
             add(true, Trophy, "TROPHY");
             add(self.multiplayer, Multiplayer, "MULTIPLAYER");
-            add(true, Options, "OPTIONS");
+            // The patched art says MORE where it said OPTIONS (same region).
+            add(!self.options_is_more, Options, "OPTIONS");
+            add(self.options_is_more, More, "MORE");
             add(true, Stats, "STATISTICS");
             add(true, Credits, "CREDITS");
             add(true, Quit, "QUIT");
-            // Hidden while the page would hold only BACK.
-            add(self.missions, More, "MORE");
+            // Where the art has no MORE, Missions is a button of its own.
+            add(self.missions && !self.options_is_more, Missions, "MISSIONS");
         }
         v
+    }
+
+    /// The classic MORE page's five buttons in the main board's positions
+    /// (region 1 to 5): Options, Survival, Hardcore Hunt, Missions, Back.
+    /// A button the pack does not offer is `None` (blank, no hit area);
+    /// Options and Back are always there, so Settings stays reachable.
+    pub(super) fn more_slots(&self) -> [Option<MenuEntry>; 5] {
+        use MainAction::*;
+        let slot = |on: bool, a, label| on.then(|| MenuEntry::new(a, label));
+        [
+            slot(true, Options, "OPTIONS"),
+            slot(self.survival, Survival, "SURVIVAL"),
+            slot(
+                self.hardcore_entry && self.hardcore_rules,
+                HardcoreHunt,
+                "HARDCORE HUNT",
+            ),
+            slot(self.missions, Missions, "MISSIONS"),
+            slot(true, Back, "GO BACK"),
+        ]
+    }
+
+    /// Whether the MORE button replaces OPTIONS: the art is patched and one
+    /// of the entries behind it is offered.
+    pub(super) fn wants_more(&self, patched: bool) -> bool {
+        patched
+            && !self.kit
+            && (self.survival || (self.hardcore_entry && self.hardcore_rules) || self.missions)
     }
 
     /// Whether `action` is offered now (an unoffered region click is ignored).
@@ -136,7 +169,7 @@ impl Offer {
             MainAction::Survival => self.survival,
             MainAction::Multiplayer => self.multiplayer,
             MainAction::Missions => self.missions && !self.kit,
-            MainAction::More => self.kit || self.missions,
+            MainAction::More => self.kit || self.options_is_more,
             MainAction::Back => self.kit || self.more,
             _ => true,
         }
@@ -146,19 +179,26 @@ impl Offer {
 impl Menu {
     /// The state the entries are built from.
     pub(super) fn offer(&self) -> Offer {
-        Offer {
+        let mut o = Offer {
             kit: self.kit.is_some(),
             more: self.more,
             survival: !self.survival_modes().is_empty(),
             missions: self.has_missions(),
             hardcore_rules: !crate::instance_rules::get().hunt.is_empty(),
             hardcore_entry: self.hardcore_entry(),
+            options_is_more: false,
             #[cfg(feature = "multiplayer")]
             multiplayer: super::OFFER_MULTIPLAYER.get().copied().unwrap_or(true)
                 && !self.kit.is_some(),
             #[cfg(not(feature = "multiplayer"))]
             multiplayer: false,
-        }
+        };
+        let demo = |i: usize| DEMO_OFFERS[i].load(std::sync::atomic::Ordering::Relaxed);
+        o.missions |= demo(0);
+        (o.hardcore_entry, o.hardcore_rules) =
+            (o.hardcore_entry || demo(1), o.hardcore_rules || demo(1));
+        o.options_is_more = o.wants_more(self.more_patched);
+        o
     }
 
     /// The main board's entries.
@@ -170,17 +210,13 @@ impl Menu {
         .entries()
     }
 
-    /// The classic board's MORE page entries (empty with the kit).
-    pub(super) fn more_page_entries(&self) -> Vec<MenuEntry> {
-        let o = Offer {
+    /// The classic board's MORE page buttons, by slot (see [`Offer::more_slots`]).
+    pub(super) fn more_page_slots(&self) -> [Option<MenuEntry>; 5] {
+        Offer {
             more: true,
             ..self.offer()
-        };
-        if o.kit {
-            Vec::new()
-        } else {
-            o.entries()
         }
+        .more_slots()
     }
 
     /// The phone's MORE page entries (empty without the kit).

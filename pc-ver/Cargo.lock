@@ -724,6 +724,7 @@ dependencies = [
 name = "c2-pc"
 version = "1.0.0"
 dependencies = [
+ "ab_glyph",
  "android-activity",
  "anyhow",
  "bytemuck",

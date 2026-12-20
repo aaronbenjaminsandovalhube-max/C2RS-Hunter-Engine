@@ -1,6 +1,7 @@
-//! The main menu, its statistics panel and the phone's MORE page.
+//! The main menu, its statistics panel, and the MORE pages: the phone's,
+//! and the classic board's (the main board relettered, `patch.rs`).
 
-use super::actions::{region_action, MainAction};
+use super::actions::{region_action, MainAction, MenuEntry};
 use super::*;
 
 /// The original board's extra buttons, stacked under the first: the one
@@ -10,7 +11,10 @@ fn extra_button_rect(offer: &super::actions::Offer, action: &MainAction) -> Rect
     let order = [
         (MainAction::Survival, offer.survival),
         (MainAction::Multiplayer, offer.multiplayer),
-        (MainAction::More, offer.missions),
+        (
+            MainAction::Missions,
+            offer.missions && !offer.options_is_more,
+        ),
     ];
     let n = order
         .iter()
@@ -26,6 +30,63 @@ fn extra_button_rect(offer: &super::actions::Offer, action: &MainAction) -> Rect
 }
 
 impl Menu {
+    /// A click on the classic MORE page: the button of the region under the
+    /// cursor, if the page has it. Elsewhere does nothing (Escape closes).
+    fn click_more_page(&mut self, region: u8, survival: bool) {
+        if inside(self.cursor, (84.0, 4.0, 272.0, 34.0)) {
+            self.name = self.me().map(|p| p.player_name()).unwrap_or_default();
+            self.picked = self.player;
+            self.more = false;
+            self.screen = Screen::Register;
+            return;
+        }
+        let slots = self.more_page_slots();
+        let hit = usize::from(region)
+            .checked_sub(1)
+            .and_then(|i| slots.get(i))
+            .and_then(Option::as_ref);
+        match hit.map(|e| &e.action) {
+            Some(MainAction::Options) => (self.more, self.screen) = (false, Screen::Options),
+            Some(MainAction::Survival) => (self.more, self.survival_pick) = (false, survival),
+            Some(MainAction::HardcoreHunt) => {
+                self.more = false;
+                self.choice.hardcore = true;
+                self.open_setup();
+            }
+            Some(MainAction::Missions) => {
+                self.more = false;
+                self.open_missions_screen();
+            }
+            Some(MainAction::Back) => self.more = false,
+            _ => {}
+        }
+    }
+
+    /// The MORE page's wording over its erased art: the sprites of the
+    /// buttons it has (lit under the cursor), a drawn badge for a button
+    /// whose art could not be erased.
+    fn draw_more_page_words(
+        &self,
+        out: &mut Vec<Sprite>,
+        region: u8,
+        slots: &[Option<MenuEntry>; 5],
+    ) {
+        let has = |r: u8| slots[usize::from(r) - 1].is_some();
+        for &(r, rect, idle, hover) in &self.more_page.labels {
+            if has(r) {
+                self.image(out, Some(if r == region { hover } else { idle }), rect);
+            }
+        }
+        for &(r, rect) in &self.more_page.badges {
+            if let Some(e) = &slots[usize::from(r) - 1] {
+                self.fill(out, rect, [0.0, 0.0, 0.0, 0.6]);
+                let col = if r == region { HOVER } else { SAND };
+                let x = rect.0 + (rect.2 - self.text_width(16.0, e.label)) / 2.0;
+                self.text(out, x, rect.1 + (rect.3 - 16.0) / 2.0, 16.0, col, e.label);
+            }
+        }
+    }
+
     pub(super) fn update_main(&mut self, input: &Input, region: u8) {
         if input.pressed(KeyCode::Escape) {
             if self.survival_pick {
@@ -54,6 +115,15 @@ impl Menu {
         let offer = self.offer();
         let kit = offer.kit;
         let action = region_action(kit, region).filter(|a| offer.offers(a));
+        // The patched board's OPTIONS region is MORE (Settings is on its page).
+        let action = match action {
+            Some(MainAction::Options) if offer.options_is_more => Some(MainAction::More),
+            a => a,
+        };
+        if !kit && self.more {
+            self.click_more_page(region, offer.survival);
+            return;
+        }
         let survive = if kit {
             action == Some(MainAction::Survival)
         } else {
@@ -64,25 +134,16 @@ impl Menu {
             self.survival_pick = offer.survival;
             return;
         }
-        if !kit && self.more {
-            // The classic MORE page: a button each; elsewhere closes it.
-            let entries = self.more_page_entries();
-            let hit = (0..entries.len())
-                .find(|&i| inside(self.cursor, Self::pick_rect(i, entries.len())));
-            match hit.map(|i| &entries[i].action) {
-                Some(MainAction::Missions) => {
-                    self.more = false;
-                    self.open_missions_screen();
-                }
-                _ => self.more = false,
-            }
-            return;
-        }
+        // Where the art has no MORE, Missions is a button under the board.
         if !kit
             && offer.missions
-            && inside(self.cursor, extra_button_rect(&offer, &MainAction::More))
+            && !offer.options_is_more
+            && inside(
+                self.cursor,
+                extra_button_rect(&offer, &MainAction::Missions),
+            )
         {
-            self.more = true;
+            self.open_missions_screen();
             return;
         }
         #[cfg(feature = "multiplayer")]
@@ -116,7 +177,7 @@ impl Menu {
             }
             Some(MainAction::Credits) => self.screen = Screen::Credits,
             Some(MainAction::Quit) => self.screen = Screen::Quit,
-            Some(MainAction::More) => self.more = true,
+            Some(MainAction::More) => (self.more, self.stats) = (true, false),
             Some(MainAction::Back) => (self.more, self.stats) = (false, false),
             Some(MainAction::Stats) => {
                 self.stats = !self.stats;
@@ -129,10 +190,19 @@ impl Menu {
     }
 
     pub(super) fn main_board(&self) -> &Board {
+        let more = self.offer().options_is_more;
         if self.stats {
-            &self.stats_board
+            if more {
+                &self.stats_more
+            } else {
+                &self.stats_board
+            }
         } else if self.more && self.kit.is_some() {
             &self.more_board
+        } else if self.more && more {
+            &self.more_page.board
+        } else if more {
+            &self.main_more
         } else {
             &self.main
         }
@@ -140,11 +210,24 @@ impl Menu {
 
     pub(super) fn draw_main(&self, out: &mut Vec<Sprite>, region: u8) {
         let b = self.main_board();
+        let classic_more = self.more && self.kit.is_none();
+        let slots = classic_more.then(|| self.more_page_slots());
         let mut lit = vec![region];
+        if let Some(slots) = &slots {
+            // Only the buttons the page has light up.
+            lit.retain(|&r| {
+                slots
+                    .get(usize::from(r).wrapping_sub(1))
+                    .is_some_and(Option::is_some)
+            });
+        }
         if self.stats {
             lit.push(6);
         }
         self.board(out, b, &lit);
+        if let Some(slots) = &slots {
+            self.draw_more_page_words(out, region, slots);
+        }
         let Some(p) = self.me() else { return };
         let kit = self.kit.is_some();
         if !kit || self.more {
@@ -164,17 +247,18 @@ impl Menu {
                 };
                 buttons.push((Self::pick_rect(i, modes.len()), label));
             }
-        } else if !kit && self.more {
-            self.fill(out, (0.0, 0.0, 1024.0, 768.0), [0.0, 0.0, 0.0, 0.5]);
-            let entries = self.more_page_entries();
-            for (i, e) in entries.iter().enumerate() {
-                buttons.push((Self::pick_rect(i, entries.len()), e.label));
-            }
-        } else if !kit {
+        } else if !kit && !self.more {
             // The buttons the original board has no region for.
             for e in self.main_entries() {
                 match e.action {
-                    MainAction::Survival | MainAction::More | MainAction::Multiplayer => {
+                    // The patched art's MORE is in the picture; a badge stands
+                    // in for it only where the art could not be patched.
+                    MainAction::More if self.offer().options_is_more => {
+                        if let Some(r) = self.more_badge {
+                            buttons.push((r, e.label));
+                        }
+                    }
+                    MainAction::Survival | MainAction::Missions | MainAction::Multiplayer => {
                         buttons.push((extra_button_rect(&self.offer(), &e.action), e.label));
                     }
                     _ => {}

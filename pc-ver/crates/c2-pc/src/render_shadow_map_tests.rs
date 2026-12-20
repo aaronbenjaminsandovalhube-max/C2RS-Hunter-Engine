@@ -73,6 +73,7 @@ struct Block {
     globals: Globals,
     maps: Option<ShadowMap>,
     on: bool,
+    pcss: crate::rt::Pcss,
 }
 
 impl Block {
@@ -99,6 +100,7 @@ impl Scene for Block {
             let light = Light {
                 to_light: Vec3::new(1.0, 0.9, 0.0).normalize(),
                 strength: 0.5,
+                pcss: self.pcss,
             };
             let camera = (
                 eye(),
@@ -120,6 +122,10 @@ impl Scene for Block {
 }
 
 fn render(maps: Maps) -> anyhow::Result<Vec<[u8; 4]>> {
+    render_with(maps, Default::default())
+}
+
+fn render_with(maps: Maps, pcss: crate::rt::Pcss) -> anyhow::Result<Vec<[u8; 4]>> {
     let (gpu, target) = Gpu::offscreen((SIZE, SIZE))?;
     let crate::gpu::Target::Offscreen { texture } = target else {
         unreachable!()
@@ -142,6 +148,7 @@ fn render(maps: Maps) -> anyhow::Result<Vec<[u8; 4]>> {
         globals,
         maps: made,
         on: maps == Maps::On,
+        pcss,
     };
     let errors = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
     crate::scene::render(&gpu, &mut scene, &output, &frame);
@@ -173,5 +180,30 @@ fn a_block_shadows_the_ground_away_from_the_sun_and_off_is_the_plain_frame() -> 
         plain[shaded]
     );
     assert_eq!(lit[sunny], plain[sunny], "ground in the sun changed");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires an available wgpu adapter; run with --test-threads=1"]
+fn soft_shadows_still_shade_behind_the_block_and_leave_the_sun_alone() -> anyhow::Result<()> {
+    let plain = render(Maps::Never)?;
+    for tier in [crate::rt::Tier::Standard, crate::rt::Tier::High] {
+        let soft = render_with(Maps::On, tier.pcss())?;
+        let (shaded, sunny) = (pixel(-1100.0), pixel(2200.0));
+        eprintln!(
+            "{tier:?}: shaded {:?} sunny {:?}",
+            soft[shaded], soft[sunny]
+        );
+        assert!(
+            f32::from(soft[shaded][0]) < f32::from(plain[shaded][0]) * 0.8,
+            "{tier:?}: shadow {:?} over {:?}",
+            soft[shaded],
+            plain[shaded]
+        );
+        assert_eq!(
+            soft[sunny], plain[sunny],
+            "{tier:?}: ground in the sun changed"
+        );
+    }
     Ok(())
 }

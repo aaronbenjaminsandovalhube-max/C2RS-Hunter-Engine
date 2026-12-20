@@ -14,6 +14,8 @@ pub struct RtFrame {
     pub strength: f32,
     /// The weather look: fog, dust and rain (`render::rt_look`).
     pub look: super::rt_look::RtLook,
+    /// Phase 7: contact shadows, the fog's sun glow, rays through the fog.
+    pub shading: super::rt_shading::RtShading,
 }
 
 /// The offscreen colour target, and the pass that composites it.
@@ -52,7 +54,7 @@ impl RtComposite {
         });
         let params = dev.create_buffer(&wgpu::BufferDescriptor {
             label: Some("rt params"),
-            size: 128,
+            size: 256,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -160,14 +162,15 @@ impl RtComposite {
         out: &wgpu::TextureView,
         rt: RtFrame,
     ) {
-        let mut data = [0.0f32; 32];
+        let mut data = [0.0f32; 64];
         data[..4].copy_from_slice(&[
             rt.sun_uv[0],
             rt.sun_uv[1],
             rt.strength.max(0.0),
             rt.look.time,
         ]);
-        data[4..].copy_from_slice(&rt.look.words());
+        data[4..32].copy_from_slice(&rt.look.words());
+        data[32..].copy_from_slice(&rt.shading.words());
         gpu.queue
             .write_buffer(&self.params, 0, bytemuck::cast_slice(&data));
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {

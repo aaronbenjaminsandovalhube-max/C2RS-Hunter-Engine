@@ -133,6 +133,8 @@ pub struct AreaView {
     /// RT MODE's sky (`crate::rt`): with the dynamic day cycle, the sun and
     /// moon follow their arc and the night keeps starlight and moonlight.
     pub rt_sky: bool,
+    /// RT MODE's quality tier (`PcSettings::rt_tier`).
+    pub rt_tier: crate::rt::Tier,
     /// RT MODE's fog, rain and dust, 0..1 each (`rt_weather`).
     pub rt_weather: (f32, f32, f32),
     /// The platform and backend allow RT MODE (`crate::rt::backend_ok`),
@@ -442,6 +444,7 @@ impl AreaView {
             modern_waves: false,
             modern_sky_glow: false,
             rt_sky: false,
+            rt_tier: crate::rt::Tier::default(),
             rt_weather: (crate::render::rt_look::MAP_FOG, 0.0, 0.0),
             rt_ok: false,
             rt_shadows: None,

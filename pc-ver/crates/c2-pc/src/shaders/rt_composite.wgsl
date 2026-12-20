@@ -4,6 +4,10 @@
 // there; the sky pass does not write depth), so terrain and models block
 // them. With `strength` 0 the frame is copied unchanged.
 //
+// Phase 7, by tier (`rt::Tier`): contact shadows, a height fog marched or
+// integrated in closed form with the sun's glow in it, and rays that grow
+// with the fog's density. Each is off when its `cfg` entry is 0.
+//
 // The weather look follows: drifting fog and dust haze placed by each
 // pixel's depth, and rain streaks in screen space. With fog, dust and rain
 // all 0 nothing of it runs.
@@ -23,6 +27,18 @@ struct Params {
     dust: f32,
     _pad: vec2<f32>,
     inv_view_proj: mat4x4<f32>,
+    view_proj: mat4x4<f32>,
+    // Toward the sun, and its gain (0 at night).
+    to_sun: vec3<f32>,
+    sun_gain: f32,
+    // Toward the shadow-casting body, and the contact shadows' strength.
+    to_light: vec3<f32>,
+    contact: f32,
+    // x: contact steps, y: fog steps (0 the plain fog, 1 closed form), z:
+    // rays grow with the fog.
+    cfg: vec4<f32>,
+    // x: the height fog's floor (world y), y: its scale height.
+    height: vec4<f32>,
 }
 
 @group(0) @binding(0) var scene: texture_2d<f32>;
@@ -34,6 +50,11 @@ const DENSITY: f32 = 0.95;
 const DECAY: f32 = 0.97;
 const THRESHOLD: f32 = 0.4;
 const TINT: vec3<f32> = vec3<f32>(1.0, 0.88, 0.62);
+
+// How far a contact shadow reaches toward the light, world units, and how
+// thick a hidden surface may be before the ray passes behind it.
+const CONTACT_LEN: f32 = 200.0;
+const CONTACT_THICK: f32 = 90.0;
 
 const DUST_RGB: vec3<f32> = vec3<f32>(0.78, 0.64, 0.45);
 
@@ -65,27 +86,118 @@ fn world_at(px: vec2<f32>, dims: vec2<f32>, z: f32) -> vec3<f32> {
     return w.xyz / w.w;
 }
 
+// How much of the fog's colour a pixel gets, and the colour: the sky's, with
+// the sun's glow added toward the sun by day.
+fn fog_scatter(dir: vec3<f32>) -> vec3<f32> {
+    let lobe = pow(max(dot(dir, p.to_sun), 0.0), 6.0);
+    return min(p.fog_rgb + TINT * (0.15 + 0.85 * lobe) * p.sun_gain * 0.5, vec3<f32>(1.0));
+}
+
+// The fog's thickness at `at`: the drifting noise, thinning with height.
+fn fog_sigma(at: vec3<f32>) -> f32 {
+    let up = exp(clamp(-(at.y - p.height.x) / p.height.y, -6.0, 0.0));
+    return p.fog * (0.35 + 1.1 * haze(at.xz, vec2<f32>(380.0, 140.0))) * up / max(p.reach * 0.35, 1.0);
+}
+
+// The fog over a ray of `dist` from the eye along `dir`, as the new colour of
+// what is behind it (`c`) and, in w, how much of the fog there is. Closed form
+// (one noise sample at the end, the height integrated exactly) or marched.
+fn fog_over(c: vec3<f32>, dir: vec3<f32>, dist: f32, world: vec3<f32>, px: vec2<f32>) -> vec4<f32> {
+    let glow = fog_scatter(dir);
+    let steps = i32(p.cfg.y);
+    var k: f32;
+    if steps <= 1 {
+        let a = dir.y / p.height.y;
+        let base = exp(clamp(-(p.eye.y - p.height.x) / p.height.y, -6.0, 0.0));
+        var along = dist;
+        if abs(a) > 1.0e-5 {
+            // Never thicker than level fog: the water draws no depth, so a ray
+            // may end on the lake bed far below the floor.
+            along = min((1.0 - exp(-a * dist)) / a, dist);
+        }
+        let tau = p.fog * (0.35 + 1.1 * haze(world.xz, vec2<f32>(380.0, 140.0))) * base * along / max(p.reach * 0.35, 1.0);
+        k = 1.0 - exp(-tau);
+    } else {
+        let dt = dist / f32(steps);
+        let jitter = hash(px);
+        var tau = 0.0;
+        for (var j = 0; j < steps; j++) {
+            tau += fog_sigma(p.eye + dir * ((f32(j) + jitter) * dt)) * dt;
+        }
+        k = 1.0 - exp(-tau);
+    }
+    k = clamp(k, 0.0, 0.9);
+    return vec4<f32>(mix(c, glow, k), k);
+}
+
 // The scene colour under fog and dust: the haze thickens with distance and
-// with the drifting noise, and the sky stays as it is.
-fn weathered(c: vec3<f32>, px: vec2<f32>, dims: vec2<f32>, z: f32) -> vec3<f32> {
+// with the drifting noise, and the sky stays as it is. w: the fog's share
+// (for the rays).
+fn weathered(c: vec3<f32>, px: vec2<f32>, dims: vec2<f32>, z: f32) -> vec4<f32> {
     if z >= 0.99999 {
-        return c;
+        return vec4<f32>(c, 0.0);
     }
     let world = world_at(px, dims, z);
     let dist = length(world - p.eye);
     let near = 1.0 - exp(-dist / max(p.reach * 0.35, 1.0));
     var out = c;
+    var share = 0.0;
     if p.fog > 0.0 {
-        let k = clamp(p.fog * near * (0.35 + 1.1 * haze(world.xz, vec2<f32>(380.0, 140.0))), 0.0, 0.9);
-        out = mix(out, p.fog_rgb, k);
+        if p.cfg.y > 0.5 {
+            let f = fog_over(out, (world - p.eye) / max(dist, 0.001), dist, world, px);
+            out = f.rgb;
+            share = f.w;
+        } else {
+            let k = clamp(p.fog * near * (0.35 + 1.1 * haze(world.xz, vec2<f32>(380.0, 140.0))), 0.0, 0.9);
+            out = mix(out, p.fog_rgb, k);
+        }
     }
     if p.dust > 0.0 {
         let lum = dot(p.fog_rgb, vec3<f32>(0.299, 0.587, 0.114));
         let tint = DUST_RGB * clamp(0.25 + lum * 0.9, 0.0, 1.0);
         let k = clamp(p.dust * near * (0.3 + 1.2 * haze(world.xz * 1.7 + 40.0, vec2<f32>(900.0, 260.0))), 0.0, 0.9);
         out = mix(out, tint, k);
+        share = max(share, k * 0.8);
     }
-    return out;
+    return vec4<f32>(out, share);
+}
+
+// How much of the sun's (or the moon's) light a short march from `world`
+// toward it finds hidden behind what the frame shows: small things the
+// cascades miss. 0..1, fading with distance from the eye.
+fn contact_shadow(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
+    let steps = i32(p.cfg.x);
+    let dist = length(world - p.eye);
+    let fade = 1.0 - smoothstep(0.1 * p.reach, 0.35 * p.reach, dist);
+    if fade <= 0.0 {
+        return 0.0;
+    }
+    let jitter = hash(px + 0.5);
+    let slack = 6.0 + dist * 0.012;
+    var hit = 0.0;
+    for (var k = 0; k < steps; k++) {
+        let t = (f32(k) + 0.25 + 0.5 * jitter) / f32(steps);
+        let at = world + p.to_light * (t * CONTACT_LEN);
+        let clip = p.view_proj * vec4<f32>(at, 1.0);
+        if clip.w <= 0.0 {
+            break;
+        }
+        let uv = vec2<f32>(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
+        if any(uv < vec2<f32>(0.0)) || any(uv >= vec2<f32>(1.0)) {
+            continue;
+        }
+        let spx = vec2<i32>(uv * dims);
+        let d = textureLoad(depth, spx, 0);
+        if d >= 0.99999 {
+            continue;
+        }
+        let seen = world_at(vec2<f32>(spx) + 0.5, dims, d);
+        let behind = length(at - p.eye) - length(seen - p.eye);
+        if behind > slack && behind < slack + CONTACT_THICK {
+            hit = max(hit, 1.0 - t);
+        }
+    }
+    return hit * fade;
 }
 
 // Rain: thin slanted streaks falling in screen space, over a slightly
@@ -132,8 +244,17 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let px = vec2<i32>(pos.xy);
     var c = textureLoad(scene, px, 0);
     let dims0 = vec2<f32>(textureDimensions(scene));
+    let z = textureLoad(depth, px, 0);
+    // How much fog lies over this pixel, for the rays.
+    var fog_share = 0.0;
+    if p.cfg.x > 0.5 && z < 0.99999 {
+        let k = contact_shadow(world_at(pos.xy, dims0, z), pos.xy, dims0);
+        c = vec4<f32>(c.rgb * (1.0 - p.contact * k), c.a);
+    }
     if p.fog > 0.0 || p.dust > 0.0 {
-        c = vec4<f32>(weathered(c.rgb, pos.xy, dims0, textureLoad(depth, px, 0)), c.a);
+        let w = weathered(c.rgb, pos.xy, dims0, z);
+        c = vec4<f32>(w.rgb, c.a);
+        fog_share = w.w;
     }
     if p.rain > 0.0 {
         c = vec4<f32>(rained(c.rgb, pos.xy / dims0, dims0), c.a);
@@ -150,7 +271,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             sum += light_at(at, dims) * weight;
             weight *= DECAY;
         }
-        c = vec4<f32>(c.rgb + TINT * (sum / f32(STEPS)) * p.strength, c.a);
+        // The rays read stronger where the fog lies thick, and the sky's own
+        // haze counts for it at the far end.
+        var gain = 1.0;
+        if p.cfg.z > 0.5 {
+            gain = 0.75 + 1.6 * max(fog_share, select(0.0, 0.2 + 0.6 * p.fog, z >= 0.99999));
+        }
+        c = vec4<f32>(c.rgb + TINT * (sum / f32(STEPS)) * p.strength * gain, c.a);
     }
     return c;
 }

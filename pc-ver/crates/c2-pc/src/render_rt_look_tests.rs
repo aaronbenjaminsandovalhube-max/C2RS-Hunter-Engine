@@ -4,7 +4,8 @@
 //! `cargo test -p c2-pc --lib rt_look -- --ignored --test-threads=1`.
 
 use super::*;
-use crate::render::{RtFrame, RtLook};
+use crate::render::{RtFrame, RtLook, RtShading};
+use crate::rt::Tier;
 use crate::scene::Scene;
 use c2_core::area::Area;
 
@@ -28,6 +29,7 @@ struct Ground {
     globals: Globals,
     /// (fog, rain, dust)
     weather: (f32, f32, f32),
+    tier: Tier,
 }
 
 impl Scene for Ground {
@@ -48,6 +50,14 @@ impl Scene for Ground {
                 REACH,
                 [0.8, 0.8, 0.85],
                 proj * view,
+            ),
+            shading: RtShading::new(
+                self.tier,
+                proj * view,
+                (Vec3::new(0.0, 0.5, -0.8).normalize(), 1.0),
+                None,
+                eye().y,
+                REACH,
             ),
             ..Default::default()
         })
@@ -84,6 +94,10 @@ impl Scene for Ground {
 }
 
 fn render(weather: (f32, f32, f32)) -> anyhow::Result<Vec<[u8; 4]>> {
+    render_tier(weather, Tier::Low)
+}
+
+fn render_tier(weather: (f32, f32, f32), tier: Tier) -> anyhow::Result<Vec<[u8; 4]>> {
     let (gpu, target) = Gpu::offscreen((SIZE, SIZE))?;
     let crate::gpu::Target::Offscreen { texture } = target else {
         unreachable!()
@@ -98,6 +112,7 @@ fn render(weather: (f32, f32, f32)) -> anyhow::Result<Vec<[u8; 4]>> {
         terrain,
         globals,
         weather,
+        tier,
     };
     let errors = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
     crate::scene::render(&gpu, &mut scene, &output, &frame);
@@ -137,4 +152,45 @@ fn fog_dust_and_rain_change_the_frame_only_when_on() -> anyhow::Result<()> {
     // Rain changes the frame (streaks and a greyer, darker look).
     assert_ne!(plain, rain, "rain left the frame unchanged");
     Ok(())
+}
+
+#[test]
+#[ignore = "requires an available wgpu adapter; run with --test-threads=1"]
+fn the_fog_tiers_all_lift_the_ground_and_differ_from_each_other() -> anyhow::Result<()> {
+    let fog = (0.8, 0.0, 0.0);
+    let plain = render(fog_off())?;
+    let low = render_tier(fog, Tier::Low)?;
+    let standard = render_tier(fog, Tier::Standard)?;
+    let high = render_tier(fog, Tier::High)?;
+    assert_eq!(
+        standard,
+        render_tier(fog, Tier::Standard)?,
+        "not deterministic"
+    );
+    let m = |px: &[[u8; 4]]| ground_mean(px, 0);
+    eprintln!(
+        "ground red: plain {:.1} low {:.1} standard {:.1} high {:.1}",
+        m(&plain),
+        m(&low),
+        m(&standard),
+        m(&high)
+    );
+    for (name, px) in [("low", &low), ("standard", &standard), ("high", &high)] {
+        assert!(
+            m(px) > m(&plain) + 3.0,
+            "{name} fog did not lift the ground"
+        );
+    }
+    assert_ne!(low, standard, "the height fog left the plain fog as it was");
+    assert_ne!(
+        standard, high,
+        "marching the fog left the closed form as it was"
+    );
+    // No fog, no change: the tiers add nothing of their own to a clear frame.
+    assert_eq!(plain, render_tier(fog_off(), Tier::High)?);
+    Ok(())
+}
+
+fn fog_off() -> (f32, f32, f32) {
+    (0.0, 0.0, 0.0)
 }

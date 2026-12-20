@@ -46,5 +46,6 @@ Results go to `benchmarks/bench-<time>/` in the game's data folder; nothing is o
 labels (backend, "discrete GPU", resolution, OS family), never an adapter name, so the summary can be shared as it
 is. On Android the results screen has a **Share** button (the share sheet, with the summary text).
 
-Runs are comparable only with the same settings and resolution; the settings are printed for that reason. RT MODE
-is not in this build; `system.rt_mode` is `null` until it is.
+Runs are comparable only with the same settings and resolution; the settings are printed for that reason. RT MODE's
+setting and tier are printed, and `system.rt_mode` carries the same text. Its lighting needs dynamic time, which the
+benchmark holds still, so a run with RT MODE set measures the plain frame and says so.

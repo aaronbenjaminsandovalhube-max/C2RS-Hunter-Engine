@@ -4,7 +4,7 @@
 use super::AreaView;
 use crate::camera::projection;
 use crate::render::shadow_map::Light;
-use crate::render::{RtFrame, RtLook};
+use crate::render::{RtFrame, RtLook, RtShading};
 use crate::scene::Scene;
 use glam::{Vec3, Vec4};
 
@@ -22,6 +22,10 @@ const RISE: f32 = 0.12;
 /// How dark a full shadow is under the sun, and under the moon (faint).
 const SUN_SHADOW: f32 = 0.35;
 const MOON_SHADOW: f32 = 0.16;
+
+/// Contact shadows are this much stronger than the cascades' own, since they
+/// only cover a few steps of ground and the cascades leave them unshaded.
+const CONTACT_K: f32 = 1.5;
 
 /// A body's shadows come in over its height (`dir.y`) from here to there;
 /// low light would stretch them across the map.
@@ -44,6 +48,7 @@ impl AreaView {
         (strength > 0.004).then(|| Light {
             to_light: Vec3::from(dir).normalize_or_zero(),
             strength,
+            pcss: self.rt_tier.pcss(),
         })
     }
 
@@ -78,7 +83,20 @@ impl AreaView {
         };
         let far = self.radius as f32 * crate::area_view::CELL;
         let proj = projection(aspect, far * 1.5, self.zoom);
+        let shading = RtShading::new(
+            self.rt_tier,
+            proj * view,
+            (
+                Vec3::from(cycle.sun_dir()).normalize_or_zero(),
+                height * dry,
+            ),
+            self.rt_light()
+                .map(|l| (l.to_light, l.strength * CONTACT_K)),
+            self.cam.pos.y,
+            far,
+        );
         Some(RtFrame {
+            shading,
             sun_uv,
             strength: RAY_STRENGTH * strength * height * dry,
             look: RtLook::new(

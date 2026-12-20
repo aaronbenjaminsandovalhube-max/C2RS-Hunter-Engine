@@ -239,7 +239,7 @@ impl Launcher {
     /// RT MODE: the opt-in lighting preset, kept in the game's settings file
     /// (the game's own menus do not offer it).
     fn rt_mode_ui(&mut self, ui: &mut egui::Ui) {
-        use crate::game_cfg::{flag, set_flag, RT_MODE};
+        use crate::game_cfg::{flag, rt_tier, set_flag, set_rt_tier, RT_MODE};
         panel(ui, |ui| {
             ui.label(RichText::new("RT MODE").color(theme::section()));
             let mut on = flag(RT_MODE);
@@ -247,6 +247,30 @@ impl Launcher {
                 if let Err(e) = set_flag(RT_MODE, on) {
                     self.ui.note = Some((format!("Saving the game's settings: {e}"), theme::red()));
                 }
+            }
+            if on {
+                let tiers = ["Low", "Standard", "High"];
+                let mut tier = rt_tier();
+                let before = tier;
+                egui::ComboBox::from_id_salt("rt_tier")
+                    .selected_text(tiers[tier as usize])
+                    .show_ui(ui, |ui| {
+                        for (i, name) in tiers.iter().enumerate() {
+                            ui.selectable_value(&mut tier, i as i32, *name);
+                        }
+                    });
+                if tier != before {
+                    if let Err(e) = set_rt_tier(tier) {
+                        self.ui.note =
+                            Some((format!("Saving the game's settings: {e}"), theme::red()));
+                    }
+                }
+                help(
+                    ui,
+                    "Quality: Low is the sun, moon and hard-edged shadows. Standard adds soft \
+                     shadows, contact shadows, height fog and light shafts through the fog. High \
+                     uses more samples and marches the fog.",
+                );
             }
             help(
                 ui,

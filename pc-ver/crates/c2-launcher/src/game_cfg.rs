@@ -53,6 +53,10 @@ pub fn with_value(text: &str, key: &str, v: i32) -> String {
 /// own menus do not offer it).
 pub const RT_MODE: &str = "rt_mode";
 
+/// RT MODE's quality tier (`rt_tier`): 0 low, 1 standard (the default), 2 high.
+pub const RT_TIER: &str = "rt_tier";
+pub const RT_TIER_DEFAULT: i32 = 1;
+
 /// Each switch read once, then kept until the launcher changes it or the game
 /// closes (the game's own options may have changed it).
 type Cache = std::collections::HashMap<String, bool>;
@@ -119,6 +123,20 @@ pub fn set_animals_per_hunt(n: i32) -> Result<(), String> {
     set_key(ANIMALS_PER_HUNT, n.clamp(ANIMALS_MIN, ANIMALS_MAX))
 }
 
+/// RT MODE's tier now in the file (missing: standard).
+pub fn rt_tier() -> i32 {
+    std::fs::read_to_string(path())
+        .ok()
+        .and_then(|t| value(&t, RT_TIER))
+        .unwrap_or(RT_TIER_DEFAULT)
+        .clamp(0, 2)
+}
+
+/// Sets RT MODE's tier in the game's settings file (see [`set_flag`]).
+pub fn set_rt_tier(tier: i32) -> Result<(), String> {
+    set_key(RT_TIER, tier.clamp(0, 2))
+}
+
 /// Forgets the cached value (the game may have changed the file).
 pub fn refresh() {
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -148,6 +166,14 @@ mod tests {
         assert_eq!(on, "fog = 1\ndhc_terminal = 1\nrt_mode = 1\n");
         assert_eq!(value(&on, DHC_TERMINAL), Some(1));
         assert_eq!(value(&with_value(&on, RT_MODE, 0), RT_MODE), Some(0));
+    }
+
+    #[test]
+    fn rt_tier_is_a_number_key_beside_rt_mode() {
+        let text = with_value("rt_mode = 1\n", RT_TIER, 2);
+        assert_eq!(text, "rt_mode = 1\nrt_tier = 2\n");
+        assert_eq!(value(&text, RT_MODE), Some(1));
+        assert_eq!(value("rt_mode = 1\n", RT_TIER), None);
     }
 
     #[test]

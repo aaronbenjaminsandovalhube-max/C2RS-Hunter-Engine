@@ -5,6 +5,92 @@
 
 use crate::settings::PcSettings;
 
+/// How much of RT MODE's phase 7 lighting runs (`PcSettings::rt_tier`, set in
+/// the launcher's Advanced settings next to `rt_mode`). Docs/DECISIONS.md,
+/// "RT MODE phase 7", has the table.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tier {
+    /// Phase 6's lighting: four-tap shadows, the phase 2 fog, the phase 5 rays.
+    Low,
+    /// Soft shadows, contact shadows, rays through the fog, height fog.
+    #[default]
+    Standard,
+    /// More taps and steps, and the fog marched through noise.
+    High,
+}
+
+/// The tier a saved `rt_tier` value (0 low, 1 standard, 2 high) names.
+pub const DEFAULT_TIER: i32 = 1;
+
+/// The shadow-map filter of a tier: taps of the blocker search and of the
+/// filter, and the widest penumbra in shadow-map texels. No taps: the
+/// four-tap filter of phase 6.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pcss {
+    pub blocker_taps: u32,
+    pub filter_taps: u32,
+    pub max_texels: f32,
+}
+
+impl Tier {
+    pub fn from_setting(v: i32) -> Self {
+        match v {
+            0 => Self::Low,
+            2 => Self::High,
+            _ => Self::Standard,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Standard => "Standard",
+            Self::High => "High",
+        }
+    }
+
+    /// Percentage-closer soft shadows: none at Low.
+    pub fn pcss(self) -> Pcss {
+        match self {
+            Self::Low => Pcss::default(),
+            Self::Standard => Pcss {
+                blocker_taps: 6,
+                filter_taps: 8,
+                max_texels: 5.0,
+            },
+            Self::High => Pcss {
+                blocker_taps: 12,
+                filter_taps: 16,
+                max_texels: 8.0,
+            },
+        }
+    }
+
+    /// Steps of the screen-space contact shadow march: none at Low.
+    pub fn contact_steps(self) -> u32 {
+        match self {
+            Self::Low => 0,
+            Self::Standard => 8,
+            Self::High => 16,
+        }
+    }
+
+    /// Whether the god rays grow with the fog's density.
+    pub fn shafts_in_fog(self) -> bool {
+        self != Self::Low
+    }
+
+    /// The fog's integration: 0 the phase 2 look, 1 height fog in closed
+    /// form, otherwise the steps marched through the noise.
+    pub fn fog_steps(self) -> u32 {
+        match self {
+            Self::Low => 0,
+            Self::Standard => 1,
+            Self::High => 12,
+        }
+    }
+}
+
 /// Environment switch that lets RT MODE run on the GL backend.
 pub const FORCE_ENV: &str = "C2_RT_FORCE";
 
@@ -43,6 +129,21 @@ pub fn hides_covered_rows(pc: &PcSettings) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tiers_grow_in_cost_and_the_setting_round_trips() {
+        for v in 0..3 {
+            assert_eq!(Tier::from_setting(v) as i32, v);
+        }
+        assert_eq!(Tier::from_setting(DEFAULT_TIER), Tier::default());
+        assert_eq!(Tier::from_setting(9), Tier::Standard);
+        assert_eq!(Tier::Low.pcss(), Pcss::default());
+        assert_eq!(Tier::Low.contact_steps(), 0);
+        assert!(!Tier::Low.shafts_in_fog() && Tier::Standard.shafts_in_fog());
+        assert!(Tier::High.pcss().filter_taps > Tier::Standard.pcss().filter_taps);
+        assert!(Tier::High.contact_steps() > Tier::Standard.contact_steps());
+        assert!(Tier::High.fog_steps() > Tier::Standard.fog_steps());
+    }
 
     #[test]
     fn android_never_runs_it_and_gl_only_when_forced() {

@@ -208,8 +208,8 @@ pub fn to_json(run: &Run, results: &[SegmentResult]) -> Value {
             "gpu_class": run.gpu_class,
             "resolution": [run.resolution.0, run.resolution.1],
             "vsync": run.vsync,
-            // The ray-traced mode is not in this build.
-            "rt_mode": null,
+            // The settings' RT MODE line says what it measured.
+            "rt_mode": run.settings.iter().find(|(k, _)| k == "RT MODE").map(|(_, v)| v),
         },
         "areas": run.areas,
         "areas_fallback": run.fallback_areas,

@@ -580,6 +580,7 @@ pub(super) fn fit_view(view: &mut AreaView, hunt: &Hunt, setup: &HuntSetup) {
     // are on whatever their (hidden, kept) settings say.
     let rt = crate::rt::active(&setup.pc, view.rt_ok);
     view.rt_sky = rt;
+    view.rt_tier = crate::rt::Tier::from_setting(setup.pc.rt_tier);
     view.modern_sky_glow = rt || setup.pc.modern_sky_glow != 0;
     view.modern_reflections = setup.pc.modern_reflections != 0;
     view.modern_fog_glow = rt || setup.pc.modern_fog_glow != 0;

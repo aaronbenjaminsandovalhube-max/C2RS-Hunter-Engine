@@ -12037,3 +12037,43 @@ prints them in its report; it does not apply a preset.
 - **Stutters** are frames over twice the median and more than 4 ms over it: at a thousand frames a second a frame
   twice as slow is still a small step.
 - **Drift** compares the last segment with the first on the same map (not the first of the run: maps differ in cost).
+
+## 2026-12-20 - RT MODE phase 7: soft and contact shadows, fog and light shafts
+
+Four features, grouped in a quality tier (`rt::Tier`, setting `rt_tier` 0 to 2, set in the c2-launcher Advanced
+settings beside `rt_mode`; no in-game rows, decision 1). Default: Standard. Low is phase 6's lighting as it was.
+
+| Tier | Soft shadows (PCSS) | Contact shadows | Fog | Light shafts |
+| --- | --- | --- | --- | --- |
+| Low | none (four-tap filter) | none | phase 2 fog | phase 5 rays |
+| Standard | 6 blocker taps, 8 filter taps, penumbra up to 5 texels | 8 steps | height fog, closed form, sun glow | rays scale with the fog's share |
+| High | 12 and 16 taps, up to 8 texels | 16 steps | height fog marched in 12 steps through the noise | as Standard |
+
+- PCSS (`common.wgsl` `soft_lit`): the blockers' mean depth over a search disc sets the filter width (light size as a
+  tangent, 0.03, larger than the sun's real 0.005 so a penumbra shows at 2048 texels), then a rotated disc of hardware
+  comparisons filters it. The disc is turned by a hash of the world position, so the grain stays still. Each cascade
+  carries its depth range and texel size for this. The Shadow uniform grew (`range`, `texel`, `pcss`).
+- Contact shadows: a march in the composite from each pixel 200 units toward the sun or moon, in screen space, against
+  the depth buffer (hit when the ray point lies 6 to 96 units behind the surface seen). Fades from 10 to 35 percent of
+  the view distance, darkens by 1.5 times the cascade strength (moon: faint). Off with no light (night below the
+  horizon, underwater), so also off wherever the maps are off.
+- Height fog: density thins with height over a tenth of the view distance, relative to a floor one eye height under the
+  camera, never thicker below the floor (the water draws no depth, so a ray can end on the lake bed). Standard
+  integrates it exactly, High marches it with the drifting noise. The fog takes a sun glow term (a lobe toward the sun
+  scaled by the sun's height ramp, so none at night). Weather fog still sets the amount; with no fog nothing runs.
+- Light shafts: the phase 5 screen-space rays are multiplied by 0.75 + 1.6 times the pixel's fog share (the sky counts as
+  a thin haze). Phase 5's rules hold: none at night, underwater or with the settings menu open (no composite then).
+  Not shadow-map volumetrics: the fog is not shadowed by the cascades, so shafts only come from the sky pixels'
+  visibility.
+- Blob shadows stay off, the hunter's body and weapon still cast nothing, the GL gate and hidden rows are unchanged.
+- Benchmark: the settings list and `system.rt_mode` carry RT MODE's setting and tier. The benchmark holds the clock still,
+  which RT MODE's lighting needs to run, so a benchmark with RT MODE set measures the plain frame and says so; to measure
+  RT MODE it would need a frozen day-cycle clock (not built).
+- Cost on the development Vulkan GPU, AREA2 with models, 74 cells, day (shadows on), `--bench` frame time, RT off 0.20 ms
+  at 1080p and 0.24 ms at 1440p: Low 1.09 and 1.40 ms, Standard 1.25 and 1.77, High 1.57 and 2.33 (phase 5 and 6 are
+  in Low's cost). At dusk, where the cascades are off, Low 0.25 ms, Standard 0.26, High 0.41 at 1080p. All of it is well
+  under 60 fps's 16.7 ms on this GPU; the 8 GB class is not measured.
+- Off path: c2-regress with RT off, `vanilla_map2_four_dinos`, 3 repeats, same state: 30 of 30 screenshots identical to
+  the baseline, simulation state identical.
+- Open: the shadowed volumetric fog (needs the cascades bound in the composite); the water-edge contour in the fog (the
+  fog follows the lake bed under the water, as in phase 2); costs on an 8 GB-class GPU and GL; tuning by eye in a hunt.

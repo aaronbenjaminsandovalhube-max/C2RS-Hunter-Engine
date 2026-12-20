@@ -1148,9 +1148,11 @@ pub use streaks::{Streak, StreakRenderer};
 pub mod reflection;
 pub mod rt_composite;
 pub mod rt_look;
+pub mod rt_shading;
 pub mod shadow_map;
 pub use rt_composite::RtFrame;
 pub use rt_look::RtLook;
+pub use rt_shading::RtShading;
 
 // ---------------------------------------------------------------- particles
 

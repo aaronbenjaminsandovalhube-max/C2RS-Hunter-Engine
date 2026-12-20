@@ -37,6 +37,14 @@ pub struct ShadowData {
     pub dir: [f32; 4],
     pub bias: [f32; 4],
     pub push: [f32; 4],
+    /// Per cascade: the depth range the clip depth spans, world units.
+    pub range: [f32; 4],
+    /// Per cascade: one shadow texel in world units.
+    pub texel: [f32; 4],
+    /// x, y: blocker search and filter taps (0: the four-tap filter), z: the
+    /// light's size as a tangent (the penumbra per unit of blocker
+    /// distance), w: the widest filter, in texels.
+    pub pcss: [f32; 4],
 }
 
 /// One cascade: the light's view and projection, and its bias terms.
@@ -48,6 +56,9 @@ pub struct Cascade {
     /// units.
     pub bias: f32,
     pub push: f32,
+    /// The depth range of the map and one texel, world units (for PCSS).
+    pub range: f32,
+    pub texel: f32,
 }
 
 /// The body that lights the scene.
@@ -57,7 +68,13 @@ pub struct Light {
     pub to_light: Vec3,
     /// How dark a full shadow is, 0..1.
     pub strength: f32,
+    /// The soft shadow filter (`rt::Pcss`); no taps: the plain filter.
+    pub pcss: crate::rt::Pcss,
 }
+
+/// The sun's size as a tangent, enlarged from the real 0.005 so a penumbra
+/// shows at the map's resolution.
+const LIGHT_SIZE: f32 = 0.03;
 
 /// The cascades for a camera at `eye` looking along `forward` (any length)
 /// with `far` the view distance, lit from `to_light` (unit). Each map's
@@ -96,6 +113,8 @@ pub fn cascades(eye: Vec3, forward: Vec3, far: f32, to_light: Vec3) -> [Cascade;
             proj,
             bias: (texel * 2.5 + 1.0) / (far_z - near),
             push: texel * 1.5,
+            range: far_z - near,
+            texel,
         }
     })
 }
@@ -270,12 +289,20 @@ impl ShadowMap {
         let mut data = ShadowData {
             params: [light.strength, 1.0 / SIZE as f32, FADE_FROM, 0.0],
             dir: light.to_light.extend(0.0).to_array(),
+            pcss: [
+                light.pcss.blocker_taps as f32,
+                light.pcss.filter_taps as f32,
+                LIGHT_SIZE,
+                light.pcss.max_texels,
+            ],
             ..Default::default()
         };
         for (i, c) in set.iter().enumerate() {
             data.vp[i] = (c.proj * c.view).to_cols_array_2d();
             data.bias[i] = c.bias;
             data.push[i] = c.push;
+            data.range[i] = c.range;
+            data.texel[i] = c.texel;
         }
         self.casting.set(true);
         for (c, layer) in set.iter().zip(&self.layers) {

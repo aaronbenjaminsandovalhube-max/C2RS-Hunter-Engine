@@ -299,6 +299,17 @@ impl BenchScene {
     }
 }
 
+/// The RT MODE line of a run's settings: the lighting needs dynamic time,
+/// which the benchmark holds still, so a run with it set measures the plain
+/// frame.
+fn rt_line(p: &PcSettings) -> String {
+    if p.rt_mode == 0 {
+        return "off".into();
+    }
+    let tier = crate::rt::Tier::from_setting(p.rt_tier).name();
+    format!("on, {tier} (the run holds the clock still, so RT MODE's lighting does not run)")
+}
+
 /// The video settings a run measures, as lines for the report.
 fn settings_lines(o: &c2_formats::sav::Options, p: &PcSettings) -> Vec<(String, String)> {
     let on = |v: i32| if v != 0 { "on" } else { "off" }.to_string();
@@ -320,7 +331,7 @@ fn settings_lines(o: &c2_formats::sav::Options, p: &PcSettings) -> Vec<(String, 
         ("Sun through fog".into(), on(p.modern_fog_glow)),
         ("Desaturated night".into(), on(p.desaturated_night)),
         ("Underwater effects".into(), on(p.modern_underwater)),
-        ("RT MODE".into(), "not in this build".into()),
+        ("RT MODE".into(), rt_line(p)),
     ]
 }
 

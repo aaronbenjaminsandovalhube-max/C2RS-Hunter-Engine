@@ -11706,7 +11706,9 @@ side into three orthographic depth maps before the frame (`render/shadow_map.rs`
 - The globals bind a map-less group (one-texel map, strength 0) until the maps exist, and while a cascade is drawn
   (a map cannot be sampled and written in one pass). `Globals::group()` picks the group; `group` is no longer a
   public field.
-- Hidden rows: "3D shadows" joins the rows RT MODE hides (decision 3), in `shown_in`. The setting is kept. The
-  original's blob shadows (`ShadowRenderer`) are unchanged.
+- Hidden rows: "3D shadows" joins the rows RT MODE hides (decision 3), in `shown_in`. The setting is kept.
+- Blob shadows: with RT MODE's sky on, the original's blob shadows (`ShadowRenderer`, drawn by `dinos.rs`) are not
+  drawn; the cascaded maps replace them rather than sit alongside (`dinos::blob_shadows`). With RT MODE off they are
+  unchanged and the off path stays byte-identical.
 - Not in this phase: PCSS, contact shadows, light shafts, volumetric fog (phase 7).
 - The plan item "menu-lock" was not found in `todo/rt-mode.md` or this file and was not built.

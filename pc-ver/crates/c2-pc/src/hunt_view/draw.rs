@@ -332,7 +332,8 @@ impl HuntView {
         let view = self.view.cam.view();
         let max = self.view.radius as f32 * c2_core::CELL;
         // The original's `SHADOWS3D`, from the hunter's save.
-        let shadows = hunt.room.options.shadows != 0;
+        // RT MODE's shadow maps replace them (docs/DECISIONS.md, RT MODE phase 6).
+        let shadows = crate::dinos::blob_shadows(hunt.room.options.shadows != 0, self.view.rt_sky);
         // The player's own legs, looking down on foot (multiplayer only:
         // the figure's rig lives there).
         #[cfg(feature = "multiplayer")]

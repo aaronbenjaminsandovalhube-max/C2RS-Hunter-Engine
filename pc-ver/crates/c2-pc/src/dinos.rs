@@ -287,6 +287,13 @@ impl DinoAssets {
     }
 }
 
+/// Whether characters get the original's blob shadows: the player's "3D
+/// shadows" option, and never with RT MODE's sky on, whose cascaded shadow
+/// maps replace them.
+pub fn blob_shadows(option: bool, rt_sky: bool) -> bool {
+    option && !rt_sky
+}
+
 /// What characters' shadows fall on, given when the player's "3D shadows"
 /// option is on.
 #[derive(Clone, Copy)]
@@ -367,5 +374,18 @@ mod tint_tests {
         assert_eq!((l >> 24) & 127, 127);
         // No strength: no tint at all.
         assert_eq!(tinted_layer(7, [1.0, 0.0, 0.0, 0.0]), 7);
+    }
+}
+
+#[cfg(test)]
+mod blob_shadow_tests {
+    use super::blob_shadows;
+
+    #[test]
+    fn rt_mode_replaces_the_blob_shadows_and_off_keeps_them() {
+        assert!(blob_shadows(true, false));
+        assert!(!blob_shadows(true, true));
+        assert!(!blob_shadows(false, false));
+        assert!(!blob_shadows(false, true));
     }
 }

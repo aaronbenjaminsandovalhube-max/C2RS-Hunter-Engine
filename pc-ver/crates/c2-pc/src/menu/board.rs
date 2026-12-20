@@ -147,7 +147,9 @@ impl Board {
     /// Canvas point `p` moved onto the nearest region within `reach` canvas
     /// pixels when it is on none: a finger covers more than the board's
     /// small buttons. `p` itself when it is on a region or none is near.
-    pub(super) fn snap(&self, p: (f32, f32), reach: f32) -> (f32, f32) {
+    /// Only regions `live` accepts are reached for: a slot the screen leaves
+    /// blank (the classic MORE page's) has no hit area to snap onto.
+    pub(super) fn snap(&self, p: (f32, f32), reach: f32, live: impl Fn(u8) -> bool) -> (f32, f32) {
         if self.hit.is_empty() || self.region(Some(p)) != 0 {
             return p;
         }
@@ -161,10 +163,8 @@ impl Board {
                     continue;
                 }
                 let d = dx * dx + dy * dy;
-                if d <= step * step
-                    && self.hit[(y * 400 + x) as usize] != 0
-                    && best.is_none_or(|(b, _)| d < b)
-                {
+                let r = self.hit[(y * 400 + x) as usize];
+                if d <= step * step && r != 0 && live(r) && best.is_none_or(|(b, _)| d < b) {
                     best = Some((d, (x as f32 * 2.0 + 1.0, y as f32 * 2.0 + 1.0)));
                 }
             }
@@ -202,12 +202,40 @@ mod snap_tests {
         let b = board_with_button();
         // Canvas (200, 210) is on the button's left edge (x = 200); 18 canvas
         // pixels left of it is inside the reach, 30 is not.
+        let all = |_| true;
         assert_eq!(b.region(Some((182.0, 210.0))), 0);
-        let at = b.snap((182.0, 210.0), TOUCH_REACH);
+        let at = b.snap((182.0, 210.0), TOUCH_REACH, all);
         assert_eq!(b.region(Some(at)), 3);
-        assert_eq!(b.snap((170.0, 210.0), TOUCH_REACH), (170.0, 210.0));
+        assert_eq!(b.snap((170.0, 210.0), TOUCH_REACH, all), (170.0, 210.0));
         // On the button already: unchanged.
-        assert_eq!(b.snap((210.0, 210.0), TOUCH_REACH), (210.0, 210.0));
+        assert_eq!(b.snap((210.0, 210.0), TOUCH_REACH, all), (210.0, 210.0));
+    }
+
+    /// The classic MORE page's slots touch one another (the main board's
+    /// hit map), and a blank slot keeps its region there: a finger near it
+    /// lands on the offered slot beside it, or stays where it is.
+    #[test]
+    fn a_touch_never_snaps_onto_a_blank_slot() {
+        let mut hit = vec![0u8; 400 * 300];
+        // Slot 1 (blank) on rows 100..110, slot 2 (offered) on 110..120.
+        for y in 100..120 {
+            for x in 100..120 {
+                hit[y * 400 + x] = if y < 110 { 1 } else { 2 };
+            }
+        }
+        let b = Board {
+            hit,
+            ..Board::default()
+        };
+        let offered = |r: u8| r == 2;
+        // Left of the board, on slot 1's last row: slot 1 is nearest.
+        let p = (186.0, 218.0);
+        assert_eq!(b.region(Some(b.snap(p, TOUCH_REACH, |_| true))), 1);
+        assert_eq!(b.region(Some(b.snap(p, TOUCH_REACH, offered))), 2);
+        // Beside slot 1's top row, slot 2 is out of reach: no snap at all.
+        let top = (190.0, 200.0);
+        assert_eq!(b.region(Some(b.snap(top, TOUCH_REACH, |_| true))), 1);
+        assert_eq!(b.snap(top, TOUCH_REACH, offered), top);
     }
 }
 

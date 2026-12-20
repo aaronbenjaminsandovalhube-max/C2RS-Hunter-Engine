@@ -105,7 +105,14 @@ impl Scene for Menu {
         // the nearest one within reach.
         if input.touch_mode {
             if let (Some(p), Some(b)) = (self.cursor, self.pointed_board()) {
-                self.cursor = Some(b.snap(p, TOUCH_REACH));
+                let slots = self.more_page_buttons();
+                let live = |r: u8| {
+                    slots.as_ref().is_none_or(|s| {
+                        s.get(usize::from(r).wrapping_sub(1))
+                            .is_some_and(Option::is_some)
+                    })
+                };
+                self.cursor = Some(b.snap(p, TOUCH_REACH, live));
             }
         }
         let p = self.cursor;
@@ -310,5 +317,14 @@ impl Menu {
             Screen::Options => Some(&self.options),
             _ => None,
         }
+    }
+
+    /// The classic MORE page's buttons by slot (region 1 to 5) while it is
+    /// shown; `None` on any other board, whose every region is a button.
+    /// The page has the main board's hit map, but only the slots it fills
+    /// are buttons: a blank slot (and region 6) has no hit area.
+    fn more_page_buttons(&self) -> Option<[Option<super::actions::MenuEntry>; 5]> {
+        (self.screen == Screen::Main && self.more && self.kit.is_none())
+            .then(|| self.more_page_slots())
     }
 }

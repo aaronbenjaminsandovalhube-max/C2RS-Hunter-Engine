@@ -105,6 +105,12 @@ added. Existing input must keep producing the same bytes, so a failure means van
 | `c2-cook` `tests::model_textures_cook_unchanged_from_256` | the n3ds (128) and o3ds (64) cooked model texture | CI (synthetic) |
 | `c2-mods/tests/real_model_textures.rs` | every `.CAR`, `.3DF` and `.RSC` object and sprite of Carnivores 2 and Ice Age, and every character and area object, terrain tile set and sky of the phone APKs under `source/` | Local; `real_data_report.py` counts it |
 
+HD skins (HDTEX) are covered by: `c2-formats` `hd_skin` and `gltf::tests` (buckets, resampling, UVs, the unchanged
+car); `c2-core` `model::hd` (`from_mesh_hd`, `plan_texture_sides`: dimension, layer and memory limits and the
+downscale fallback); `c2-pc` `render::skins` and `render_skin_tests` (models of three sizes drawn in one frame; the
+last two need a wgpu adapter and are `#[ignore]`: `cargo test -p c2-pc --lib skin -- --include-ignored`); `c2-cook`
+`a_large_model_skin_cooks_to_each_profiles_size`.
+
 ```
 cd pc-ver
 cargo test -p c2-core --test texture_golden

@@ -12219,6 +12219,32 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   move) and the per-cascade bias were left alone: no evidence they contribute. Only the RT path and shadow casters
   are affected; non-RT shaders are untouched.
 
+## 2026-12-20 - HD model textures (HDTEX-1, HDTEX-2): design
+
+- **The skin travels beside the mesh.** `c2_formats::hd_skin::HdSkin` (a square 512 or 1024 RGBA8 picture and the
+  UVs of every face) is returned next to the `Car` by `gltf::car_from_glb_hd`. The `Car` is byte-identical to
+  `car_from_glb`'s, with its 256-wide texture, so the cooker, the consoles and every 256 path keep working. A PNG of
+  256 or less makes no skin. `Mesh` and `.CAR` are unchanged.
+- **Sizes are square buckets** (256, 512, 1024). A non-square or larger picture is resampled to the smallest
+  bucket that holds its longer side (area average; UVs are normalised, so a stretch is invisible). Alpha is forced
+  opaque, as the glTF faces are not cut out.
+- **`PreparedModel`** keeps its fields. `from_mesh` is untouched (256x256, byte-identical); `from_mesh_hd` swaps in
+  the skin and its UVs. The side is read from the texture length (`texture_side`).
+- **PC and Android renderer.** `ModelRenderer` builds one array per bucket only when a texture is not 256. Layers
+  stay the model's index: a map gives each its bucket and layer in it, and `draw` splits a batch into runs per
+  bucket. No shader change; with only 256 textures the renderer is the single-array one it was. HD buckets always
+  have mips; the 256 array keeps the platform default. A device that cannot take a size is handled by
+  `plan_texture_sides`: past `max_texture_dimension_2d` a texture drops to the largest bucket that fits, a bucket
+  past `max_texture_array_layers` sends later textures down one, and past the memory budget (512 MiB, 128 MiB on
+  Android, mips counted) the last of the largest drop first; one warning per renderer.
+- **Outlines** over models of different sizes bind each outlined model's own bucket.
+- **Menu relief** stays 256: it makes its own texture.
+- **VR (not native yet).** `c2-vr` has one 256 array. An HD skin is reduced to 256 there so it draws instead of
+  black; native sizes need Vulkan hardware to check.
+- **Cooker.** `model_texture` takes a square picture of any size and cooks it to the profile's side (never
+  enlarging); a 256 input takes the same box filter as before. The Wii U cook has no model-texture step. The pack
+  budget counts the cooked size (what the console loads); a skin over 256 is logged with its source size.
+
 ## 2026-12-21 - GL: the PCSS blocker search reads the shadow maps as floats
 - The GL backend could not build the ground pipeline: GLSL has no `textureLoad` from a depth texture, and the
   soft-shadow blocker search in `common.wgsl` used one. The shader is translated whole, so hunts failed with

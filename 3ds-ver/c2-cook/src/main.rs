@@ -26,7 +26,7 @@ use c2_net::PackIdentity;
 use c2_vfs::{MemBackend, Vfs};
 use cook::{cook_area, fit, font, phone_pictures, Cooker};
 #[cfg(test)]
-use cook::{downscale, square_middle, to_mono16};
+use cook::{downscale, model_texture_px, model_texture_side, square_middle, to_mono16};
 
 mod area_sounds;
 mod base_check;
@@ -1639,6 +1639,53 @@ mod tests {
     fn a_picture_past_the_consoles_ceiling_is_not_cooked() {
         assert!(square_middle(&rle_tga(4097, 4096)).is_none());
         assert!(square_middle(&rle_tga(64, 4)).is_some());
+    }
+
+    #[test]
+    fn a_large_model_skin_cooks_to_each_profiles_size() {
+        // A 1024 skin: opaque green with a clear block in the top left corner.
+        let mut skin = [10, 200, 30, 255].repeat(1024 * 1024);
+        for y in 0..512 {
+            for x in 0..512 {
+                skin[(y * 1024 + x) * 4 + 3] = 0;
+            }
+        }
+        for (profile, side) in [(N3DS.model_tex, 128), (O3DS.model_tex, 64)] {
+            let (px, got) = model_texture_px(&skin, profile);
+            assert_eq!(got, side);
+            assert_eq!(px.len(), side * side * 4);
+            assert_eq!(px[3], 0, "the clear corner stays clear");
+            let last = (side * side - 1) * 4;
+            assert_eq!(&px[last..last + 4], &[10, 200, 30, 255]);
+        }
+        // A 512 skin, and one that is not a power of two, reach the same sizes.
+        let mid = [1, 2, 3, 255].repeat(512 * 512);
+        assert_eq!(model_texture_px(&mid, 128).1, 128);
+        let odd = [1, 2, 3, 255].repeat(300 * 300);
+        let (px, side) = model_texture_px(&odd, 128);
+        assert_eq!((side, px.len()), (128, 128 * 128 * 4));
+        assert_eq!(&px[..4], &[1, 2, 3, 255]);
+    }
+
+    #[test]
+    fn a_small_texture_is_never_enlarged() {
+        let small = [9, 9, 9, 255].repeat(64 * 64);
+        assert_eq!(model_texture_px(&small, 128).1, 64);
+        // Not a square picture: read as the games' 256, as before.
+        assert_eq!(model_texture_side(&[0; 12]), 256);
+    }
+
+    #[test]
+    fn a_256_texture_goes_through_the_box_filter_alone() {
+        let px: Vec<u8> = (0..256 * 256 * 4).map(|i| (i * 7 % 251) as u8).collect();
+        assert_eq!(
+            model_texture_px(&px, 128).0,
+            downscale(&px, 256, 256, 128, 128)
+        );
+        assert_eq!(
+            model_texture_px(&px, 64).0,
+            downscale(&px, 256, 256, 64, 64)
+        );
     }
 
     #[test]

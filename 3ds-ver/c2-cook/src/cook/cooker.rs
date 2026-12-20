@@ -11,7 +11,7 @@ use c2_formats::cooked::{tile, write_texture, TexFormat};
 use c2_formats::limits::MAX_SOUND_BYTES;
 use c2_vfs::Vfs;
 
-use super::assets::{downscale, fit, to_mono16};
+use super::assets::{fit, model_texture_px, model_texture_side, to_mono16};
 use crate::Profile;
 
 /// Every other frame of each animation, timing kept (the engine blends
@@ -223,10 +223,15 @@ impl Cooker {
         self.picture(name, &fit(&px, w, h, 128, h / 2, 128, 128), 128, 128);
     }
 
-    /// A model texture (256x256 RGBA8) at the profile's size.
+    /// A model texture (a square RGBA8 picture: the games' 256x256, or an HD
+    /// skin up to 1024x1024) at the profile's size.
     pub(crate) fn model_texture(&mut self, name: String, rgba: &[u8]) {
-        let side = self.profile.model_tex.min(256);
-        let px = downscale(rgba, 256, 256, side, side);
+        let (px, side) = model_texture_px(rgba, self.profile.model_tex);
+        let src = model_texture_side(rgba);
+        if src > 256 {
+            // The pack keeps the profile's size; the source only costs build time.
+            eprintln!("  {name}: {src}x{src} skin cooked to {side}x{side}");
+        }
         self.picture(&name, &px, side, side);
     }
 }

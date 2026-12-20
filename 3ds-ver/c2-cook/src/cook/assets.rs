@@ -120,6 +120,31 @@ pub(crate) fn downscale(rgba: &[u8], w: usize, h: usize, nw: usize, nh: usize) -
     out
 }
 
+/// The side of a model texture: 256 (the games') unless `rgba` is a square
+/// picture of another size.
+pub(crate) fn model_texture_side(rgba: &[u8]) -> usize {
+    let side = (rgba.len() / 4).isqrt();
+    if side > 0 && side * side * 4 == rgba.len() {
+        side
+    } else {
+        256
+    }
+}
+
+/// A model texture of any square size at `profile` pixels a side (never
+/// enlarged), and that side. A 256x256 texture goes through the same
+/// box filter as always, so existing packs are byte-identical.
+pub(crate) fn model_texture_px(rgba: &[u8], profile: usize) -> (Vec<u8>, usize) {
+    let src = model_texture_side(rgba);
+    let side = profile.min(src);
+    let px = if src.is_multiple_of(side) {
+        downscale(rgba, src, src, side, side)
+    } else {
+        fit(rgba, src, src, side, side, side, side)
+    };
+    (px, side)
+}
+
 /// Area-averaged resize of an RGBA8 image to `nw` x `nh`, placed at the
 /// top left of a transparent `cw` x `ch` canvas (power-of-two for the GPU).
 pub(crate) fn fit(

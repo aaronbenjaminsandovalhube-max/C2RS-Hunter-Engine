@@ -11637,3 +11637,24 @@ Left out: a per-weapon stand-in (each scoped weapon with its own gun model). A r
 
 Status: checked by tests only (`held_weapons::tests`, including the original game's sniper against its rifle). A
 live check on a remote sniper holder, aiming and firing, is still open.
+
+## Android plays a PC game on the classic board
+
+Decision: the Android app starts a game that has the PC's menu pictures (`HUNTDAT/MENU/MENUM.TGA`) and no phone kit
+(`HUNTDAT/MOBILE`) on the PC's classic board, as the PC does, instead of locking it into the DHC OS terminal. The
+kit still decides first (`--mobile-menu`); only a game with neither keeps `--dhc-only`. The launcher's Android build
+check accepts a base with the PC menu pictures, so such an instance no longer needs the APK overlay.
+
+- Touch: the menus already read a touch as the mouse. A touch that misses a button lands on the nearest region within
+  14 canvas pixels (`Board::snap`), because the PC buttons are small for a finger. The board keeps its letterbox in
+  the existing landscape layout; there is no portrait layout.
+- Controller: the Android loop feeds the same pad pointer as the PC (`pad_cursor`: stick moves the arrow, A clicks, B is
+  Escape, + is Enter, D-pad scrolls and moves the focus). No new input path.
+- Advisory: the first start of the PC menu shows a notice (`--pc-menu-advisory FILE`) that the PC menu can be awkward
+  on a touch screen, with OK and "Don't show again". The second writes `pc-menu-advisory-hidden` in the app's files
+  folder. It closes with a tap or A / B.
+- Art: the player's own PC menu pictures are copied into the app's game folder or sent with Get from PC. They are
+  not in the APK or the repository.
+
+Status: host unit tests only (launch selection, advisory input, snap, launcher check) and a compile check for
+`aarch64-linux-android`. Not run on a phone.

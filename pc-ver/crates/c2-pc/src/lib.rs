@@ -1,6 +1,7 @@
 //! c2rs PC frontend: the game (`play`) plus model, area and hunt viewers.
 //! A library so the Android build (`android-ver/`) can host the same game.
 
+mod advisory;
 mod app;
 #[cfg(target_os = "android")]
 mod app_android;

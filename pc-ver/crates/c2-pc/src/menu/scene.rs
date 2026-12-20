@@ -101,6 +101,13 @@ impl Scene for Menu {
         } else {
             self.ui.gesture = Default::default();
         }
+        // A finger covers more than the board's small buttons: it lands on
+        // the nearest one within reach.
+        if input.touch_mode {
+            if let (Some(p), Some(b)) = (self.cursor, self.pointed_board()) {
+                self.cursor = Some(b.snap(p, TOUCH_REACH));
+            }
+        }
         let p = self.cursor;
         match self.screen {
             Screen::Register | Screen::Waiver | Screen::Delete if self.terminal_style() => {
@@ -283,5 +290,25 @@ impl Menu {
             self.draw_tranq_ask(&mut out);
         }
         out
+    }
+}
+
+impl Menu {
+    /// The board a pointer works on in the shown screen, when it is a
+    /// picture's (not the terminal's look, not the phone's setup).
+    fn pointed_board(&self) -> Option<&Board> {
+        if self.terminal_style() {
+            return None;
+        }
+        match self.screen {
+            Screen::Register => Some(&self.reg),
+            Screen::Waiver => Some(&self.waiver),
+            Screen::Delete => Some(&self.delete),
+            Screen::Main => Some(self.main_board()),
+            Screen::Quit => Some(&self.quit_board),
+            Screen::Setup if self.mobile.is_none() => Some(&self.setup),
+            Screen::Options => Some(&self.options),
+            _ => None,
+        }
     }
 }

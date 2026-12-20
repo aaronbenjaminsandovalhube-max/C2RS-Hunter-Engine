@@ -72,15 +72,7 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
         game.display()
     );
     let mut args: Vec<String> = vec!["play".into(), path_arg(&game)];
-    // A game with the phone's kit (`HUNTDAT/MOBILE`: built from a mobile
-    // APK, or any game with the UI-only overlay over it) has the phone's
-    // menus, and the player can still switch to the DHC OS terminal in the
-    // options. Without the kit a game is locked into the DHC OS menu.
-    if has_phone_kit(&game) {
-        args.push("--mobile-menu".into());
-    } else {
-        args.push("--dhc-only".into());
-    }
+    args.extend(menu_args(&game));
     args.extend(["--max-picks".into(), MAX_PICKS.to_string()]);
     let addons = root.join(ADDONS_DIR);
     if has_entries(&addons) {
@@ -112,10 +104,8 @@ pub fn instance_args(text: &str) -> Vec<String> {
     let mut args = dev_args(text);
     let game = args.get(1).filter(|a| !a.starts_with("--")).cloned();
     if args.first().map(String::as_str) == Some("play") {
-        match game {
-            Some(g) if has_phone_kit(Path::new(&g)) => args.push("--mobile-menu".into()),
-            Some(_) => args.push("--dhc-only".into()),
-            None => {}
+        if let Some(g) = game {
+            args.extend(menu_args(Path::new(&g)));
         }
         args.extend(["--max-picks".into(), MAX_PICKS.to_string()]);
     }
@@ -131,21 +121,72 @@ fn take_launch_args(root: &Path) -> Option<Vec<String>> {
     (!args.is_empty()).then_some(args)
 }
 
+/// Written in the files folder when the player chooses "Don't show again"
+/// on the advisory that comes before the PC menu (`--pc-menu-advisory`).
+/// Relative: the app's working folder is the files folder.
+pub const ADVISORY_HIDDEN_FILE: &str = "pc-menu-advisory-hidden";
+
+/// The menu a game at `game` is played with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MenuKind {
+    /// The phone's menus (`HUNTDAT/MOBILE`: built from a mobile APK, or any
+    /// game with the UI-only overlay over it). The player can still switch
+    /// to the DHC OS terminal in the options.
+    Phone,
+    /// The PC's classic board, drawn from the game's own menu pictures,
+    /// with touch and pad input as on the PC.
+    Pc,
+    /// A game with neither is locked into the DHC OS menu.
+    Dhc,
+}
+
+fn menu_kind(game: &Path) -> MenuKind {
+    if has_phone_kit(game) {
+        MenuKind::Phone
+    } else if has_pc_menu(game) {
+        MenuKind::Pc
+    } else {
+        MenuKind::Dhc
+    }
+}
+
+/// The `c2-pc` arguments that choose the menu of the game at `game`.
+fn menu_args(game: &Path) -> Vec<String> {
+    match menu_kind(game) {
+        MenuKind::Phone => vec!["--mobile-menu".into()],
+        // No flag: without `--dhc-only` or `--mobile-menu` the game starts
+        // on the classic board, as on the PC.
+        MenuKind::Pc => vec!["--pc-menu-advisory".into(), ADVISORY_HIDDEN_FILE.into()],
+        MenuKind::Dhc => vec!["--dhc-only".into()],
+    }
+}
+
+/// The entry of `dir` called `name`, in any case.
+fn child_ci(dir: &Path, name: &str) -> Option<PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
+        })
+}
+
+/// Whether `game` has the PC's main menu picture (`HUNTDAT/MENU/MENUM.TGA`,
+/// any case).
+fn has_pc_menu(game: &Path) -> bool {
+    child_ci(game, "HUNTDAT")
+        .and_then(|h| child_ci(&h, "MENU"))
+        .and_then(|m| child_ci(&m, "MENUM.TGA"))
+        .is_some_and(|f| f.is_file())
+}
+
 /// Whether `game` plays with the phone's kit: `HUNTDAT/MOBILE` (any case),
 /// or the marker of a game built from a mobile APK.
 fn has_phone_kit(game: &Path) -> bool {
-    let child = |dir: &Path, name: &str| {
-        std::fs::read_dir(dir)
-            .ok()?
-            .flatten()
-            .map(|e| e.path())
-            .find(|p| {
-                p.file_name()
-                    .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
-            })
-    };
-    child(game, "HUNTDAT")
-        .and_then(|h| child(&h, "MOBILE"))
+    child_ci(game, "HUNTDAT")
+        .and_then(|h| child_ci(&h, "MOBILE"))
         .is_some_and(|m| m.is_dir())
         || game.join(c2_mods::mobile_base::SOURCE_APK).is_file()
 }
@@ -427,6 +468,32 @@ mod tests {
         assert!(args.contains(&"--dhc-only".to_string()));
         assert!(!args.contains(&"--mobile-menu".to_string()));
         assert!(args.windows(2).any(|w| w == ["--max-picks", "8"]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_pc_game_with_its_menu_pictures_starts_on_the_classic_board() -> Result<()> {
+        let root = temp("pc-board");
+        let menu = root.join(GAME_DIR).join("huntdat").join("menu");
+        std::fs::create_dir_all(&menu)?;
+        std::fs::write(menu.join("menum.tga"), "x")?;
+        let game = root.join(GAME_DIR);
+        assert_eq!(menu_kind(&game), MenuKind::Pc);
+        let args = launch_args(&root)?;
+        assert!(!args.contains(&"--dhc-only".to_string()));
+        assert!(!args.contains(&"--mobile-menu".to_string()));
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["--pc-menu-advisory", ADVISORY_HIDDEN_FILE]));
+        // The launcher's choice is treated the same way.
+        let text = format!("play\n{}\n", game.display());
+        assert!(instance_args(&text).contains(&"--pc-menu-advisory".to_string()));
+        // The kit wins over the PC pictures; neither locks the DHC OS menu.
+        std::fs::create_dir_all(game.join("huntdat").join("mobile"))?;
+        assert_eq!(menu_kind(&game), MenuKind::Phone);
+        let none = temp("pc-none");
+        std::fs::create_dir_all(none.join("HUNTDAT").join("MENU"))?;
+        assert_eq!(menu_kind(&none), MenuKind::Dhc);
         Ok(())
     }
 

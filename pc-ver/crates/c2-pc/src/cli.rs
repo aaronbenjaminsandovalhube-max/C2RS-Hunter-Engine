@@ -1,6 +1,6 @@
 //! The `c2-pc` command line: `play` and the viewers and mod tools.
 
-use crate::{app, area_view, menu, mods_cli, save, scene};
+use crate::{advisory, app, area_view, menu, mods_cli, save, scene};
 use crate::{hands_edit, hunt_view, model_view, settings};
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -69,7 +69,8 @@ area:  WASD/QE move, drag to look, wheel = speed, Shift = fast, +/- view distanc
 play:  the menus; a hunt returns to them. --mod (repeatable) plays vanilla plus those add-on mods,
        combined into the data dir (see MERGE_REPORT.md there); --balance applies a balance file's
        prices and scores (see `c2-pc balance`); --menu-art GAME_DIR takes the menu frames from another
-       game (the original's, a mod's, Ice Age's); --mobile-menu the experimental
+       game (the original's, a mod's, Ice Age's); --pc-menu-advisory FILE a one-time touch advisory before the menus (hidden for good once FILE exists);
+       --mobile-menu the experimental
        mobile layout of the hunt setup; --dhc-only locks the menus to the DHC OS terminal
        (Advanced DHC OS UI, no switch to turn it off); --max-picks N at most N animals and N weapons per hunt;
        --offer-survival shows survival in the menus (always shown for a game built from an APK);
@@ -128,6 +129,7 @@ const VALUE_FLAGS: &[&str] = &[
     "survival",
     "survival-waves",
     "max-picks",
+    "pc-menu-advisory",
     // c2-pc mod species --combined BUILT_GAME_DIR.
     "combined",
     // c2-pc regress (started by c2-regress run).
@@ -1076,7 +1078,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             }
             let path = game_dir(&o, path)?;
             script_mods(&o, &path)?;
-            Box::new(move |g| {
+            let make_menu: scene::MakeScene = Box::new(move |g| {
                 let mut m = menu::Menu::new(g, &path, None)?;
                 if let Some(s) = &screen {
                     m.show(s)?;
@@ -1089,7 +1091,13 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                     m.script(g, s)?;
                 }
                 Ok(Box::new(m) as Box<dyn scene::Scene>)
-            })
+            });
+            // --pc-menu-advisory FILE: a one-time notice first (Android's
+            // PC menus), until "Don't show again" writes FILE.
+            match o.value("pc-menu-advisory") {
+                Some(f) => advisory::before(PathBuf::from(f), make_menu),
+                None => make_menu,
+            }
         }
         "area" => {
             let time = time_of_day(&o);

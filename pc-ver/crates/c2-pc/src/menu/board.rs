@@ -134,4 +134,66 @@ impl Board {
         }
         self.hit[(y as usize / 2) * 400 + x as usize / 2]
     }
+
+    /// Canvas point `p` moved onto the nearest region within `reach` canvas
+    /// pixels when it is on none: a finger covers more than the board's
+    /// small buttons. `p` itself when it is on a region or none is near.
+    pub(super) fn snap(&self, p: (f32, f32), reach: f32) -> (f32, f32) {
+        if self.hit.is_empty() || self.region(Some(p)) != 0 {
+            return p;
+        }
+        let step = reach.max(0.0) as i32 / 2;
+        let (cx, cy) = ((p.0 / 2.0).floor() as i32, (p.1 / 2.0).floor() as i32);
+        let mut best: Option<(i32, (f32, f32))> = None;
+        for dy in -step..=step {
+            for dx in -step..=step {
+                let (x, y) = (cx + dx, cy + dy);
+                if !(0..400).contains(&x) || !(0..300).contains(&y) {
+                    continue;
+                }
+                let d = dx * dx + dy * dy;
+                if d <= step * step
+                    && self.hit[(y * 400 + x) as usize] != 0
+                    && best.is_none_or(|(b, _)| d < b)
+                {
+                    best = Some((d, (x as f32 * 2.0 + 1.0, y as f32 * 2.0 + 1.0)));
+                }
+            }
+        }
+        best.map_or(p, |(_, at)| at)
+    }
+}
+
+/// How far, in canvas pixels, a touch reaches for a button it missed.
+pub(super) const TOUCH_REACH: f32 = 14.0;
+
+#[cfg(test)]
+mod snap_tests {
+    use super::*;
+
+    fn board_with_button() -> Board {
+        let mut hit = vec![0u8; 400 * 300];
+        // A button 20x10 hit-map pixels (40x20 canvas) at (100, 100).
+        for y in 100..110 {
+            for x in 100..120 {
+                hit[y * 400 + x] = 3;
+            }
+        }
+        Board {
+            hit,
+            ..Board::default()
+        }
+    }
+
+    #[test]
+    fn a_touch_just_outside_a_button_lands_on_it() {
+        let b = board_with_button();
+        // Canvas (200, 190) is on the button; 10 canvas pixels left is not.
+        assert_eq!(b.region(Some((190.0, 210.0))), 0);
+        let at = b.snap((190.0, 210.0), TOUCH_REACH);
+        assert_eq!(b.region(Some(at)), 3);
+        assert_eq!(b.snap((300.0, 210.0), TOUCH_REACH), (300.0, 210.0));
+        // On the button already: unchanged.
+        assert_eq!(b.snap((210.0, 210.0), TOUCH_REACH), (210.0, 210.0));
+    }
 }

@@ -17,7 +17,7 @@ use alloc::collections::BTreeMap;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use c2_formats::hands::{Hands, Part, Rule};
+use c2_formats::hands::{Grip, Hands, Part, Rule};
 use c2_formats::model::Mesh;
 
 /// The original hand rig: vertices per bone, in bone order (the sleeve,
@@ -154,6 +154,30 @@ pub fn toggle_piece(mesh: &Mesh, piece_of: &[u32], rules: &[Rule], piece: u32) -
     out
 }
 
+/// Where each original gun sits in a hand when shown held (a remote
+/// hunter's gun), by its file in `HUNTDAT/WEAPONS` (case ignored); none for
+/// a file the original game does not have, which holds as [`Grip::DEFAULT`]
+/// unless a `grip` rule says otherwise.
+///
+/// Measured from the models' ready poses (view-model space, `-z` ahead):
+/// the pistol's hands are at z -195 to -210 and y -54 to -69, so it is
+/// gripped at forward 200, up -60. The long guns' recognised hand is the
+/// fore-hand (z -315); the trigger hand is not marked in the model, so their
+/// grip point (forward 150, up -35) and every scale are ESTIMATES, taken from
+/// the pistol's float of about 30 units under the first fit and the long
+/// guns' length (about the hunter's height at 55%), and need an eyes-on
+/// check. The crossbow has no arms in its model: its grip is the middle of
+/// the stock, also an estimate.
+pub fn vanilla_grip(file: &str) -> Option<Grip> {
+    let (forward, up, scale) = match file.to_ascii_lowercase().as_str() {
+        "pistol.car" => (200, -60, 55),
+        "rifle.car" | "shotgun.car" | "dbsgun.car" => (150, -35, 45),
+        "x_bow.car" => (95, -25, 55),
+        _ => return None,
+    };
+    Some(Grip { forward, up, scale })
+}
+
 /// Which faces of a weapon model a gun-only view hides.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HandMask {
@@ -196,7 +220,7 @@ impl HandMask {
                 Rule::Drop(Part::Owner(o)) => owners.push(o),
                 Rule::Drop(Part::Piece(p)) => drop_pieces.push(p),
                 Rule::Keep(Part::Piece(p)) => keep_pieces.push(p),
-                Rule::Keep(Part::Owner(_)) | Rule::KeepAll | Rule::MenuArt => {}
+                Rule::Keep(Part::Owner(_)) | Rule::KeepAll | Rule::MenuArt | Rule::Grip(_) => {}
             }
         }
         owners.retain(|o| !rules.contains(&Rule::Keep(Part::Owner(*o))));
@@ -225,7 +249,8 @@ impl HandMask {
                 (by_bone || dropped) && !kept
             })
             .collect();
-        let source = match (rules.is_empty(), hands.len()) {
+        let only_grip = rules.iter().all(|r| matches!(r, Rule::Grip(_)));
+        let source = match (only_grip, hands.len()) {
             (false, _) => Source::Override,
             (true, 0) => Source::Unrecognised,
             (true, n) => Source::VanillaRig(n),

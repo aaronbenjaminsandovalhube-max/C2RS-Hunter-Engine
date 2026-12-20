@@ -7,16 +7,18 @@
 //! the armoury's and VR's (`c2_core::hands`: the original hand rig, or the
 //! game's `_HANDS.TXT` under the player's rules), so the figure's arms hold
 //! the gun alone. Each is posed once in its ready pose and placed at the
-//! figure's right hand by [`place`]. A view model is built for a camera, so its size
-//! and the grip point do not fit a hand: the constants below are the
-//! approximation, and need an eyes-on check against real models.
+//! figure's right hand by [`place`]. A view model is built for a camera, so
+//! its size and the grip point do not fit a hand: each gun has a [`Grip`]
+//! (a `grip` rule of `_HANDS.TXT` under the usual precedence, else the
+//! original gun's built-in value, else [`Grip::DEFAULT`]); the built-in
+//! values are estimates and need an eyes-on check against real models.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use c2_core::game::{weapon_anim, WeaponInfo};
 use c2_core::model::{pose_car, PreparedModel};
-use c2_formats::hands::Hands;
+use c2_formats::hands::{Grip, Hands};
 use c2_formats::res_txt::WeaponDef;
 use c2_multiplayer::hnet_proto::types::{Ref, WeaponState};
 use c2_multiplayer::rig::Hand;
@@ -26,14 +28,6 @@ use crate::area_view::find_file;
 use crate::gpu::Gpu;
 use crate::render::{Globals, GpuModel, Instance, ModelRenderer};
 
-/// A view model is drawn close to the camera and large; this brings it to
-/// the hand's size (the rig's units are the renderer's).
-pub const HELD_SCALE: f32 = 0.55;
-/// The wrist is this far along the weapon from the camera end (a view model
-/// runs along `-z`, away from the camera), and the weapon's origin is this
-/// far above it (both in the weapon's own units, before [`HELD_SCALE`]).
-pub const HELD_FORWARD: f32 = 150.0;
-pub const HELD_UP: f32 = -35.0;
 /// Object light, as the characters'.
 const LIGHT: f32 = 210.0 / 255.0;
 /// The gun a scoped weapon's hunter holds instead: the game's rifle, a
@@ -46,6 +40,8 @@ struct HeldModel {
     prepared: PreparedModel,
     /// The ready pose, in the view model's own space (`-z` ahead, `+y` up).
     pose: Vec<[f32; 3]>,
+    /// Where it sits in the hand.
+    grip: Grip,
 }
 
 /// One GPU model per hunter, with the weapon it was made for.
@@ -103,7 +99,7 @@ impl HeldWeapons {
             let Some(Some(m)) = self.models.get(idx) else {
                 continue;
             };
-            place(&m.pose, &h.hand, &mut self.scratch);
+            place(&m.pose, &h.hand, m.grip, &mut self.scratch);
             let entry = parts.1.entry(h.player);
             let model = match entry {
                 std::collections::btree_map::Entry::Occupied(o) if o.get().0 == idx => o.into_mut(),
@@ -153,7 +149,13 @@ fn held_model(dir: &Path, def: &WeaponDef, hands: &Hands) -> Option<HeldModel> {
             ..Default::default()
         });
     }
-    let car = crate::menu::arm_car(&find_file(dir, &info.file)?, hands)?;
+    let path = find_file(dir, &info.file)?;
+    let car = crate::menu::arm_car(&path, hands)?;
+    let id = c2_mods::recipe::sha256(&std::fs::read(&path).ok()?);
+    let grip = hands
+        .grip(&id)
+        .or_else(|| c2_core::hands::vanilla_grip(&info.file))
+        .unwrap_or(Grip::DEFAULT);
     let slot = info.anim_of(weapon_anim::FIRE).unwrap_or(weapon_anim::FIRE);
     // The mask drops faces only: the vertices, and so the pose, are the
     // model's.
@@ -161,6 +163,7 @@ fn held_model(dir: &Path, def: &WeaponDef, hands: &Hands) -> Option<HeldModel> {
     Some(HeldModel {
         prepared: PreparedModel::from_mesh(&car.mesh),
         pose,
+        grip,
     })
 }
 
@@ -188,9 +191,10 @@ pub fn holds(weapon: Ref, state: WeaponState, refs: &[Ref]) -> Option<usize> {
 }
 
 /// `pose` (a view model: `-z` ahead, `+y` up, `+x` to the side) put at
-/// `hand` in the figure's model space, scaled by [`HELD_SCALE`] with the
-/// grip at [`HELD_FORWARD`] and [`HELD_UP`], pointing along the arm.
-pub fn place(pose: &[[f32; 3]], hand: &Hand, out: &mut Vec<[f32; 3]>) {
+/// `hand` in the figure's model space, scaled and gripped as `grip` says,
+/// pointing along the arm.
+pub fn place(pose: &[[f32; 3]], hand: &Hand, grip: Grip, out: &mut Vec<[f32; 3]>) {
+    let (forward, up_by, scale) = (grip.forward as f32, grip.up as f32, grip.factor());
     let f = Vec3::from(hand.forward).normalize_or_zero();
     let f = if f == Vec3::ZERO { Vec3::X } else { f };
     let mut up = Vec3::Y - f * f.dot(Vec3::Y);
@@ -202,7 +206,7 @@ pub fn place(pose: &[[f32; 3]], hand: &Hand, out: &mut Vec<[f32; 3]>) {
     let base = Vec3::from(hand.pos);
     out.clear();
     out.extend(pose.iter().map(|v| {
-        let local = Vec3::new(v[0], v[1] - HELD_UP, -v[2] - HELD_FORWARD) * HELD_SCALE;
+        let local = Vec3::new(v[0], v[1] - up_by, -v[2] - forward) * scale;
         (base + right * local.x + up * local.y + f * local.z).to_array()
     }));
 }
@@ -225,19 +229,52 @@ mod tests {
     #[test]
     fn the_weapon_points_along_the_arm_from_the_hand() {
         let mut out = Vec::new();
-        place(
-            &[
-                [0.0, HELD_UP, -HELD_FORWARD],
-                [0.0, HELD_UP, -HELD_FORWARD - 100.0],
-            ],
-            &hand(),
-            &mut out,
-        );
+        let g = Grip::DEFAULT;
+        let (f, u) = (g.forward as f32, g.up as f32);
+        place(&[[0.0, u, -f], [0.0, u, -f - 100.0]], &hand(), g, &mut out);
         // The grip is at the wrist; 100 units of barrel run ahead (+x).
         assert!((Vec3::from(out[0]) - Vec3::from(hand().pos)).length() < 1e-4);
         let d = Vec3::from(out[1]) - Vec3::from(out[0]);
         assert!(
-            (d - Vec3::new(100.0 * HELD_SCALE, 0.0, 0.0)).length() < 1e-3,
+            (d - Vec3::new(100.0 * g.factor(), 0.0, 0.0)).length() < 1e-3,
+            "{d:?}"
+        );
+    }
+
+    #[test]
+    fn the_default_grip_is_the_first_fit() {
+        // The constants the held guns began with: 150 forward, 35 below,
+        // 0.55 times the view model's size.
+        assert_eq!(
+            Grip::DEFAULT,
+            Grip {
+                forward: 150,
+                up: -35,
+                scale: 55
+            }
+        );
+        assert_eq!(Grip::DEFAULT.factor(), 0.55);
+    }
+
+    #[test]
+    fn a_grip_moves_and_scales_the_gun() {
+        let g = Grip {
+            forward: 200,
+            up: -60,
+            scale: 100,
+        };
+        let mut out = Vec::new();
+        place(
+            &[[0.0, -60.0, -200.0], [3.0, -50.0, -300.0]],
+            &hand(),
+            g,
+            &mut out,
+        );
+        assert!((Vec3::from(out[0]) - Vec3::from(hand().pos)).length() < 1e-4);
+        // 100 along the barrel (+x), 10 up, 3 to the side, at full size.
+        let d = Vec3::from(out[1]) - Vec3::from(out[0]);
+        assert!(
+            (d.x - 100.0).abs() < 1e-3 && (d.y - 10.0).abs() < 1e-3,
             "{d:?}"
         );
     }
@@ -249,7 +286,7 @@ mod tests {
             pos: [0.0; 3],
             forward: [0.0, 1.0, 0.0],
         };
-        place(&[[1.0, 0.0, 0.0]], &up, &mut out);
+        place(&[[1.0, 0.0, 0.0]], &up, Grip::DEFAULT, &mut out);
         assert!(out[0].iter().all(|c| c.is_finite()));
     }
 
@@ -381,6 +418,47 @@ mod tests {
         let held = held_model(dir.path(), &sniper, &Hands::default()).unwrap();
         assert_eq!(held.prepared.faces.len(), rifle.prepared.faces.len());
         assert_eq!(held.pose.len(), rifle.pose.len());
+        assert_eq!(held.grip, rifle.grip, "held with the rifle's grip");
+        assert_eq!(
+            held.grip,
+            c2_core::hands::vanilla_grip("rifle.car").unwrap()
+        );
+    }
+
+    #[test]
+    fn a_grip_comes_from_the_rules_then_the_originals_then_the_default() {
+        let dir = Scratch::new("held-grip");
+        let mut gun = Mesh::default();
+        part(&mut gun, 0, &VANILLA_RIG);
+        part(&mut gun, 23, &[40]);
+        write_car(dir.path(), "PISTOL.CAR", gun.clone());
+        // Another file, with other content (rules are by content).
+        part(&mut gun, 24, &[10]);
+        write_car(dir.path(), "LEVER.CAR", gun);
+        let none = Hands::default();
+        let grip =
+            |file: &str, hands: &Hands| held_model(dir.path(), &def(file), hands).unwrap().grip;
+        // No data of its own: the old constants. An original gun: its own.
+        assert_eq!(grip("lever.car", &none), Grip::DEFAULT);
+        assert_eq!(
+            grip("pistol.car", &none),
+            c2_core::hands::vanilla_grip("pistol.car").unwrap()
+        );
+        assert_ne!(grip("pistol.car", &none), Grip::DEFAULT);
+        // A rule for the file's content wins over both.
+        let id = c2_mods::recipe::sha256(&std::fs::read(dir.path().join("PISTOL.CAR")).unwrap());
+        let over = Hands::parse(format!("model {id}\ngrip 120 -10 80\n").as_bytes());
+        let want = Grip {
+            forward: 120,
+            up: -10,
+            scale: 80,
+        };
+        assert_eq!(grip("pistol.car", &over), want);
+        assert_eq!(
+            grip("lever.car", &over),
+            Grip::DEFAULT,
+            "another file's rule"
+        );
     }
 
     #[test]

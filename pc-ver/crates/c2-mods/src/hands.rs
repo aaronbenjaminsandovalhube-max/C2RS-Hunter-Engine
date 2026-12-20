@@ -20,13 +20,58 @@
 //! menu_art = false   # true: the DHC armoury shows the menu picture
 //! drop_pieces = [3, 4]
 //! keep_pieces = [1]
+//! grip = { forward = 150, up = -35, scale = 55 }   # a gun held in a hand
 //! ```
+//!
+//! `grip` is where a gun sits in a hunter's hand when it is shown held (a
+//! remote hunter's gun in multiplayer; `c2_formats::hands::Grip`): the
+//! point of the model put at the hand (`forward` along the barrel from the
+//! camera end, `up` above the origin, both whole model units) and the
+//! size in percent of the view model's. A missing key keeps its value of
+//! the first fit (150, -35, 55); the whole key is left out to keep the
+//! game's value for the weapon. Out-of-range numbers (`Grip::LIMIT`,
+//! `Grip::SCALE`) are ignored when the rules are written.
 
-use c2_formats::hands::{Hands, Model, Part, Rule, PATH};
+use c2_formats::hands::{Grip, Hands, Model, Part, Rule, PATH};
 use c2_vfs::{MemBackend, Vfs};
 use serde::{Deserialize, Serialize};
 
 use crate::ModError;
+
+/// A recipe's grip for a weapon model; a missing key is [`Grip::DEFAULT`]'s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GripEntry {
+    pub forward: i32,
+    pub up: i32,
+    pub scale: u32,
+}
+
+impl Default for GripEntry {
+    fn default() -> Self {
+        Grip::DEFAULT.into()
+    }
+}
+
+impl From<Grip> for GripEntry {
+    fn from(g: Grip) -> Self {
+        GripEntry {
+            forward: g.forward,
+            up: g.up,
+            scale: g.scale,
+        }
+    }
+}
+
+impl From<GripEntry> for Grip {
+    fn from(g: GripEntry) -> Self {
+        Grip {
+            forward: g.forward,
+            up: g.up,
+            scale: g.scale,
+        }
+    }
+}
 
 /// One weapon model's rules.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +96,9 @@ pub struct ModelHands {
     pub drop_pieces: Vec<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub keep_pieces: Vec<u32>,
+    /// Where the gun sits in a hand when shown held; none: the game's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grip: Option<GripEntry>,
 }
 
 impl ModelHands {
@@ -64,6 +112,7 @@ impl ModelHands {
         for r in &m.rules {
             match *r {
                 Rule::KeepAll => h.keep_all = true,
+                Rule::Grip(g) => h.grip = Some(g.into()),
                 Rule::MenuArt => h.menu_art = true,
                 Rule::Drop(Part::Owner(o)) => h.drop_owners.push(o),
                 Rule::Keep(Part::Owner(o)) => h.keep_owners.push(o),
@@ -91,6 +140,12 @@ impl ModelHands {
         if self.menu_art {
             rules.push(Rule::MenuArt);
         }
+        rules.extend(
+            self.grip
+                .map(Grip::from)
+                .filter(Grip::valid)
+                .map(Rule::Grip),
+        );
         rules.extend(self.drop_owners.iter().map(|&o| Rule::Drop(Part::Owner(o))));
         rules.extend(self.drop_pieces.iter().map(|&p| Rule::Drop(Part::Piece(p))));
         rules.extend(self.keep_owners.iter().map(|&o| Rule::Keep(Part::Owner(o))));
@@ -111,6 +166,9 @@ impl ModelHands {
         }
         if self.menu_art {
             parts.push("shows the menu picture".to_string());
+        }
+        if let Some(g) = self.grip {
+            parts.push(format!("grips at {}, {}, {}%", g.forward, g.up, g.scale));
         }
         let count = |n: usize, what: &str, verb: &str| {
             (n > 0).then(|| format!("{verb} {n} {what}{}", if n == 1 { "" } else { "s" }))
@@ -191,6 +249,53 @@ mod tests {
             back.summary(),
             "ignores the recognised hands, hides 2 pieces, shows 1 piece"
         );
+    }
+
+    #[test]
+    fn a_recipe_grip_round_trips_and_wins_over_the_games() {
+        let h: ModelHands =
+            toml::from_str("model = \"sha256:aa\"\ngrip = { forward = 120, up = -10 }\n").unwrap();
+        let g = Grip {
+            forward: 120,
+            up: -10,
+            scale: 55,
+        };
+        assert_eq!(
+            h.grip.map(Grip::from),
+            Some(g),
+            "a missing key is the default's"
+        );
+        assert_eq!(ModelHands::from_model(&h.to_model()), h);
+        assert!(h.summary().contains("grips at 120, -10, 55%"));
+        // Over a game file with another grip for the model, the recipe's wins
+        // and the model keeps its other rules out of the game's entry.
+        let game = Hands::parse(b"model sha256:aa\ngrip 1 2 3\nkeep all\n");
+        let both = game.with_instance(&to_hands(&[h]));
+        assert_eq!(both.grip("sha256:aa"), Some(g));
+        assert!(both.from_instance("sha256:aa"));
+        // Out-of-range numbers are not written.
+        let bad = ModelHands {
+            grip: Some(GripEntry {
+                forward: 9999,
+                up: 0,
+                scale: 55,
+            }),
+            ..h_default()
+        };
+        assert_eq!(bad.to_model().rules, []);
+        // A recipe with no `grip` key leaves the game's value.
+        let none = ModelHands {
+            model: "sha256:aa".into(),
+            ..Default::default()
+        };
+        assert!(!toml::to_string(&none).unwrap().contains("grip"));
+    }
+
+    fn h_default() -> ModelHands {
+        ModelHands {
+            model: "sha256:aa".into(),
+            ..Default::default()
+        }
     }
 
     #[test]

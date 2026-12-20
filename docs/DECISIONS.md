@@ -11658,3 +11658,31 @@ check accepts a base with the PC menu pictures, so such an instance no longer ne
 
 Status: host unit tests only (launch selection, advisory input, snap, launcher check) and a compile check for
 `aarch64-linux-android`. Not run on a phone.
+
+## 2026-12-19 - Per-weapon grip for held guns
+
+Decision: where a held gun sits in a hand is a per-model `grip <forward> <up> <scale>` rule of `_HANDS.TXT`
+(`c2_formats::hands::Grip`, a `Rule`), keyed by the `.CAR`'s SHA-256 like every hand rule. `forward` and `up` are
+whole model units (along the barrel from the view model's camera end; above the model's origin), `scale` is a whole
+percent of the view model's size; the last line wins; offsets beyond 2000 or a scale outside 5-400 skip the line.
+Whole numbers keep `Rule` comparable and the file exact on a round trip. The recipe carries it as
+`grip = { forward, up, scale }` in `[[settings.hands]]` (`c2_mods::hands::GripEntry`; a missing key is the default's
+value, the whole key left out keeps the game's). Precedence is the hands rules' own: the mods', the player's
+`hands.txt`, the recipe's. `net/held_weapons.rs` takes the rule for the model, else the original gun's built-in grip
+(`c2_core::hands::vanilla_grip`, by file name), else `Grip::DEFAULT` (150, -35, 55%: the constants it began with). A
+scoped weapon, held as the rifle, takes the rifle's grip.
+
+Built-in values: the pistol is 200, -60, 55%, measured from its ready pose (the hand bones sit at z -195 to -210,
+y -54 to -69 in view-model space). The rifle, shotgun and dbsgun are 150, -35, 45% and the crossbow 95, -25, 55%:
+ESTIMATES. The long guns' recognised hand is the fore-hand and the trigger hand is not marked in the model, and the
+crossbow has no arms; the 45% size follows the report that the long guns were about the hunter's height at 55%. All
+need an eyes-on check in a live session.
+
+Preview surface: the held-in-hand preview with sliders belongs in the launcher's recipe hands screen
+(`recipe_edit/hands_*`), not in the `c2-pc` hands editor. The grip is a property the recipe author fixes for
+everyone who builds the recipe (as the hand rules are), and the launcher's screen is what writes
+`[[settings.hands]]`; `c2-pc`'s editor writes the player's own `hands.txt`, which the same rule already honours.
+Because the rule, the file and the recipe field are the same wherever it is edited, the preview can be added later
+without changing the format; editing a model's other rules keeps its `grip` rule in both editors.
+
+Left out: the preview UI itself.

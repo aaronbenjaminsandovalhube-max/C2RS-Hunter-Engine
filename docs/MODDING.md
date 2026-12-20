@@ -1492,7 +1492,16 @@ drop piece 4 7            ; hide these mesh pieces
 keep owner 5              ; show these bones' faces after all
 keep piece 2              ; show these pieces, whatever else says
 menu art                  ; the DHC armoury shows the menu picture, not the model
+grip 150 -35 55           ; held in a hand: forward, up (model units), size in percent
 ```
+
+`grip` places the gun in a remote hunter's hand in multiplayer: the point
+`forward` units along the barrel from the view model's camera end and `up`
+above its origin is put at the hand, drawn at the given percentage of the
+view model's size. Whole numbers; the last `grip` line wins; offsets
+within 2000 and sizes of 5 to 400 are read. The original guns have built-in
+values (`c2_core::hands::vanilla_grip`), a gun with neither is 150 -35 55,
+and a scoped weapon is held as the rifle, with the rifle's grip.
 
 A piece is a connected part of the mesh: faces that share a vertex, or
 have vertices at exactly the same place, numbered from 0 by their first
@@ -1555,6 +1564,7 @@ keep_all = false                            # ignore what was recognised
 drop_pieces = [3, 4]
 keep_pieces = [1]
 menu_art = false                            # true: the armoury shows the menu picture
+grip = { forward = 150, up = -35, scale = 55 }   # held in a hand; leave out for the game's
 drop_owners = []                            # bones, as `drop owner`
 keep_owners = []
 ```

@@ -8,7 +8,7 @@
 - devkitPro with devkitARM, libctru and citro3d (`$DEVKITPRO=/opt/devkitpro`;
   `picasso`, `3dsxtool`, `smdhtool` come with it)
 - Rust nightly with `rust-src` (`3ds-ver/rust-toolchain.toml` selects it;
-  tested with nightly 2026-10-16) and `cargo-3ds` (`cargo install cargo-3ds`)
+  pinned to nightly 2026-12-18) and `cargo-3ds` (`cargo install cargo-3ds`)
 - `libclang` (bindgen builds the citro3d bindings)
 - The rust3ds crates (`ctru-rs`, `ctru-sys`, `citro3d-sys`) come from git;
   `3ds-ver/Cargo.lock` pins the commits.

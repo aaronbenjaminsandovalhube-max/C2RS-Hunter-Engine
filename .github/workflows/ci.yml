@@ -141,7 +141,7 @@ jobs:
           git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; nightly selected below
         with:
-          toolchain: nightly
+          toolchain: nightly-2026-12-18 # pinned: nightly std 2026-12-19 and later fails to build for armv6k-nintendo-3ds
           components: rust-src
       - run: cargo build -p c2-formats --target armv6k-nintendo-3ds -Z build-std=std,panic_abort
 

@@ -1,4 +1,5 @@
-# The 3DS target needs nightly (build-std). Tested with nightly 2026-10-16.
+# The 3DS target needs nightly (build-std). Pinned to 2026-12-18: std from 2026-12-19 on fails to build
+# for armv6k-nintendo-3ds (`exit_code` missing on `wait_status::ExitStatus`). Unpin once upstream is fixed.
 [toolchain]
-channel = "nightly"
+channel = "nightly-2026-12-18"
 components = ["rust-src"]

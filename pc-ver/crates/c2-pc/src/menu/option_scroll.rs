@@ -68,7 +68,10 @@ pub(super) fn hidden_in_hunt(o: &Opt) -> bool {
 /// The rows RT MODE covers (`crate::rt`): hidden, not greyed out, while it is
 /// on. Their saved values are never written by RT MODE.
 fn is_rt_covered_row(name: &str) -> bool {
-    matches!(name, "Sun and moon glow" | "Sun through fog")
+    matches!(
+        name,
+        "Sun and moon glow" | "Sun through fog" | super::options::SHADOWS
+    )
 }
 
 /// [`shown`] for a Play Vanilla session (`classic`) or not.
@@ -84,6 +87,7 @@ pub(super) fn shown_in(opts: &[Opt], pc: &PcSettings, classic: bool, in_hunt: bo
                     && !(*n == ADVANCED_DHC_UI && pc.dhc_terminal == 0)
                     && !(is_rt_covered_row(n) && crate::rt::hides_covered_rows(pc))
             }
+            Opt::Toggle(n, ..) => !(is_rt_covered_row(n) && crate::rt::hides_covered_rows(pc)),
             Opt::GetFromPc => cfg!(target_os = "android"),
             _ => true,
         })
@@ -281,7 +285,7 @@ mod tests {
     fn names(rows: &[Opt]) -> Vec<&'static str> {
         rows.iter()
             .filter_map(|o| match o {
-                Opt::PcToggle(n, _) | Opt::PcSlider(n, _) => Some(*n),
+                Opt::PcToggle(n, _) | Opt::PcSlider(n, _) | Opt::Toggle(n, ..) => Some(*n),
                 _ => None,
             })
             .collect()
@@ -289,7 +293,7 @@ mod tests {
 
     #[test]
     fn rt_mode_hides_the_rows_it_covers_and_only_while_on() {
-        let covered = ["Sun and moon glow", "Sun through fog"];
+        let covered = ["Sun and moon glow", "Sun through fog", "3D shadows"];
         let off = PcSettings::default();
         let on = PcSettings {
             rt_mode: 1,
@@ -304,8 +308,11 @@ mod tests {
         // The rest of the modern graphics stays, and RT MODE has no row.
         assert!(shown.contains(&"Animated waves"));
         assert!(!shown.iter().any(|n| n.contains("RT")));
-        // The hidden row's value is untouched in the settings.
+        // The hidden rows' values are untouched in the settings.
         assert_eq!(on.modern_sky_glow, 1);
+        // A settings file saved with RT MODE on and the glow set loads as it was.
+        let saved = PcSettings::parse("rt_mode = 1\nmodern_sky_glow = 1\n");
+        assert_eq!((saved.rt_mode, saved.modern_sky_glow), (1, 1));
     }
 
     #[test]

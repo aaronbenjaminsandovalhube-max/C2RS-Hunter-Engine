@@ -32,7 +32,7 @@ pub fn active(pc: &PcSettings, backend_ok: bool) -> bool {
     pc.rt_mode != 0 && backend_ok
 }
 
-/// Whether the menus hide the rows RT MODE covers (Sun and moon glow, Sun
+/// Whether the menus hide the rows RT MODE covers (3D shadows, Sun and moon glow, Sun
 /// through fog): the setting is on and the platform runs it. The backend is
 /// not known to a menu, so on GL the rows are hidden although RT MODE is
 /// refused; their saved values are kept either way.

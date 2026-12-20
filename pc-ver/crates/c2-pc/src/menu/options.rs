@@ -133,7 +133,7 @@ pub(super) const MODERN_GRAPHICS: &str = "Modern graphics";
 
 /// The original's "3D shadows": animals' and the hunter's body's, kept in
 /// the hunter's save.
-const SHADOWS: &str = "3D shadows";
+pub(super) const SHADOWS: &str = "3D shadows";
 
 /// The Android-only Resolution row (the phone scales the frame up).
 pub const RESOLUTION: &str = "Resolution";

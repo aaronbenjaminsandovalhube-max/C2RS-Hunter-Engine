@@ -237,6 +237,27 @@ mod snap_tests {
         assert_eq!(b.region(Some(b.snap(top, TOUCH_REACH, |_| true))), 1);
         assert_eq!(b.snap(top, TOUCH_REACH, offered), top);
     }
+
+    /// The statistics header (region 6) is a button of the main board, but
+    /// the classic MORE page has five slots only: a finger beside it never
+    /// reaches for region 6 there, and does on the main board.
+    #[test]
+    fn a_touch_reaches_the_statistics_header_only_on_the_main_board() {
+        let mut hit = vec![0u8; 400 * 300];
+        for y in 0..20 {
+            for x in 300..390 {
+                hit[y * 400 + x] = 6;
+            }
+        }
+        let b = Board {
+            hit,
+            ..Board::default()
+        };
+        let p = (590.0, 20.0);
+        let page_slots = |r: u8| (1..=5).contains(&r);
+        assert_eq!(b.region(Some(b.snap(p, TOUCH_REACH, |_| true))), 6);
+        assert_eq!(b.snap(p, TOUCH_REACH, page_slots), p);
+    }
 }
 
 /// The classic MORE page (`patch.rs`): the main board's art with every

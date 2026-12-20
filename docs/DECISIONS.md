@@ -11729,3 +11729,15 @@ main board.
   board that opens the missions screen directly.
 - **Hardcore Hunt on the classic board** needs the terminal look's entry, which replaces this board once signed in; the
   slot is wired (it opens the hunt setup with the ruleset on) and follows the offer. The kit's MORE page is unchanged.
+
+## 2026-12-19 - The statistics panel already ships; its wording is split out and tested
+
+- **Finding.** The panel of the statistics mock (LAST HUNT and OVERALL under the NAME, ACCOUNT and STATISTICS
+  headers) is the original `MENUS` picture with the figures drawn over it. It already works: region 6 toggles it on
+  the classic board (including the relettered MORE board, via `stats_more`), and the phone kit shows it on its MORE
+  page, where the kit's main board has no statistics button. No new art, region or button was added.
+- **Data.** The hunter's save already holds both blocks (`TStats`: path, time, shots, success, for the last hunt
+  and overall) and the rank; the records beside them come from `trophy0N.rec`. A new hunter's empty save shows zeros.
+- **Change.** The wording (units, clock, rank) moved from `draw_main` into `menu/stats_panel.rs` with tests. The
+  classic MORE page has five slots only, so region 6 is not a touch target there; a test pins that `Board::snap`
+  does not reach for it.

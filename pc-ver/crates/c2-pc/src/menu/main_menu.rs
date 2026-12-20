@@ -277,29 +277,8 @@ impl Menu {
         // The panel: the PC's at the right edge, the phone's wider.
         let (sx, sw) = if kit { (548.0, 252.0) } else { (612.0, 186.0) };
         let us = p.options.sys != 0;
-        let rank = ["Beginner", "Advanced", "Expert"]
-            .get(p.rank.clamp(0, 2) as usize)
-            .copied()
-            .unwrap_or("");
-        for (y0, st, extra) in [
-            (74.0, &p.last, None),
-            (204.0, &p.total, Some(format!("Rank: {rank}"))),
-        ] {
-            // `path` is in half metres (distance / 128 units).
-            let metres = st.path * 2.0;
-            let path = if us {
-                format!("{:.2} mi", metres / 1609.3)
-            } else {
-                format!("{:.2} km", metres / 1000.0)
-            };
-            let t = st.time.max(0.0) as i32;
-            let lines = [
-                format!("Path: {path}"),
-                format!("Time: {}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60),
-                format!("Shots: {}", st.shots_made),
-                format!("Success: {}", st.success),
-            ];
-            for (i, l) in lines.iter().chain(extra.iter()).enumerate() {
+        for (y0, lines) in super::stats_panel::panel_blocks(&p.last, &p.total, p.rank, us) {
+            for (i, l) in lines.iter().enumerate() {
                 self.text(out, sx, y0 + i as f32 * 18.0, 12.0, SAND, l);
             }
         }

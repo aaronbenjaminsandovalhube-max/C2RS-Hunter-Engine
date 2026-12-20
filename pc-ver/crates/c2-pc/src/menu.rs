@@ -56,6 +56,7 @@ mod scene;
 mod settings_tests;
 mod setup;
 mod specimens;
+mod stats_panel;
 mod terminal;
 mod tranq_ask;
 pub(crate) use options::{CONTROLS_LIST, DHC_THEME, KILL_CARD, THEME_NAMES};

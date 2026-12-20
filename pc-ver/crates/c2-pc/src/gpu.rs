@@ -430,6 +430,18 @@ impl Gpu {
         self.texture_array_with(label, width, height, layers, world_mips())
     }
 
+    /// [`Gpu::texture_array`] with or without mip levels, as asked.
+    pub fn texture_array_mips(
+        &self,
+        label: &str,
+        width: u32,
+        height: u32,
+        layers: &[&[u8]],
+        mips: bool,
+    ) -> wgpu::TextureView {
+        self.texture_array_with(label, width, height, layers, mips)
+    }
+
     fn texture_array_with(
         &self,
         label: &str,

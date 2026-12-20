@@ -946,6 +946,8 @@ pub struct ModelRenderer {
     outline: Option<outline::OutlinePipelines>,
     tex_layout: wgpu::BindGroupLayout,
     textures: wgpu::BindGroup,
+    /// Textures in more than one size (HD skins); `None`: the one 256 array.
+    skins: Option<skins::Skins>,
     instances: wgpu::Buffer,
     capacity: usize,
     shadow_instances: Option<[wgpu::Buffer; shadow_map::CASCADES]>,
@@ -1075,7 +1077,9 @@ const INSTANCE_ATTRS: [wgpu::VertexAttribute; 5] =
     wgpu::vertex_attr_array![3 => Float32x3, 4 => Float32, 5 => Float32, 6 => Uint32, 7 => Float32];
 
 impl ModelRenderer {
-    /// `textures`: one 256x256 RGBA8 texture per model, indexed by `Instance::layer`.
+    /// `textures`: one RGBA8 texture per model, indexed by `Instance::layer`:
+    /// 256x256, or for an HD skin a square 512 or 1024 one (smaller on a
+    /// device that cannot hold it).
     pub fn new(gpu: &Gpu, globals: &Globals, textures: &[&[u8]]) -> Self {
         Self::with_entry(gpu, globals, textures, "vs", &[])
     }
@@ -1159,8 +1163,6 @@ impl ModelRenderer {
         ground: &[u8],
         cull_mode: Option<wgpu::Face>,
     ) -> Self {
-        let size = MODEL_TEXTURE_SIZE as u32;
-        let view = gpu.world_texture_array("model textures", size, size, textures);
         let [t0, t1] = texture_entries(0);
         let tex_layout = gpu
             .device
@@ -1181,24 +1183,35 @@ impl ModelRenderer {
             ground,
         );
         let sampler = gpu.sampler(crate::gpu::world_linear(), false);
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("model tex"),
-            layout: &tex_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&ground),
-                },
-            ],
-        });
+        let make_group = |view: &wgpu::TextureView| {
+            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("model tex"),
+                layout: &tex_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&ground),
+                    },
+                ],
+            })
+        };
+        // The games' 256 array, unless a skin needs more than one size.
+        let mut skins = skins::Skins::new(gpu, textures, make_group);
+        let group = match skins.as_mut().and_then(|s| s.groups[0].take()) {
+            Some(g) => g,
+            None => {
+                let size = MODEL_TEXTURE_SIZE as u32;
+                make_group(&gpu.world_texture_array("model textures", size, size, textures))
+            }
+        };
         let layout = pipeline_layout(gpu, "model", &[&globals.layout, &tex_layout]);
         let module = model_shader(gpu);
         let buffers = model_buffers();
@@ -1257,11 +1270,21 @@ impl ModelRenderer {
             outline: None,
             tex_layout,
             textures: group,
+            skins,
             instances,
             capacity,
             shadow_instances: None,
             shadow_capacity: [0; shadow_map::CASCADES],
         }
+    }
+
+    /// The bind group of texture size `bucket` (0: the games' 256).
+    fn group(&self, bucket: usize) -> &wgpu::BindGroup {
+        self.skins
+            .as_ref()
+            .and_then(|s| s.groups.get(bucket))
+            .and_then(Option::as_ref)
+            .unwrap_or(&self.textures)
     }
 
     fn instance_buffer(gpu: &Gpu, n: usize) -> wgpu::Buffer {
@@ -1339,13 +1362,31 @@ impl ModelRenderer {
             return;
         };
         let mut at = 0;
+        let mut local: Vec<Instance> = Vec::new();
         for (_, inst) in batches {
+            let mut inst: &[Instance] = inst;
+            if let Some(sk) = &self.skins {
+                // Each model's layer within its size's array.
+                local.clear();
+                local.extend(inst.iter().map(|i| Instance {
+                    layer: sk.local_layer(i.layer),
+                    ..*i
+                }));
+                inst = &local;
+            }
             let bytes: &[u8] = bytemuck::cast_slice(inst);
             dst.slice(at..at + bytes.len()).copy_from_slice(bytes);
             at += bytes.len();
         }
         // The outlines' copies after every batch's instances.
         for &(_, tint, base) in &outlined {
+            let base = match &self.skins {
+                Some(sk) => Instance {
+                    layer: sk.local_layer(base.layer),
+                    ..base
+                },
+                None => base,
+            };
             let copies = outline::copies(base, tint);
             let bytes: &[u8] = bytemuck::cast_slice(&copies);
             dst.slice(at..at + bytes.len()).copy_from_slice(bytes);
@@ -1376,7 +1417,13 @@ impl ModelRenderer {
         }
         if let (Some(o), false) = (&self.outline, outlined.is_empty()) {
             let which: Vec<usize> = outlined.iter().map(|&(b, ..)| b).collect();
-            o.draw(pass, batches, &which, plain as u32);
+            let sizes: Vec<usize> = match &self.skins {
+                Some(sk) => outlined.iter().map(|&(.., i)| sk.slot(i.layer).0).collect(),
+                None => Vec::new(),
+            };
+            o.draw(pass, batches, &which, plain as u32, |k| {
+                self.skins.as_ref().map(|_| self.group(sizes[k]))
+            });
         }
         for (pipe, phase) in [(&self.opaque, 0), (&self.cutout, 1), (&self.blend, 2)] {
             pass.set_pipeline(pipe);
@@ -1390,7 +1437,16 @@ impl ModelRenderer {
                 };
                 if !range.is_empty() && n > 0 {
                     pass.set_vertex_buffer(0, m.vbuf.slice(..));
-                    pass.draw(range, first..first + n);
+                    match &self.skins {
+                        // A run of instances per texture size.
+                        Some(sk) => {
+                            for (bucket, r) in sk.runs(inst) {
+                                pass.set_bind_group(1, self.group(bucket), &[]);
+                                pass.draw(range.clone(), first + r.start..first + r.end);
+                            }
+                        }
+                        None => pass.draw(range, first..first + n),
+                    }
                 }
                 first += n;
             }
@@ -1402,6 +1458,7 @@ mod frustum;
 pub use frustum::Frustum;
 mod outline;
 mod shadow;
+mod skins;
 pub use shadow::ShadowRenderer;
 pub mod terrain;
 pub use terrain::TerrainRenderer;
@@ -1441,6 +1498,10 @@ mod shader_tests;
 #[cfg(test)]
 #[path = "render_shadow_tests.rs"]
 mod shadow_tests;
+
+#[cfg(test)]
+#[path = "render_skin_tests.rs"]
+mod skin_tests;
 
 mod sky;
 pub use sky::SkyRenderer;

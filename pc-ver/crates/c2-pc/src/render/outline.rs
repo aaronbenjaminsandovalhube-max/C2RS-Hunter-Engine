@@ -63,12 +63,15 @@ pub(super) fn copies(base: Instance, tint: Outline) -> [Instance; DIRECTIONS] {
 impl OutlinePipelines {
     /// Draws the outlines: `outlined[k]` names a batch, whose copies start
     /// at instance `first + k * DIRECTIONS`. Blended faces leave no rim.
-    pub(super) fn draw(
+    /// `texture(k)`: the texture bind group of outline `k`, when the models
+    /// have textures of more than one size; `None` keeps the one bound.
+    pub(super) fn draw<'a>(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         batches: &[(&GpuModel, &[Instance])],
         outlined: &[usize],
         first: u32,
+        texture: impl Fn(usize) -> Option<&'a wgpu::BindGroup>,
     ) {
         for (pipe, cutout) in [(&self.solid, false), (&self.cutout, true)] {
             pass.set_pipeline(pipe);
@@ -85,6 +88,9 @@ impl OutlinePipelines {
                     continue;
                 }
                 let at = first + (k * DIRECTIONS) as u32;
+                if let Some(g) = texture(k) {
+                    pass.set_bind_group(1, g, &[]);
+                }
                 pass.set_vertex_buffer(0, m.vbuf.slice(..));
                 pass.draw(range, at..at + DIRECTIONS as u32);
             }

@@ -82,6 +82,13 @@ impl Animals {
                 Some(p) if p.texture_rgba.len() == size => {
                     texels.extend_from_slice(&p.texture_rgba)
                 }
+                // An HD skin: the headset's one array is 256 (HDTEX), so the
+                // skin is drawn at that size rather than as a black model.
+                Some(p) if p.texture_side() > MODEL_TEXTURE_SIZE => {
+                    let mut small = (*p).clone();
+                    small.reduce_texture(MODEL_TEXTURE_SIZE);
+                    texels.extend_from_slice(&small.texture_rgba)
+                }
                 _ => texels.resize(texels.len() + size, 0),
             }
             faces.push(m.map(|p| {

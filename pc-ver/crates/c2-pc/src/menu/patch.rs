@@ -1,7 +1,8 @@
-//! The classic main board's button lettering, changed in memory: OPTIONS
-//! becomes MORE on the main board, and the MORE page is the same board with
-//! its five buttons relettered (OPTIONS, SURVIVAL, HARDCORE HUNT, MISSIONS,
-//! GO BACK; [`PAGE_TEXT`]).
+//! The classic main board's button lettering, changed in memory. When MORE
+//! is offered, OPTIONS becomes MORE on the main board and the other four
+//! buttons are lettered in the same face (HUNT, TROPHY, CREDITS, QUIT), and
+//! the MORE page is the same board with its five buttons relettered
+//! (OPTIONS, SURVIVAL, HARDCORE HUNT, MISSIONS, GO BACK; [`PAGE_TEXT`]).
 //!
 //! The board is baked art (`MENUM`, `MENUM_ON`, `MENUS`, 800x600) with a hit
 //! map (`MAIN_MAP.RAW`, regions 1 to 5 = hunt, options, trophy, credits,
@@ -180,7 +181,7 @@ pub(super) fn prepare(dir: &Path, incompatible: bool) -> Option<Patch> {
     let hit = std::fs::read(find_file(dir, "MAIN_MAP.RAW")?)
         .ok()
         .filter(|h| h.len() == W / 2 * (H / 2))?;
-    let mut art = Art {
+    let art = Art {
         idle: rgba("MENUM.TGA")?,
         hover: rgba("MENUM_ON.TGA")?,
         stats: rgba("MENUS.TGA")?,
@@ -188,7 +189,6 @@ pub(super) fn prepare(dir: &Path, incompatible: bool) -> Option<Patch> {
     let page = build_page(&art.idle, &art.hover, &hit)?;
     let mut plain = None;
     if incompatible {
-        // Relabelled first, so the MORE board is made from the same art.
         let mut relabelled = art.clone();
         if stamp_wording(
             &mut relabelled,
@@ -198,15 +198,52 @@ pub(super) fn prepare(dir: &Path, incompatible: bool) -> Option<Patch> {
         )
         .is_some()
         {
-            art = relabelled.clone();
             plain = Some(relabelled);
         }
     }
-    let main = match replace_options(&mut art, &hit) {
-        Some(()) => Prepared::Patched(art),
+    let main = match lettered_main(&art, &hit, incompatible).or_else(|| {
+        // Only MORE: the fallback when a sibling button will not letter.
+        let mut only_more = plain.clone().unwrap_or_else(|| art.clone());
+        replace_options(&mut only_more, &hit).map(|()| only_more)
+    }) {
+        Some(main) => Prepared::Patched(main),
         None => Prepared::Badge(button_box(&hit, REGION)?.0.rect()),
     };
     Some(Patch { main, page, plain })
+}
+
+/// The main board when MORE replaces OPTIONS: OPTIONS lettered MORE, and
+/// HUNT, TROPHY, the fourth button (CREDITS, or INCOMPATIBLE where the
+/// Dinopedia cannot run) and QUIT lettered in the same face, so the five
+/// align. `None` (the art untouched) unless all five letter.
+fn lettered_main(art: &Art, hit: &[u8], incompatible: bool) -> Option<Art> {
+    let fourth = if incompatible {
+        INCOMPATIBLE_TEXT
+    } else {
+        w::CREDITS
+    };
+    let labels = [
+        (REGION, w::MORE),
+        (1, w::HUNT),
+        (3, w::TROPHY),
+        (INCOMPATIBLE_REGION, fourth),
+        (5, w::QUIT),
+    ];
+    // One face for all five: OPTIONS' size and offset (its own ink is the
+    // vanilla cap height; QUIT's tail would otherwise enlarge its label),
+    // condensed to the smallest size that fits every label, so the longest
+    // wording (INCOMPATIBLE) sets the size for all of them.
+    let font = font()?;
+    let mut m = metrics(&font, &plan(&art.idle, &art.hover, hit, REGION)?)?;
+    for (region, text) in labels {
+        let p = plan(&art.idle, &art.hover, hit, region)?;
+        m.size = m.size.min(fit_size(&font, &p, text, m.size));
+    }
+    let mut main = art.clone();
+    for (region, text) in labels {
+        stamp_wording_with(&mut main, hit, region, text, Some(m))?;
+    }
+    Some(main)
 }
 
 /// Replaces the OPTIONS wording on all three pictures with MORE. `None`
@@ -219,13 +256,27 @@ pub(super) fn replace_options(art: &mut Art, hit: &[u8]) -> Option<()> {
 /// `None` (the art untouched) when the button cannot be read with confidence
 /// or the wording does not fit its plate.
 fn stamp_wording(art: &mut Art, hit: &[u8], region: u8, text: &str) -> Option<()> {
+    stamp_wording_with(art, hit, region, text, None)
+}
+
+/// [`stamp_wording`] at the given metrics (`None`: the plate's own).
+fn stamp_wording_with(
+    art: &mut Art,
+    hit: &[u8],
+    region: u8,
+    text: &str,
+    m: Option<Metrics>,
+) -> Option<()> {
     let full = W * H * 4;
     if art.idle.len() != full || art.hover.len() != full || art.stats.len() != full {
         return None;
     }
     let plan = plan(&art.idle, &art.hover, hit, region)?;
     let font = font()?;
-    let cov = lettering(&font, &plan, text)?;
+    let cov = match m {
+        Some(m) => lettering_with(&font, &plan, text, m)?,
+        None => lettering(&font, &plan, text)?,
+    };
     let (mut idle, mut hover, mut stats) = (art.idle.clone(), art.hover.clone(), art.stats.clone());
     for img in [&mut idle, &mut hover, &mut stats] {
         erase(img, plan.erase, plan.strip);
@@ -568,40 +619,80 @@ struct Coverage {
 /// `text` in the face, as tall as the old wording's capitals, aligned as
 /// they were (left beside a medallion, else centred), and condensed in size
 /// to fit the room inside the plate border when it is longer.
+/// Where a button's lettering goes: its size, and its centre's offset from
+/// the plate's centre.
+#[derive(Clone, Copy, Debug)]
+struct Metrics {
+    size: f32,
+    dy: f32,
+}
+
+/// The cap height of `font` at `size` px.
+fn cap_height(font: &FontRef, size: f32) -> Option<f32> {
+    let g = font
+        .glyph_id('M')
+        .with_scale_and_position(size, point(0.0, 0.0));
+    font.outline_glyph(g).map(|o| o.px_bounds().height())
+}
+
+/// The metrics the plate's own wording gives: the size from its ink's
+/// height, the offset from the ink's centre.
+fn metrics(font: &FontRef, plan: &Plan) -> Option<Metrics> {
+    let size = plan.text.h() as f32 * CAP_SCALE * 100.0 / cap_height(font, 100.0)?.max(1.0);
+    let dy =
+        (plan.text.y0 + plan.text.y1) as f32 / 2.0 - (plan.button.y0 + plan.button.y1) as f32 / 2.0;
+    Some(Metrics { size, dy })
+}
+
 fn lettering(font: &FontRef, plan: &Plan, text: &str) -> Option<Coverage> {
-    let cap = |size: f32| {
-        let g = font
-            .glyph_id('M')
-            .with_scale_and_position(size, point(0.0, 0.0));
-        font.outline_glyph(g).map(|o| o.px_bounds().height())
-    };
-    let mut size = plan.text.h() as f32 * CAP_SCALE * 100.0 / cap(100.0)?.max(1.0);
+    lettering_with(font, plan, text, metrics(font, plan)?)
+}
+
+/// The span a label may take inside its plate: `(left, hi)`, inclusive.
+fn room(plan: &Plan) -> (usize, usize) {
     let left = if plan.medallion {
         plan.text.x0
     } else {
         plan.lo
     };
-    let hi = plan.hi.saturating_sub(FIT_MARGIN).max(left + 1);
-    let room = (hi - left) as f32;
+    (left, plan.hi.saturating_sub(FIT_MARGIN).max(left + 1))
+}
+
+/// The advance width of `text` at `size` px, with the letter spacing.
+fn width_at(font: &FontRef, text: &str, size: f32) -> f32 {
     let n = text.chars().count().saturating_sub(1) as f32;
-    let width = |size: f32| {
-        let sf = font.as_scaled(PxScale::from(size));
-        let adv: f32 = text.chars().map(|c| sf.h_advance(font.glyph_id(c))).sum();
-        adv + size * 0.08 * n
-    };
-    if width(size) > room {
-        size *= room / width(size);
+    let sf = font.as_scaled(PxScale::from(size));
+    let adv: f32 = text.chars().map(|c| sf.h_advance(font.glyph_id(c))).sum();
+    adv + size * 0.08 * n
+}
+
+/// `size`, condensed if needed so `text` fits the plate's room.
+fn fit_size(font: &FontRef, plan: &Plan, text: &str, size: f32) -> f32 {
+    let (left, hi) = room(plan);
+    let room = (hi - left) as f32;
+    let w = width_at(font, text, size);
+    if w > room {
+        size * room / w
+    } else {
+        size
     }
+}
+
+/// [`lettering`] at the given metrics, so several plates can share one face.
+fn lettering_with(font: &FontRef, plan: &Plan, text: &str, m: Metrics) -> Option<Coverage> {
+    let size = fit_size(font, plan, text, m.size);
+    let hi = room(plan).1;
     let scale = PxScale::from(size);
     let sf = font.as_scaled(scale);
-    let w = width(size);
+    let w = width_at(font, text, size);
     let x0 = if plan.medallion {
         plan.text.x0 as f32
     } else {
         let c = (plan.text.x0 + plan.text.x1) as f32 / 2.0 - w / 2.0;
         c.clamp(plan.lo as f32, (hi as f32 - w).max(plan.lo as f32))
     };
-    let baseline = (plan.text.y0 + plan.text.y1) as f32 / 2.0 + cap(size)? / 2.0;
+    let centre = (plan.button.y0 + plan.button.y1) as f32 / 2.0 + m.dy;
+    let baseline = centre + cap_height(font, size)? / 2.0;
     let bx = plan.button;
     let mut data = vec![0.0f32; bx.w() * bx.h()];
     let mut pen = x0;

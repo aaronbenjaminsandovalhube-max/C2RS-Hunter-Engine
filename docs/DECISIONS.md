@@ -11823,3 +11823,13 @@ ruleset without the entry does not count. When MORE does appear, its page keeps 
 not offered, and they stay empty rather than collapsing. The only altered plain board is the Fallen Kings Dinopedia plate on Android
 (INCOMPATIBLE), which is separate from MORE. Regression tests: `actions_tests.rs`
 (`nothing_behind_more_keeps_the_vanilla_classic_board`) and the real-art check in `patch_tests.rs`.
+
+## 2026-12-20 - Classic menu: one face for the main board when MORE shows
+
+When MORE replaces OPTIONS, the main board letters HUNT, TROPHY, the fourth button (CREDITS, or INCOMPATIBLE on the Fallen
+Kings Dinopedia plate) and QUIT in the same face as MORE, so the five align. They take OPTIONS' size and its offset from the
+plate's centre, condensed to the smallest size that fits every label, so the longest wording sets one size for all five.
+Sizing each label from its own vanilla ink made QUIT's tail enlarge it. Without MORE the main board stays untouched vanilla.
+If any of the five fails to letter, the board falls back to MORE alone, then to the badge. Regression test:
+`patch_tests.rs` (`main_board_letters_all_five_buttons_in_one_face`, and the real-art check), with the local Apocalypse art and the
+Fallen Kings art.

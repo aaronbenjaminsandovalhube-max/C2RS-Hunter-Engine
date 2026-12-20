@@ -389,6 +389,11 @@ fn real_board_is_patched_in_memory_when_the_game_is_here() {
     assert_eq!(page.labels.len() + page.badges.len(), 5);
     assert!(page.badges.is_empty(), "{:?}", page.badges);
     assert_eq!(art.idle.len(), W * H * 4);
+    // The five main-board buttons are lettered; nothing outside them moved.
+    let vanilla = board::read_tga(&menu, "MENUM.TGA").expect("tga");
+    let vanilla = c2_core::color::image_to_rgba8(&vanilla.pixels, false);
+    let hit = std::fs::read(find_file(&menu, "MAIN_MAP.RAW").expect("map")).expect("map");
+    assert_all_buttons_lettered(&art.idle, &vanilla, &hit);
     if let Some(dir) = std::env::var_os("C2_MORE_DUMP") {
         let dir = PathBuf::from(dir);
         let _ = std::fs::create_dir_all(&dir);
@@ -425,9 +430,17 @@ fn fallen_kings_dinopedia_reads_incompatible_on_the_plain_board() {
         return;
     };
     let hit = std::fs::read(find_file(&menu, "MAIN_MAP.RAW").expect("map")).expect("map");
-    let Some(plain) = prepare(&menu, true).and_then(|p| p.plain) else {
+    let patch = prepare(&menu, true).expect("the Fallen Kings board");
+    let Some(plain) = patch.plain.clone() else {
         panic!("INCOMPATIBLE should be lettered on the Dinopedia plate");
     };
+    if let (Prepared::Patched(main), Some(dir)) =
+        (&patch.main, std::env::var_os("C2_INCOMPATIBLE_DUMP"))
+    {
+        let png = crate::png::encode_rgba(W as u32, H as u32, &main.idle);
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(PathBuf::from(dir).join("incompatible_main_idle.png"), png);
+    }
     let orig = |n: &str| {
         let t = board::read_tga(&menu, n).expect("tga");
         c2_core::color::image_to_rgba8(&t.pixels, false)
@@ -514,6 +527,40 @@ fn page_relabels_every_button_not_only_region_2() {
     }
     // Outside the plates nothing moved.
     assert_eq!(px(&page.idle, 10, 10), px(&art.idle, 10, 10));
+}
+
+/// Each main-board button (regions 1 to 5) differs from `vanilla` inside its
+/// box, and no pixel outside the five boxes does.
+fn assert_all_buttons_lettered(idle: &[u8], vanilla: &[u8], hit: &[u8]) {
+    let mut boxed = vec![false; W * H];
+    for region in 1..=5u8 {
+        let (b, _) = button_box(hit, region).expect("button box");
+        let mut changed = false;
+        for y in b.y0..=b.y1 {
+            for x in b.x0..=b.x1 {
+                boxed[y * W + x] = true;
+                changed |= px(idle, x, y) != px(vanilla, x, y);
+            }
+        }
+        assert!(changed, "region {region} kept its old wording");
+    }
+    for i in (0..W * H).filter(|&i| !boxed[i]) {
+        let (x, y) = (i % W, i / W);
+        assert_eq!(
+            px(idle, x, y),
+            px(vanilla, x, y),
+            "({x}, {y}) outside the buttons changed"
+        );
+    }
+}
+
+#[test]
+fn main_board_letters_all_five_buttons_in_one_face() {
+    let specs = [(); 5].map(|_| Spec::new());
+    let (art, hit) = board_of(&specs);
+    let main = lettered_main(&art, &hit, false).expect("all five letter");
+    assert_all_buttons_lettered(&main.idle, &art.idle, &hit);
+    assert_all_buttons_lettered(&main.stats, &art.stats, &hit);
 }
 
 #[test]

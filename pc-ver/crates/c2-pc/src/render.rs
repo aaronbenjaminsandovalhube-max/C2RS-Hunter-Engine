@@ -1025,6 +1025,10 @@ pub use terrain::TerrainRenderer;
 mod time_tests;
 
 #[cfg(test)]
+#[path = "render_depth_probe_tests.rs"]
+mod depth_probe_tests;
+
+#[cfg(test)]
 #[path = "render_water_tests.rs"]
 mod water_tests;
 

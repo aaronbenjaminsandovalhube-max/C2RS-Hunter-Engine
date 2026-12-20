@@ -11637,3 +11637,32 @@ Left out: a per-weapon stand-in (each scoped weapon with its own gun model). A r
 
 Status: checked by tests only (`held_weapons::tests`, including the original game's sniper against its rifle). A
 live check on a remote sniper holder, aiming and firing, is still open.
+
+
+## 2026-12-20 - RT MODE: an opt-in portable raster preset
+
+Context: the game's renderer follows the original, and DEVELOPMENT.md §1 lists new renderer effects as a non-goal.
+A set of modern lighting effects (a moving sun and moon with starlight, animated fog, rain and dust, soft shadows,
+light shafts) is wanted for machines that can afford them.
+
+Decision: RT MODE is a deliberate departure from the original and from that non-goal. It is opt-in and off by
+default; with it off, output is unchanged. It is a portable raster preset (shadow maps, screen-space and analytic
+effects), not hardware ray tracing: hardware ray tracing is out of scope. The target is about 60 fps on a GPU with
+8 GB of video memory.
+
+1. Placement: the control lives in the c2-launcher Advanced settings (key `rt_mode` in the game's settings file).
+   It is hidden in the in-game menus and hidden on Android. On the GL backend it is refused unless forced.
+2. Shadow direction: derived from the sun's actual position on the sky arc (dynamic time). With static time the
+   original's `SunShadowK` behaviour stays.
+3. Options RT MODE subsumes (3D shadows, Sun through fog, Sun and moon glow) are hidden, not greyed out, while RT
+   MODE is on. Their saved values are never written.
+4. Moon: faint moon shadows, no light shafts at night.
+5. Weather precedence: script weather overrides dynamic weather events, and dynamic weather events override the
+   map's own fog, rain and snow.
+6. Dynamic weather rolls happen on each zone entry, with a cooldown.
+7. The player sets an event's duration within the zone's range.
+8. Weather zones are painted in the c2-launcher with an interactive map, by recipe authors.
+9. The UI name is "RT MODE". The NVIDIA "RTX" trademark is not used.
+
+Consequences: the work is phased (`todo/rt-mode.md`, local). Phase 1 (sky and time) adds the setting, the sun and
+moon arc, a moon and starlight floor and stars, behind the setting and only with dynamic time on.

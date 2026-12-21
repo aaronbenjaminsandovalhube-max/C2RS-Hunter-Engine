@@ -1,5 +1,8 @@
 //! Opt-in visual day cycle. Authored dawn is also used for dusk.
 use crate::area::TimeOfDay;
+#[cfg(not(feature = "std"))]
+#[allow(unused_imports)]
+use crate::portable_math::FloatMath;
 
 pub const HALF_CYCLE_MS: u32 = 30 * 60 * 1000;
 const QUARTER_MS: u32 = HALF_CYCLE_MS / 2;

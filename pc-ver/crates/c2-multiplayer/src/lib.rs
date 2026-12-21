@@ -1,4 +1,4 @@
-//! Adapter between `the multiplayer library` (`hnet`) and C2RS (`c2-core`, `c2-formats`).
+//! Adapter between the multiplayer networking library (`hnet`) and C2RS (`c2-core`, `c2-formats`).
 //!
 //! P5 scope: the dedicated synthetic base (`dh:` species with 6, 8, and 4 clips
 //! and the canonical synthetic grid), C2RS puppet management on [`c2_core::dino::Herd`],

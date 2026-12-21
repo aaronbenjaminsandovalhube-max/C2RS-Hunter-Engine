@@ -57,6 +57,16 @@ pub(crate) fn theme() -> usize {
     usize::from(CURRENT.load(Ordering::Relaxed))
 }
 
+/// The terminal's bright text colour (RGB) in theme `index`, whatever theme
+/// is chosen for the menus: the colour the touch buttons are drawn in. The
+/// recipe's `hi` override applies, as it does to the terminal.
+pub(crate) fn accent(index: i32) -> [f32; 3] {
+    match override_of("hi", 1.0) {
+        Some([r, g, b, _]) => [r, g, b],
+        None => c2_core::dhc::theme::rotate([BASE_HI[0], BASE_HI[1], BASE_HI[2]], index),
+    }
+}
+
 const BASE_BG: [f32; 4] = [0.004, 0.024, 0.012, 1.0];
 const BASE_PANEL: [f32; 4] = [0.02, 0.094, 0.05, 0.85];
 const BASE_LINE: [f32; 4] = [0.07, 0.25, 0.12, 1.0];

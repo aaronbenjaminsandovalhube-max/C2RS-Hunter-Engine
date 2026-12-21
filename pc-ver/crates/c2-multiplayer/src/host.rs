@@ -1513,6 +1513,11 @@ fn creature_entry_from_character(ch: &Character, now_ms: Time32) -> CreatureEntr
     if ch.blood_time > 0 {
         flags.0 |= CreatureFlags::BLEEDING;
     }
+    // A dead (or darted) animal holds its last frame; without the flag the
+    // client loops the falling-over clip.
+    if ch.health <= 0 {
+        flags.0 |= CreatureFlags::HOLD;
+    }
 
     let mut ai = AiFlags(0);
     if ch.afraid_time > 0 {

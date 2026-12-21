@@ -50,3 +50,5 @@ arm64 phone. It holds no game data. Open the app, then **Get a game from the PC*
 folder ([android-ver/README.md](../android-ver/README.md)). The launcher on the phone lists and plays
 instances; it does not build for other devices. Updating needs the same signing key, so install
 each release over the last one without uninstalling; the release notes say when a key changes.
+The app can also fetch a newer release itself (Settings > Updates > **Check for updates now**), check it
+and hand it to Android's installer, which asks you to confirm.

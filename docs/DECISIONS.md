@@ -11277,7 +11277,7 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
 ## 2026-12-14 - Release plan for script mods and multiplayer, and the README and site audit
 
 - **v0.11.0 ships Lua script mods and announces the multiplayer groundwork only.** This replaces the condition "ships in the next release only if the library is published". The groundwork (content fingerprint, network protocol version, puppet hunters, character numbers) is merged and changes no single-player behaviour; there is no multiplayer play in v0.11.0.
-- **Multiplayer is playable in v0.12.0**, once the multiplayer library is public. The README and the roadmap say "groundwork" until then.
+- **Local multiplayer is planned for v0.12.0.** The README and the roadmap say "groundwork" until it ships.
 - **README and site audit.** The README and the project site were checked against the code and the docs and corrected: the AI and controller rows, the 3DS performance sentence (no unsourced figure), Android in the introduction, features for script mods, multiplayer groundwork and LAN transfer, the repository layout table (`site/`, `scripts/`, `tools/`, `.github/`), the link to the site's recipe directory and the third-party notices line. The "world zones" heading of `docs/MODDING.md` became "Map rules" so that "World" names only a map group (`_WORLD.TXT` and `c2_formats::world` keep their names).
 
 ## 2026-12-14 - DHC OS colour themes
@@ -12124,3 +12124,46 @@ settings beside `rt_mode`; no in-game rows, decision 1). Default: Standard. Low 
 - A frozen RT MODE segment also takes the cycle's side effects (animals use the segment's eco time as before; the
   hunt's dynamic-night flag is set at night). The HUD and flashlight stay as before. RT lighting constants are untouched.
 
+## 2026-12-20 - Multiplayer: dead creatures hold, hunter bodies are removed
+
+- **Dead creatures hold their last frame.** The host sets `CreatureFlags::HOLD` on a creature whose health is zero (`host.rs`, `creature_entry_from_character`). Without it, clients looped the falling-over clip.
+- **Puppet removals are reported.** `PuppetBridge::clear` and `despawn` return the herd indices they removed; a step reports them in `HunterStepOutput::puppets_removed`. The frontend applies each one through `Hunt::character_removed`, so the stored body and killer indices stay valid.
+- **A dead hunter's body is removed on revive and on a new hunt.** `Hunt::drop_death_body` removes it; `revive` calls it, and a `HuntStart` step (`hunt_started`) drops any body left from an earlier life.
+- **Refused respawns are logged.** A failed respawn transition is a `tracing::warn`, so a refused respawn can be told from one never requested.
+
+Regression tests: `host/tests.rs` (`a_dead_creature_is_sent_holding_its_last_frame`), `puppets.rs` (the returned indices), `game/tests/death.rs` (`reviving_removes_the_hunters_body`, `a_character_removed_elsewhere_fixes_the_body_and_killer_indices`).
+
+## 2026-12-20 - 3DS: the nightly is pinned to 2026-12-18
+
+Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code` is missing on
+`wait_status::ExitStatus`), which broke the 3DS CI jobs. The 2026-12-17 and 2026-12-18 nightlies build
+`c2-formats` for the target, and main's last green 3DS run used 2026-12-17.
+
+- **One pin in three places.** `3ds-ver/rust-toolchain.toml` (so `cargo 3ds` and local builds use it), and the
+  `toolchain:` of the `formats-3ds` job in `ci.yml` and the `nintendo-3ds` job in `consoles.yml`. The Wii U job
+  still selects plain `nightly`.
+- **Not the release Rust.** `tools/test_release_toolchain.py` lists the pinned nightly among the deliberate
+  non-release toolchains, so the release pin (`RELEASE_RUST`) is unaffected.
+- **Unpin** when upstream std builds for the 3DS target again: move all three back to `nightly`, then check the
+  3DS jobs pass.
+
+## 2026-12-20 - Multiplayer is described as local multiplayer in public docs
+
+- **Public docs and release notes name no networking dependency.** The multiplayer library's repository stays private
+  until cross-platform multiplayer is tested with public servers. Docs say "local multiplayer added" and do not
+  mention the library, its repository, or the CI token that fetches it.
+- Docs carry no secret or token setup for private dependencies. Where a build needs one, the step lives in the CI
+  workflow files only.
+
+
+## 2026-12-20 - Touch buttons follow the DHC OS terminal colour, with a separate setting
+
+- **Default matches the terminal.** The game's drawn touch buttons were fixed yellow and orange. They are now
+  repainted in the terminal's bright text colour (`menu::palette::accent`, the `hi` slot in the chosen theme, or
+  its `_DHC.TXT` override), keeping each pixel's lightness so the pressed and ringed looks still read.
+- **Separate setting.** `Touch: button colour` (CONTROLS) is `DHC OS colour` or one of the five themes. It is the
+  `touch_colour` line of `c2rs.cfg` (`TouchPrefs::colour`; 0 follows `dhc_theme`, 1 to 5 select theme 0 to 4),
+  so an old config keeps the default.
+- **Scope.** APK art and theme sheets keep their own colours; only our drawn pictures (and a sheet's blank regions)
+  are recoloured. The colour is read when the hunt loads, so a change applies from the next hunt.
+- The original has no equivalent (its touch art is fixed); no disagreement with the source.

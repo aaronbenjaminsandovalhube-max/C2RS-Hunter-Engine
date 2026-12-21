@@ -10,7 +10,7 @@ validated. Game and mod assets must come from the player's own copies.
 Working with DinoHunter to create a universal launcher to manage his Lua framework and C2RS, with cross-platform multiplayer. Working on Lua support in C2RS and `recipe.toml` support to work in the HD port, with a universal mod-creation suite.
 
 - **v0.11.0:** Lua script mods and the multiplayer groundwork (no multiplayer play yet).
-- **v0.12.0:** multiplayer, once the multiplayer library is public.
+- **v0.12.0:** local multiplayer added.
 
 ## Current milestone: v0.11.0
 

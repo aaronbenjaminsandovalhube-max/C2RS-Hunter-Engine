@@ -163,13 +163,14 @@ pub const CELL: (usize, usize) = (160, 180);
 
 impl TouchTheme {
     /// Loads the art for the game's choice. `apk`: the phone art of a game
-    /// built from the APK.
+    /// built from the APK. `accent`: the colour of our drawn buttons.
     pub fn load(
         gpu: &Gpu,
         hud: &mut Hud,
         choice: &Choice,
         root: &Path,
         apk: Option<&TouchArt>,
+        accent: [f32; 3],
     ) -> Self {
         let theme = match choice {
             Choice::Theme(id) => ct::validate(&root.join(id))
@@ -188,12 +189,12 @@ impl TouchTheme {
                 let i = c.index();
                 match t.picture(c, false) {
                     Some(p) => normal[i] = Some((up(&p, hud), false)),
-                    None => normal[i] = Some((up(&fallback(c, false), hud), true)),
+                    None => normal[i] = Some((up(&fallback(c, false, accent), hud), true)),
                 }
                 pressed[i] = match t.picture(c, true) {
                     Some(p) => Some(up(&p, hud)),
                     None if spec_has_pressed(c) && normal[i].is_some_and(|n| n.1) => {
-                        Some(up(&fallback(c, true), hud))
+                        Some(up(&fallback(c, true, accent), hud))
                     }
                     None => None,
                 };
@@ -218,15 +219,20 @@ impl TouchTheme {
         } else {
             for c in Ctl::ALL {
                 let i = c.index();
-                normal[i] = Some((up(&fallback(c, false), hud), true));
+                normal[i] = Some((up(&fallback(c, false, accent), hud), true));
                 if spec_has_pressed(c) {
-                    pressed[i] = Some(up(&fallback(c, true), hud));
+                    pressed[i] = Some(up(&fallback(c, true, accent), hud));
                 }
             }
             Source::Drawn
         };
-        let cell = up(&drawn::hex_cell(CELL.0, CELL.1, false), hud);
-        let active = up(&drawn::hex_cell(CELL.0, CELL.1, true), hud);
+        let hex = |active| {
+            let mut p = drawn::hex_cell(CELL.0, CELL.1, active);
+            recolour(&mut p, accent);
+            p
+        };
+        let cell = up(&hex(false), hud);
+        let active = up(&hex(true), hud);
         Self {
             source,
             normal,
@@ -277,14 +283,77 @@ fn spec_has_pressed(c: Ctl) -> bool {
 }
 
 /// Our drawn button at twice the region's size (clean when scaled down).
-fn fallback(c: Ctl, pressed: bool) -> ct::Pic {
+fn fallback(c: Ctl, pressed: bool, accent: [f32; 3]) -> ct::Pic {
     let w = ct::spec::region(c).rect.2 as usize * 2;
-    drawn::render(c, pressed, w, false)
+    let mut pic = drawn::render(c, pressed, w, false);
+    recolour(&mut pic, accent);
+    pic
+}
+
+/// The luma of our drawn buttons' main yellow, which `accent` takes the
+/// place of: lighter pixels (the pressed look) come out brighter than it,
+/// darker ones (rings, words) darker, all in `accent`'s hue.
+const DRAWN_LUMA: f32 = 0.82;
+
+/// Paints `pic` in `accent` (RGB 0..1), keeping each pixel's lightness and
+/// alpha.
+pub fn recolour(pic: &mut ct::Pic, accent: [f32; 3]) {
+    for px in pic.px.as_chunks_mut::<4>().0 {
+        let [r, g, b] = [px[0], px[1], px[2]].map(|c| f32::from(c) / 255.0);
+        let k = (0.299 * r + 0.587 * g + 0.114 * b) / DRAWN_LUMA;
+        for (c, a) in px.iter_mut().zip(accent) {
+            *c = (a * k * 255.0).round().clamp(0.0, 255.0) as u8;
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn drawn_hue(theme: i32) -> [u8; 3] {
+        let mut p = drawn::render(Ctl::Fire, false, 208, false);
+        recolour(&mut p, crate::menu::palette::accent(theme));
+        let mid = (p.w / 2 + p.h / 2 * p.w) * 4;
+        [p.px[mid], p.px[mid + 1], p.px[mid + 2]]
+    }
+
+    /// The drawn buttons take the terminal's colour by default and the
+    /// button setting's own when it is set.
+    #[test]
+    fn the_drawn_buttons_wear_the_terminal_colour_unless_given_one() {
+        use crate::settings_touch::TouchPrefs;
+        let accent = |t: TouchPrefs, dhc| crate::menu::palette::accent(t.theme(dhc));
+        let default = TouchPrefs::default();
+        for dhc in 0..5 {
+            assert_eq!(
+                accent(default, dhc),
+                crate::menu::palette::accent(dhc),
+                "the default is the terminal's colour in theme {dhc}"
+            );
+        }
+        let own = TouchPrefs {
+            colour: 5,
+            ..default
+        };
+        assert_eq!(accent(own, 0), crate::menu::palette::accent(4));
+        assert_ne!(accent(own, 0), accent(default, 0));
+        // Pixels follow: green and blue buttons differ in hue, and keep alpha.
+        let (g, b) = (drawn_hue(0), drawn_hue(4));
+        assert!(g[1] > g[0] && g[1] > g[2], "green is green: {g:?}");
+        assert!(b[2] > b[0] && b[2] > b[1], "blue is blue: {b:?}");
+        let mut p = drawn::render(Ctl::Fire, false, 208, false);
+        let alpha: Vec<u8> = p.px.as_chunks::<4>().0.iter().map(|c| c[3]).collect();
+        recolour(&mut p, [1.0, 0.0, 0.0]);
+        assert_eq!(
+            p.px.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| c[3])
+                .collect::<Vec<_>>(),
+            alpha
+        );
+    }
 
     #[test]
     fn the_key_keeps_legal_ids_only() {

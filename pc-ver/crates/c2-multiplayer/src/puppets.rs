@@ -31,10 +31,17 @@ pub struct PuppetBridge {
 }
 
 impl PuppetBridge {
-    /// Clears all puppet metadata (e.g. on hunt start / reconnect).
-    pub fn clear(&mut self, herd: &mut Herd) {
+    /// Clears all puppet metadata (e.g. on hunt start / reconnect). Returns
+    /// the removed indices, highest first, so each can be applied in turn to
+    /// [`c2_core::game::Hunt::character_removed`].
+    pub fn clear(&mut self, herd: &mut Herd) -> Vec<usize> {
+        let gone: Vec<usize> = (0..herd.chars.len())
+            .rev()
+            .filter(|&i| herd.chars[i].puppet)
+            .collect();
         herd.chars.retain(|c| !c.puppet);
         self.meta.clear();
+        gone
     }
 
     /// Refreshes cached `herd.chars` indices for all tracked puppets in one pass.
@@ -129,8 +136,9 @@ impl PuppetBridge {
         Some(idx)
     }
 
-    /// Removes the C2RS puppet for `wire_id` if present.
-    pub fn despawn(&mut self, herd: &mut Herd, wire_id: u16) {
+    /// Removes the C2RS puppet for `wire_id` if present and returns the herd
+    /// index it held, for [`c2_core::game::Hunt::character_removed`].
+    pub fn despawn(&mut self, herd: &mut Herd, wire_id: u16) -> Option<usize> {
         let target_uid = PUPPET_UID | u32::from(wire_id);
         if let Some(meta) = self.meta.remove(&wire_id) {
             if herd
@@ -144,10 +152,12 @@ impl PuppetBridge {
                         other.herd_idx -= 1;
                     }
                 }
-                return;
+                return Some(meta.herd_idx);
             }
         }
+        let at = herd.chars.iter().position(|c| c.uid() == target_uid);
         herd.chars.retain(|c| c.uid() != target_uid);
+        at
     }
 
     /// Applies sampled `hnet` creatures to C2RS's puppets in `herd`.
@@ -359,7 +369,8 @@ mod tests {
         assert_eq!((idx1, idx2, idx3), (1, 2, 3));
 
         // Despawn middle puppet: puppet 30 shifts from index 3 to 2.
-        bridge.despawn(&mut herd, 20);
+        assert_eq!(bridge.despawn(&mut herd, 20), Some(2));
+        assert_eq!(bridge.despawn(&mut herd, 99), None);
         assert_eq!(bridge.ensure_puppet(&mut herd, 10, 0), Some(1));
         assert_eq!(bridge.ensure_puppet(&mut herd, 30, 0), Some(2));
 

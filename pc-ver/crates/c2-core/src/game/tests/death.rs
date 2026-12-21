@@ -258,3 +258,31 @@ fn the_health_bar_shows_in_poisonous_fog_until_health_recovers() {
     tick(&mut hunt, &area);
     assert_eq!(hunt.health_bar(), None, "so is the trophy room's visitor");
 }
+
+#[test]
+fn reviving_removes_the_hunters_body() {
+    let (area, mut hunt, _) = setup(false);
+    let mut out = Vec::new();
+    let before = hunt.herd.chars.len();
+    hunt.kill_hunter(&area, Some(0), 0, false, &mut out);
+    assert_eq!(hunt.herd.chars.len(), before + 1, "a body is laid");
+    hunt.revive(None);
+    assert!(hunt.death.is_none());
+    assert_eq!(hunt.herd.chars.len(), before, "the body is gone");
+}
+
+#[test]
+fn a_character_removed_elsewhere_fixes_the_body_and_killer_indices() {
+    let (area, mut hunt, _) = setup(false);
+    let mut out = Vec::new();
+    hunt.kill_hunter(&area, Some(0), 0, false, &mut out);
+    let body = hunt.death.as_ref().map(|d| d.body).expect("body");
+    // The caller removed a puppet in front of the body itself.
+    let spare = hunt.herd.chars[0].clone();
+    hunt.herd.chars.insert(0, spare);
+    hunt.death.as_mut().expect("death").body += 1;
+    hunt.herd.chars.remove(0);
+    hunt.character_removed(0);
+    assert_eq!(hunt.death.as_ref().map(|d| d.body), Some(body));
+    assert_eq!(hunt.death.as_ref().and_then(|d| d.killer), None);
+}

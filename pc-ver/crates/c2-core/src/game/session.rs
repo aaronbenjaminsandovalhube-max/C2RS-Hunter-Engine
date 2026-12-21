@@ -33,6 +33,7 @@ impl Hunt {
     /// herd, the clock and the score left as they are. The respawn shield is
     /// the caller's to grant.
     pub fn revive(&mut self, pos: Option<([f32; 3], f32)>) {
+        self.drop_death_body();
         self.death = None;
         self.herd.demo_index = None;
         self.health = super::MAX_HEALTH;
@@ -51,6 +52,15 @@ impl Hunt {
             self.player.y = pos[1];
             self.player.z = pos[2];
             self.player.alpha = alpha;
+        }
+    }
+
+    /// Removes the dead hunter's body from the creature list, so it neither
+    /// stays behind nor keeps following a killer's animation. The death
+    /// state is left for the caller to clear.
+    pub fn drop_death_body(&mut self) {
+        if let Some(body) = self.death.map(|d| d.body) {
+            self.remove_character(body);
         }
     }
 

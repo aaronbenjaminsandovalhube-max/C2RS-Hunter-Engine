@@ -131,6 +131,17 @@ impl HunterSession {
             .step(&mut hunt.herd, &self.terrain, &refs)
             .context("hunter client step failed")?;
 
+        // Puppets leave the herd inside the step; keep the death state's body
+        // and killer indices in step with it.
+        for &index in &out.puppets_removed {
+            hunt.character_removed(index);
+        }
+        if out.hunt_started {
+            // A new hunt: no body from an earlier life stays behind.
+            hunt.drop_death_body();
+            hunt.death = None;
+        }
+
         for corr in &out.corrections {
             tracing::warn!(
                 reason = ?corr.reason,

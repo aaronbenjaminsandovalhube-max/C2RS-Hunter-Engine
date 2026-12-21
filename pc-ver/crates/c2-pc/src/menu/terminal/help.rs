@@ -47,6 +47,9 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "Touch: tap to jump" => "A quick tap on the look area jumps.",
         "Touch: look speed" => "How fast a finger drag turns the view; the middle is the default.",
         "Touch: invert look" => "Inverts the touch look, on top of Reverse mouse.",
+        "Touch: button colour" => {
+            "The drawn touch buttons' colour: DHC OS colour follows the terminal's, or pick their own. Applies from the next hunt."
+        }
         "Pause weapon / call pickers" => "The hunt waits while a picker is open.",
         "DHC OS terminal" => "This terminal; off: the original menus.",
         "DHC OS CRT effects" => "Scanlines, vignette and noise over the terminal.",

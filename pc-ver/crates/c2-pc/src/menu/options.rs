@@ -2,7 +2,7 @@
 
 use super::*;
 pub(super) use crate::settings_touch::{
-    ROW_FIRE, ROW_LEFTY, ROW_LOOK_INVERT, ROW_LOOK_SPEED, ROW_TAP_JUMP,
+    ROW_COLOUR, ROW_FIRE, ROW_LEFTY, ROW_LOOK_INVERT, ROW_LOOK_SPEED, ROW_TAP_JUMP,
 };
 
 /// Options panel rows.
@@ -24,7 +24,7 @@ pub(super) enum Opt {
     Header(&'static str),
 }
 
-pub(super) const GAME_OPTS: [Opt; 39] = [
+pub(super) const GAME_OPTS: [Opt; 40] = [
     Opt::Slider("Aggressiveness", |s| &mut s.options.agres),
     Opt::Slider("Density", |s| &mut s.options.dens),
     Opt::Slider("Sensitivity", |s| &mut s.options.sens),
@@ -56,6 +56,7 @@ pub(super) const GAME_OPTS: [Opt; 39] = [
     Opt::PcToggle(ROW_TAP_JUMP, |p| &mut p.touch.tap_jump),
     Opt::PcSlider(ROW_LOOK_SPEED, |p| &mut p.touch.look_speed),
     Opt::PcToggle(ROW_LOOK_INVERT, |p| &mut p.touch.look_invert),
+    Opt::PcToggle(ROW_COLOUR, |p| &mut p.touch.colour),
     Opt::PcToggle("Pause weapon / call pickers", |p| &mut p.pause_pickers),
     Opt::PcToggle(DHC_TERMINAL, |p| &mut p.dhc_terminal),
     Opt::PcToggle("DHC OS CRT effects", |p| &mut p.dhc_crt),

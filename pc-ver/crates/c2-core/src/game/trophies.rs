@@ -23,6 +23,13 @@ impl Hunt {
             return;
         }
         self.herd.chars.remove(index);
+        self.character_removed(index);
+    }
+
+    /// Fixes up every stored index after the character at `index` has left
+    /// `herd.chars` (removed by the caller, e.g. a multiplayer puppet), and
+    /// clears the death state's reference to it.
+    pub fn character_removed(&mut self, index: usize) {
         self.herd.forget(index);
         self.ship.character_removed(index);
         if let Some(d) = &mut self.herd.demo_index {

@@ -314,15 +314,17 @@ fn held_death_does_not_restart_until_released() {
 }
 
 /// A session's respawn keeps the herd, the clock and the score: only the
-/// hunter comes back.
+/// hunter comes back, and its body leaves the creature list.
 #[test]
 fn revive_brings_the_hunter_back_into_the_same_hunt() {
     let (area, mut h, _) = setup(false);
     let mut out = Vec::new();
     h.kill_hunter(&area, Some(0), 0, false, &mut out);
     assert!(h.death_pending());
-    let herd = h.herd.chars.len();
-    let uids: Vec<u32> = h.herd.chars.iter().map(|c| c.uid()).collect();
+    let body = h.death.as_ref().map(|d| d.body).expect("body");
+    let herd = h.herd.chars.len() - 1;
+    let mut uids: Vec<u32> = h.herd.chars.iter().map(|c| c.uid()).collect();
+    uids.remove(body);
     h.revive(Some(([1000.0, 5.0, 2000.0], 1.5)));
     assert!(h.death.is_none() && !h.death_pending());
     assert_eq!(h.health, MAX_HEALTH);

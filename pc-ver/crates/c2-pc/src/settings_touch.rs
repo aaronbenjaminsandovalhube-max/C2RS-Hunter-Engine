@@ -19,12 +19,17 @@ pub const ROW_FIRE: &str = "Touch: fire button";
 pub const ROW_TAP_JUMP: &str = "Touch: tap to jump";
 pub const ROW_LOOK_SPEED: &str = "Touch: look speed";
 pub const ROW_LOOK_INVERT: &str = "Touch: invert look";
+pub const ROW_COLOUR: &str = "Touch: button colour";
+
+/// The button colour's words: the first follows the DHC OS terminal's
+/// colour theme, the rest are the themes' own (`c2_core::dhc::theme::NAMES`).
+const COLOUR_CHOICES: [&str; 6] = ["DHC OS colour", "Green", "Orange", "Red", "Purple", "Blue"];
 
 /// Whether `label` is one of the touch rows.
 pub fn is_row(label: &str) -> bool {
     matches!(
         label,
-        ROW_LEFTY | ROW_FIRE | ROW_TAP_JUMP | ROW_LOOK_SPEED | ROW_LOOK_INVERT
+        ROW_LEFTY | ROW_FIRE | ROW_TAP_JUMP | ROW_LOOK_SPEED | ROW_LOOK_INVERT | ROW_COLOUR
     )
 }
 
@@ -34,6 +39,7 @@ pub fn choices(label: &str) -> Option<&'static [&'static str]> {
     match label {
         ROW_FIRE => Some(&["Left", "Tap lower screen", "On weapon"]),
         ROW_LOOK_INVERT => Some(&["Off", "Up and down", "Left and right", "Both"]),
+        ROW_COLOUR => Some(&COLOUR_CHOICES),
         crate::menu::CONTROLS_LIST => Some(&["Keyboard", "Controller"]),
         crate::menu::KILL_CARD => Some(&["None", "Kill notice", "Trophy plaque"]),
         crate::menu::DHC_THEME => Some(&crate::menu::THEME_NAMES),
@@ -58,6 +64,10 @@ pub struct TouchPrefs {
     /// The look's inversion: bit 0 up and down, bit 1 left and right (on
     /// top of the options' Reverse mouse).
     pub look_invert: i32,
+    /// The drawn buttons' colour: 0 follows the DHC OS terminal's colour
+    /// theme (the default); 1..=5 is theme 0..=4 of
+    /// `c2_core::dhc::theme::NAMES`, whatever the terminal's.
+    pub colour: i32,
 }
 
 impl Default for TouchPrefs {
@@ -68,6 +78,7 @@ impl Default for TouchPrefs {
             tap_jump: 0,
             look_speed: LOOK_SPEED_MID,
             look_invert: 0,
+            colour: 0,
         }
     }
 }
@@ -82,6 +93,7 @@ impl TouchPrefs {
             "touch_tap_jump" => self.tap_jump = i32::from(v != 0),
             "touch_look_speed" => self.look_speed = v.clamp(0, 255),
             "touch_look_invert" => self.look_invert = v.clamp(0, 3),
+            "touch_colour" => self.colour = v.clamp(0, COLOUR_CHOICES.len() as i32 - 1),
             _ => return false,
         }
         true
@@ -90,9 +102,19 @@ impl TouchPrefs {
     /// The lines for `c2rs.cfg`.
     pub fn to_text(self) -> String {
         format!(
-            "touch_lefty = {}\ntouch_fire = {}\ntouch_tap_jump = {}\ntouch_look_speed = {}\ntouch_look_invert = {}\n",
-            self.lefty, self.fire, self.tap_jump, self.look_speed, self.look_invert
+            "touch_lefty = {}\ntouch_fire = {}\ntouch_tap_jump = {}\ntouch_look_speed = {}\ntouch_look_invert = {}\ntouch_colour = {}\n",
+            self.lefty, self.fire, self.tap_jump, self.look_speed, self.look_invert, self.colour
         )
+    }
+
+    /// The colour theme (an index into `c2_core::dhc::theme::NAMES`) the
+    /// buttons are drawn in, given the terminal's theme `dhc_theme`.
+    pub fn theme(self, dhc_theme: i32) -> i32 {
+        if self.colour <= 0 {
+            dhc_theme
+        } else {
+            self.colour - 1
+        }
     }
 
     /// The look's speed as a multiplier: 0.5 to 2, 1 at the middle.
@@ -133,6 +155,7 @@ mod tests {
                 tap_jump: 1,
                 look_speed: 200,
                 look_invert: 3,
+                colour: 4,
             },
             ..PcSettings::default()
         };
@@ -154,6 +177,26 @@ mod tests {
             only
         );
         assert_eq!(only.blood, PcSettings::default().blood);
+    }
+
+    #[test]
+    fn the_buttons_follow_the_terminal_unless_given_a_colour() {
+        let t = TouchPrefs::default();
+        assert_eq!(t.colour, 0, "the default matches the terminal");
+        for dhc in 0..5 {
+            assert_eq!(t.theme(dhc), dhc);
+        }
+        let own = PcSettings::parse("touch_colour = 3\ndhc_theme = 1\n");
+        assert_eq!(
+            own.touch.theme(own.dhc_theme),
+            2,
+            "its own, not the terminal's"
+        );
+        assert_eq!(PcSettings::parse(&own.to_text()).touch.colour, 3);
+        assert_eq!(PcSettings::parse("touch_colour = 99\n").touch.colour, 5);
+        assert_eq!(PcSettings::parse("touch_colour = -2\n").touch.colour, 0);
+        assert_eq!(choices(ROW_COLOUR).map(<[_]>::len), Some(6));
+        assert!(is_row(ROW_COLOUR));
     }
 
     #[test]

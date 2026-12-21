@@ -157,6 +157,8 @@ impl HuntView {
                 &choice,
                 &root,
                 kit.as_ref().map(|k| &k.touch),
+                // Our drawn buttons: the terminal's colour, or their own.
+                crate::menu::palette::accent(setup.pc.touch.theme(setup.pc.dhc_theme)),
             )
         });
         let gauges = kit

@@ -32,11 +32,21 @@ In order: the instance's `touch_theme = <id>` line in its `c2rs.cfg` (`default` 
 `touch-themes/default.txt` holding an id (the default for all instances), then the game's own buttons. A name
 that is not installed is ignored.
 
+## Button colour
+
+The buttons the game draws itself (and any region a theme leaves transparent) are painted in the DHC OS
+terminal's bright text colour, so they follow the terminal's colour theme (Green, Orange, Red, Purple, Blue and
+any `_DHC.TXT` `hi` override). Pictures from the APK or from a theme sheet keep their own colours.
+
+Settings, CONTROLS, `Touch: button colour`: `DHC OS colour` (the default) follows the terminal; Green, Orange, Red,
+Purple or Blue gives the buttons that colour whatever the terminal's. It is stored as `touch_colour` in
+`c2rs.cfg` (0 follows the terminal, 1 to 5 the themes in order) and applies from the next hunt.
+
 ## The sheet (format 1)
 
 A 1024x1024 or 2048x2048 PNG with alpha. Regions below are for 1024 (x, y, width, height); double them for 2048.
 Paint inside the regions only. A region left fully transparent falls back to the drawn button, so a theme can
-restyle just some controls.
+restyle just some controls (the fallback is painted in the button colour above).
 
 | Region | Place | Note |
 | --- | --- | --- |

@@ -11879,3 +11879,15 @@ APK to the system installer, which asks the player to confirm (never a silent in
 Regression tests: `update/apk_check.rs` (each refusal and the accepted cases), `update/tests.rs`
 (`an_apk_name_with_a_path_in_it_is_not_taken`) and `tools/test_android_update_check.py` for
 `tools/android_update_check.sh`, the over-adb check of RELEASING.md's step 2. On-device test pending.
+
+## 2026-12-20 - Touch buttons follow the DHC OS terminal colour, with a separate setting
+
+- **Default matches the terminal.** The game's drawn touch buttons were fixed yellow and orange. They are now
+  repainted in the terminal's bright text colour (`menu::palette::accent`, the `hi` slot in the chosen theme, or
+  its `_DHC.TXT` override), keeping each pixel's lightness so the pressed and ringed looks still read.
+- **Separate setting.** `Touch: button colour` (CONTROLS) is `DHC OS colour` or one of the five themes. It is the
+  `touch_colour` line of `c2rs.cfg` (`TouchPrefs::colour`; 0 follows `dhc_theme`, 1 to 5 select theme 0 to 4),
+  so an old config keeps the default.
+- **Scope.** APK art and theme sheets keep their own colours; only our drawn pictures (and a sheet's blank regions)
+  are recoloured. The colour is read when the hunt loads, so a change applies from the next hunt.
+- The original has no equivalent (its touch art is fixed); no disagreement with the source.

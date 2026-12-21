@@ -79,6 +79,7 @@ variable-gated tests then fail.
 | `C2_FALLEN_KINGS_RES` | `c2-core/tests/radar_authored.rs` | `fallen_kings_bosses` |
 | `C2_BILEWATERS_RES` | `c2-core/tests/radar_authored.rs` | `bilewaters_hornet_is_hidden_when_picked` |
 | `C2_ORIGINAL_DIR` | `c2-regress/tests/cli.rs` | `canonical_scenario_runs_headless_on_carnivores_2` |
+| `C2_FK_HUNTDAT` (a local Fallen Kings copy) | `c2-pc/src/menu/patch_tests.rs` | `fallen_kings_dinopedia_reads_incompatible_on_the_plain_board` |
 | (path `source/c2-original`) | `c2-launcher/src/jobs/balance.rs` | `overview_reads_without_building_the_game` |
 
 The example audit sets `C2_ORIGINAL_DIR` and `C2_ORIGINAL_HUNTDAT` only, so the

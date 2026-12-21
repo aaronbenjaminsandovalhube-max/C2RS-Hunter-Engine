@@ -11,6 +11,7 @@ The first release the project calls stable, covering everything since 0.9.0. Not
 - Launcher: **Animals per hunt** (256 to 1014, default 256), with a first-launch warning above 256.
 - Launcher: **Send games to consoles**, with **Connect to PC** and **Get from PC** on the consoles and Android (0.10.0).
 - Android: the phone launcher; each release attaches a signed `c2rs-vX.Y.Z-arm64.apk`.
+- Android: **Settings > Updates > Check for updates now** downloads a newer release, checks its package, version code and signer, and opens Android's installer, which asks to confirm.
 - PC and Android: Lua script mods following script API 1 (0.11.0).
 - PC: shadows, sun glare, a health bar, kill confirmation and DHC OS colour themes (0.10.0, 0.11.0).
 - PC: Field Guide groups, aquatic selection, and **Allow all dinos to be trophies** (off by default).

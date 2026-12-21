@@ -32,6 +32,14 @@ jobs:
         with:
           workspaces: pc-ver
           key: cargo-deny-${{ strategy.job-index }}
+      - name: Configure git auth for the multiplayer library
+        shell: bash
+        env:
+          HERBIVORES_NET_TOKEN: ${{ secrets.HERBIVORES_NET_TOKEN }}
+        run: |
+          # Scoped to this one URL, so the token is never sent to another repository.
+          [[ -n "$HERBIVORES_NET_TOKEN" ]] || { echo "::error::the HERBIVORES_NET_TOKEN secret is not set"; exit 1; }
+          git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
       # Pinned to the version the policy in pc-ver/deny.toml was checked against.
       - run: cargo install cargo-deny --version 0.20.2 --locked
       - run: >-

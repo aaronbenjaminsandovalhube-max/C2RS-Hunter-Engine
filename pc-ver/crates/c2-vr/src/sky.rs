@@ -21,10 +21,10 @@ use crate::xr::DEPTH;
 const COMMON: &str = include_str!("../../c2-pc/src/shaders/common.wgsl");
 const SKY: &str = include_str!("../../c2-pc/src/shaders/sky.wgsl");
 const SKY_VR: &str = include_str!("../shaders/sky_vr.wgsl");
-/// `SunVertex` (view-space position, uv, layer, alpha): `sky.wgsl`'s
-/// `SunIn`.
-pub(crate) const SUN_VERTEX_BYTES: u32 = 28;
-pub(crate) const SUN_ATTRIBUTES: [vk::VertexInputAttributeDescription; 4] = {
+/// `SunVertex` (view-space position, uv, layer, alpha, soft): `sky.wgsl`'s
+/// `SunIn`. VR leaves `soft` 0 (the halo toe is RT MODE's).
+pub(crate) const SUN_VERTEX_BYTES: u32 = 32;
+pub(crate) const SUN_ATTRIBUTES: [vk::VertexInputAttributeDescription; 5] = {
     use scene::attribute as attr;
     use vk::Format as F;
     [
@@ -32,6 +32,7 @@ pub(crate) const SUN_ATTRIBUTES: [vk::VertexInputAttributeDescription; 4] = {
         attr(1, 0, F::R32G32_SFLOAT, 12),
         attr(2, 0, F::R32_SFLOAT, 20),
         attr(3, 0, F::R32_SFLOAT, 24),
+        attr(4, 0, F::R32_SFLOAT, 28),
     ]
 };
 /// The sun's texture layer (`shaders/sky_vr.wgsl`: after the area's sky).
@@ -255,7 +256,7 @@ impl Sky {
         let mut bytes = Vec::with_capacity(self.sun_tris.len() * SUN_VERTEX_BYTES as usize);
         for (p, uv) in &self.sun_tris {
             let q = Vec3::from(*p) + c;
-            for f in [q.x, q.y, q.z, uv[0], uv[1], SUN_LAYER, 1.0] {
+            for f in [q.x, q.y, q.z, uv[0], uv[1], SUN_LAYER, 1.0, 0.0] {
                 bytes.extend_from_slice(&f.to_ne_bytes());
             }
         }

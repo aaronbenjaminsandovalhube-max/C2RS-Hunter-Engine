@@ -288,6 +288,8 @@ impl Menu {
             crt_frame: Default::default(),
             settings_only: false,
             open_from_pc: false,
+            bench_armed: None,
+            start_bench: None,
             #[cfg(feature = "multiplayer")]
             mp: super::multiplayer::MpState::default(),
             settings_done: false,

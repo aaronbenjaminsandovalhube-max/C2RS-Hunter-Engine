@@ -60,9 +60,20 @@ pub(super) fn hidden_in_hunt(o: &Opt) -> bool {
                 | DHC_TERMINAL
                 | ADVANCED_DHC_UI
         ),
-        Opt::ClearTrophies | Opt::GetFromPc => true,
-        Opt::Toggle(..) | Opt::Header(_) => false,
+        // The benchmark is a run of its own, never started over a hunt.
+        Opt::ClearTrophies | Opt::GetFromPc | Opt::Benchmark(_) => true,
+        Opt::Header(n) => *n == super::options::BENCHMARK,
+        Opt::Toggle(..) => false,
     }
+}
+
+/// The rows RT MODE covers (`crate::rt`): hidden, not greyed out, while it is
+/// on. Their saved values are never written by RT MODE.
+fn is_rt_covered_row(name: &str) -> bool {
+    matches!(
+        name,
+        "Sun and moon glow" | "Sun through fog" | super::options::SHADOWS
+    )
 }
 
 /// [`shown`] for a Play Vanilla session (`classic`) or not.
@@ -76,7 +87,9 @@ pub(super) fn shown_in(opts: &[Opt], pc: &PcSettings, classic: bool, in_hunt: bo
                     && !(classic && crate::classic::hides(n))
                     && !(classic && is_dhc_row(n))
                     && !(*n == ADVANCED_DHC_UI && pc.dhc_terminal == 0)
+                    && !(is_rt_covered_row(n) && crate::rt::hides_covered_rows(pc))
             }
+            Opt::Toggle(n, ..) => !(is_rt_covered_row(n) && crate::rt::hides_covered_rows(pc)),
             Opt::GetFromPc => cfg!(target_os = "android"),
             _ => true,
         })
@@ -234,6 +247,7 @@ impl Menu {
         if old != scroll.first {
             self.drag = None;
             self.clear_armed = false;
+            self.bench_armed = None;
         }
         *self.scroll_mut(which) = scroll;
     }
@@ -270,6 +284,40 @@ impl Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn names(rows: &[Opt]) -> Vec<&'static str> {
+        rows.iter()
+            .filter_map(|o| match o {
+                Opt::PcToggle(n, _) | Opt::PcSlider(n, _) | Opt::Toggle(n, ..) => Some(*n),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn rt_mode_hides_the_rows_it_covers_and_only_while_on() {
+        let covered = ["Sun and moon glow", "Sun through fog", "3D shadows"];
+        let off = PcSettings::default();
+        let on = PcSettings {
+            rt_mode: 1,
+            modern_sky_glow: 1,
+            ..off
+        };
+        let shown = names(&shown_in(&VIDEO_OPTS, &off, false, false));
+        assert!(covered.iter().all(|c| shown.contains(c)), "off: {shown:?}");
+        let shown = names(&shown_in(&VIDEO_OPTS, &on, false, false));
+        let android = cfg!(target_os = "android");
+        assert_eq!(covered.iter().any(|c| shown.contains(c)), android);
+        // The rest of the modern graphics stays, and RT MODE has no row.
+        assert!(shown.contains(&"Animated waves"));
+        assert!(!shown.iter().any(|n| n.contains("RT")));
+        // The hidden rows' values are untouched in the settings.
+        assert_eq!(on.modern_sky_glow, 1);
+        // A settings file saved with RT MODE on and the glow set loads as it was.
+        let saved = PcSettings::parse("rt_mode = 1\nmodern_sky_glow = 1\n");
+        assert_eq!((saved.rt_mode, saved.modern_sky_glow), (1, 1));
+    }
+
     #[test]
     fn modifier_rows_stay_inside_panel_and_bottom_options_are_reachable() {
         let top = visible_rows(&GAME_OPTS, GAME_PANEL, 0);
@@ -316,12 +364,36 @@ mod tests {
         assert_eq!(bottom.len(), VIDEO_OPTS.len() - max);
         assert!(bottom
             .iter()
-            .any(|(o, _)| matches!(o, Opt::PcToggle("Animated waves", _))));
+            .any(|(o, _)| matches!(o, Opt::Benchmark(crate::benchmark::Pass::Full))));
+        assert!(
+            (0..=max).any(|first| visible_rows(&VIDEO_OPTS, VIDEO_PANEL, first)
+                .iter()
+                .any(|(o, _)| matches!(o, Opt::PcToggle("Animated waves", _))))
+        );
         for first in 0..=max {
             for (_, r) in visible_rows(&VIDEO_OPTS, VIDEO_PANEL, first) {
                 assert!(r.1 >= VIDEO_PANEL.1 && r.1 + r.3 <= VIDEO_PANEL.1 + VIDEO_PANEL.3);
             }
         }
+    }
+
+    #[test]
+    fn the_benchmark_rows_end_the_video_panel_and_never_show_over_a_hunt() {
+        use crate::benchmark::Pass;
+        let pc = PcSettings::default();
+        let main = shown(&VIDEO_OPTS, &pc, false);
+        let n = main.len();
+        assert!(matches!(main[n - 1], Opt::Benchmark(Pass::Full)));
+        assert!(matches!(main[n - 2], Opt::Benchmark(Pass::Fast)));
+        assert!(matches!(
+            main[n - 3],
+            Opt::Header(super::super::options::BENCHMARK)
+        ));
+        let in_hunt = shown(&VIDEO_OPTS, &pc, true);
+        assert!(!in_hunt.iter().any(|o| matches!(
+            o,
+            Opt::Benchmark(_) | Opt::Header(super::super::options::BENCHMARK)
+        )));
     }
 
     // A heading is never the last row shown with its options scrolled off.
@@ -384,6 +456,9 @@ mod tests {
             "clear trophies",
             "Remember last hunt",
             "Classic texture filter",
+            "Benchmark",
+            "benchmark fast",
+            "benchmark full",
         ];
         let (game, video) = (names(&GAME_OPTS, true), names(&VIDEO_OPTS, true));
         let (all_game, all_video) = (names(&GAME_OPTS, false), names(&VIDEO_OPTS, false));
@@ -439,6 +514,8 @@ mod tests {
             | Opt::Header(n) => n,
             Opt::ClearTrophies => "clear trophies",
             Opt::GetFromPc => "get from pc",
+            Opt::Benchmark(crate::benchmark::Pass::Fast) => "benchmark fast",
+            Opt::Benchmark(crate::benchmark::Pass::Full) => "benchmark full",
         }
     }
 }

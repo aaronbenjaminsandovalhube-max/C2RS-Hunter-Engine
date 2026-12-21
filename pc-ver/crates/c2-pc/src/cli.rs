@@ -29,6 +29,8 @@ const USAGE: &str = "usage:
   c2-pc script-test <TEST_DIR> <GAME_DIR | --synthetic> [--hunt] [--timeout SECONDS] [--seed N] [play's game options]
                                         (a script API conformance test, headless; exit code 1 when it fails;
                                         --synthetic: on a small game it writes itself, no game files needed)
+  c2-pc benchmark <GAME_DIR> [--pass fast|full] [--maps 1,3,5] [--seconds N] [--shots-only] [--window] [--out DIR] [--size WxH]
+                                        (the scripted benchmark offscreen: result.json, summary.txt and a screenshot a segment)
   c2-pc menu-parity <GAME_DIR> --data DIR [--out FILE.json]   (the DHC OS terminal and the original hunt setup start the same hunts)
   c2-pc balance <GAME_DIR> [--overlay DIR]... [--mod MOD_DIR]...   (prints prices and scores as a balance file)
   c2-pc mobile <APK> --base <GAME_DIR> [--overlay DIR]... --out <DIR>   (the mobile game's animals as add-ons)
@@ -57,7 +59,7 @@ const USAGE: &str = "usage:
   c2-pc model <file.car|file.3df|dir> [--anim N] [--time MS] [--yaw RAD] [--shot out.png]
   c2-pc hands <GAME_DIR|HUNTDAT|dir|file.car> [play's game options] [--click 'X,Y;X,Y'] [--shot out.png]
                                         (weapon hands editor: the player's hands.txt)
-  c2-pc area  <AREA.MAP> [--dusk|--night] [--cam X,Y,Z,YAW,PITCH] [--view CELLS] [--models] [--foliage CELLS] [--high-end] [--waves] [--sky-glow] [--reflections] [--fog-glow] [--shot out.png]
+  c2-pc area  <AREA.MAP> [--dusk|--night] [--cam X,Y,Z,YAW,PITCH] [--view CELLS] [--models] [--foliage CELLS] [--high-end] [--waves] [--sky-glow] [--reflections] [--fog-glow] [--rt-sky [--rt-tier 0|1|2]] [--shot out.png]
               [--bench FRAMES [--size WxH]]   (GPU time per frame offscreen, ground drawn and skipped)
   c2-pc hunt  <AREA.MAP|TROPHY.MAP> [--dusk|--night] [--sim MS,AI,DIST,AFTER] [--target AI,..|all]
               [--weapon N] [--bino] [--advanced-binoculars] [--scuba] [--pause] [--exit] [--dhc-terminal] [--message TEXT] [--kill] [--plaque] [--tranq] [--pick] [--call] [--fill] [--die AI,MS[,NAME]] [--dive MS] [--modern] [--original-underwater] [--hide-hud] [--crosshair-dot] [--lefty] [--fire-mode 0|1|2] [--observer] [--player N] [--survival classic|modded] [--seed N]\n              [--touch] [--shot out.png] [--script-mod MOD_DIR]...   (--touch: an APK game's phone buttons, as after a touch)
@@ -96,6 +98,10 @@ const VALUE_FLAGS: &[&str] = &[
     "yaw",
     "shot",
     "bench",
+    "rt-tier",
+    "pass",
+    "maps",
+    "seconds",
     "cam",
     "view",
     "foliage",
@@ -687,6 +693,33 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             o.has("keep-models"),
         );
     }
+    if cmd == "benchmark" {
+        let game = o
+            .positional
+            .first()
+            .context("c2-pc benchmark <GAME_DIR> [--pass fast|full] [--maps 1,3,5] [--seconds N] [--shots-only] [--window] [--out DIR] [--size WxH]")?;
+        return crate::benchmark::cli::run(crate::benchmark::cli::Args {
+            game_dir: PathBuf::from(game),
+            pass: match o.value("pass").unwrap_or("full") {
+                "fast" => crate::benchmark::Pass::Fast,
+                "full" => crate::benchmark::Pass::Full,
+                v => bail!("--pass fast|full, not {v:?}"),
+            },
+            areas: o
+                .value("maps")
+                .map(crate::benchmark::cli::parse_maps)
+                .transpose()?,
+            seconds: o
+                .value("seconds")
+                .map(str::parse)
+                .transpose()
+                .context("--seconds N")?,
+            shots_only: o.has("shots-only"),
+            out: o.value("out").map(PathBuf::from),
+            size: crate::regress::size(o.value("size").unwrap_or("1280x720"))?,
+            window: o.has("window"),
+        });
+    }
     if cmd == "script-test" {
         return script_test(&o);
     }
@@ -1136,6 +1169,15 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             let sky_glow = o.has("sky-glow");
             let reflections = o.has("reflections");
             let fog_glow = o.has("fog-glow");
+            // --rt-sky: RT MODE's sun and moon arc, and its composite pass
+            // with god rays, for the area at its time of day.
+            let rt_sky = o.has("rt-sky");
+            let rt_tier = crate::rt::Tier::from_setting(
+                o.value("rt-tier")
+                    .map(str::parse::<i32>)
+                    .transpose()?
+                    .unwrap_or(crate::rt::DEFAULT_TIER),
+            );
             Box::new(move |g| {
                 let mut a = area_view::AreaView::load(g, &path, time)?;
                 if models {
@@ -1148,6 +1190,11 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 a.modern_sky_glow = sky_glow;
                 a.modern_reflections = reflections;
                 a.modern_fog_glow = fog_glow;
+                if rt_sky {
+                    a.area.cycle = Some(c2_core::day_cycle::DayCycle::new(time));
+                    a.rt_sky = true;
+                    a.rt_tier = rt_tier;
+                }
                 if let Some(c) = cam {
                     a.cam.pos = glam::Vec3::new(c[0], c[1], c[2]);
                     a.cam.yaw = c[3];

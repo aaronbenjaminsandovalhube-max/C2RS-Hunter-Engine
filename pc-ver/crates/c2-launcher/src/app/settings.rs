@@ -230,6 +230,62 @@ impl Launcher {
         }) {
             self.save();
         }
+        if shows_rt_mode(self.ui.mode) {
+            ui.add_space(8.0);
+            self.rt_mode_ui(ui);
+        }
+    }
+
+    /// RT MODE: the opt-in lighting preset, kept in the game's settings file
+    /// (the game's own menus do not offer it).
+    fn rt_mode_ui(&mut self, ui: &mut egui::Ui) {
+        use crate::game_cfg::{flag, rt_tier, set_flag, set_rt_tier, RT_MODE};
+        panel(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("RT MODE").color(theme::section()));
+                ui.label(RichText::new("Work in progress").color(theme::gold()));
+            });
+            ui.label(RichText::new(RT_MODE_WIP_WARNING).color(theme::gold()));
+            let mut on = flag(RT_MODE);
+            if ui.checkbox(&mut on, "RT MODE").changed() {
+                if let Err(e) = set_flag(RT_MODE, on) {
+                    self.ui.note = Some((format!("Saving the game's settings: {e}"), theme::red()));
+                }
+            }
+            if on {
+                let tiers = ["Low", "Standard", "High"];
+                let mut tier = rt_tier();
+                let before = tier;
+                egui::ComboBox::from_id_salt("rt_tier")
+                    .selected_text(tiers[tier as usize])
+                    .show_ui(ui, |ui| {
+                        for (i, name) in tiers.iter().enumerate() {
+                            ui.selectable_value(&mut tier, i as i32, *name);
+                        }
+                    });
+                if tier != before {
+                    if let Err(e) = set_rt_tier(tier) {
+                        self.ui.note =
+                            Some((format!("Saving the game's settings: {e}"), theme::red()));
+                    }
+                }
+                help(
+                    ui,
+                    "Quality: Low is the sun, moon and hard-edged shadows. Standard adds soft \
+                     shadows, contact shadows, height fog and light shafts through the fog. High \
+                     uses more samples and marches the fog.",
+                );
+            }
+            help(
+                ui,
+                "Experimental lighting for the PC game: the sun and moon cross the sky with \
+                 Dynamic time, and the night keeps starlight and moonlight. It covers the \
+                 Sun and moon glow and Sun through fog options, which are hidden while it \
+                 is on (their values are kept). Off by default, and not run on the GL \
+                 backend unless forced.",
+            );
+            false
+        });
     }
 
     /// The Android launcher's switch for the instance editor's Multiplayer
@@ -366,6 +422,16 @@ pub(super) fn has_advanced_switch(mode: Mode) -> bool {
     mode != Mode::Phone
 }
 
+/// Shown in the RT MODE panel, on or off, until lower-end hardware is tested.
+const RT_MODE_WIP_WARNING: &str = "Work in progress: performance has not been tested on lower-end \
+     hardware. Expect frame-rate drops on older or low-power GPUs.";
+
+/// Whether Settings > Advanced offers RT MODE: only where the game is played
+/// on a PC, never on Android.
+pub(super) fn shows_rt_mode(mode: Mode) -> bool {
+    mode.plays() && mode != Mode::Phone && !cfg!(target_os = "android")
+}
+
 /// Whether the instance editor shows the Advanced tab in `mode`, given the
 /// PC's `show_advanced` switch.
 pub(super) fn shows_advanced_tab(mode: Mode, show_advanced: bool) -> bool {
@@ -381,6 +447,12 @@ pub(super) fn shows_multiplayer(mode: Mode, phone_multiplayer: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rt_mode_is_offered_on_the_pc_only() {
+        assert!(!shows_rt_mode(Mode::Phone));
+        assert_eq!(shows_rt_mode(Mode::Full), Mode::Full.plays());
+    }
 
     #[test]
     fn the_phone_always_has_the_advanced_tab_and_no_switch() {

@@ -1,0 +1,112 @@
+//! RT MODE's god rays: where the sun is on the screen and how strongly it
+//! shines through (`render::rt_composite`).
+
+use super::AreaView;
+use crate::camera::projection;
+use crate::render::shadow_map::Light;
+use crate::render::{RtFrame, RtLook, RtShading};
+use crate::scene::Scene;
+use glam::{Vec3, Vec4};
+
+/// God ray strength with the sun high, in front of the camera, on screen.
+pub const RAY_STRENGTH: f32 = 1.5;
+
+/// How far past the screen's edge the sun still lights rays, as a share of
+/// the screen (they fade to nothing over it).
+const EDGE_FADE: f32 = 0.5;
+
+/// The sun's height (`sun_dir().y`) over which the rays come in: none with it
+/// at or below the horizon, so none at night (docs/DECISIONS.md, RT MODE 4).
+const RISE: f32 = 0.12;
+
+/// How dark a full shadow is under the sun, and under the moon (faint).
+const SUN_SHADOW: f32 = 0.35;
+const MOON_SHADOW: f32 = 0.16;
+
+/// Contact shadows are this much stronger than the cascades' own, since they
+/// only cover a few steps of ground and the cascades leave them unshaded.
+const CONTACT_K: f32 = 1.5;
+
+/// A body's shadows come in over its height (`dir.y`) from here to there;
+/// low light would stretch them across the map.
+const SHADOW_RISE: (f32, f32) = (0.03, 0.25);
+
+impl AreaView {
+    /// What lights the shadow maps: the sun by day, the moon (faintly) by
+    /// night, whichever is higher; none below the horizon, or under water
+    /// (docs/DECISIONS.md, RT MODE 2 and 4).
+    pub(crate) fn rt_light(&self) -> Option<Light> {
+        let c = self.rt_arc().filter(|_| self.underwater_fog.is_none())?;
+        let (sun, moon) = (c.sun_dir(), c.moon_dir());
+        let (dir, top) = if sun[1] >= moon[1] {
+            (sun, SUN_SHADOW)
+        } else {
+            (moon, MOON_SHADOW)
+        };
+        let rise = ((dir[1] - SHADOW_RISE.0) / (SHADOW_RISE.1 - SHADOW_RISE.0)).clamp(0.0, 1.0);
+        let strength = top * rise * rise * (3.0 - 2.0 * rise);
+        (strength > 0.004).then(|| Light {
+            to_light: Vec3::from(dir).normalize_or_zero(),
+            strength,
+            pcss: self.rt_tier.pcss(),
+        })
+    }
+
+    /// What the composite needs this frame: `None` without RT MODE's sky.
+    pub(crate) fn rt_frame(&self, aspect: f32) -> Option<RtFrame> {
+        let cycle = self.rt_arc()?;
+        let sun = self.sun_pos();
+        let view = self.cam.view();
+        let eye = view.transform_vector3(Vec3::from(sun));
+        let clip = projection(aspect, 1000.0, self.zoom) * Vec4::new(eye.x, eye.y, eye.z, 1.0);
+        let (strength, sun_uv) = if clip.w > 1.0 {
+            let ndc = (clip.x / clip.w, clip.y / clip.w);
+            let uv = [ndc.0 * 0.5 + 0.5, 0.5 - ndc.1 * 0.5];
+            let off = |v: f32| (-v).max(v - 1.0).max(0.0);
+            let fade = (1.0 - off(uv[0]).max(off(uv[1])) / EDGE_FADE).clamp(0.0, 1.0);
+            (fade, uv)
+        } else {
+            (0.0, [0.5, 0.5])
+        };
+        let height = (cycle.sun_dir()[1] / RISE).clamp(0.0, 1.0);
+        // Underwater, the rays would shine through the water's tint.
+        let dry = if self.underwater_fog.is_some() {
+            0.0
+        } else {
+            1.0
+        };
+        // Under water the tint is the fog: none of the weather's.
+        let weather = if self.underwater_fog.is_some() {
+            (0.0, 0.0, 0.0)
+        } else {
+            self.rt_weather
+        };
+        let far = self.radius as f32 * crate::area_view::CELL;
+        let proj = projection(aspect, far * 1.5, self.zoom);
+        let shading = RtShading::new(
+            self.rt_tier,
+            proj * view,
+            (
+                Vec3::from(cycle.sun_dir()).normalize_or_zero(),
+                height * dry,
+            ),
+            self.rt_light()
+                .map(|l| (l.to_light, l.strength * CONTACT_K)),
+            self.cam.pos.y,
+            far,
+        );
+        Some(RtFrame {
+            shading,
+            sun_uv,
+            strength: RAY_STRENGTH * strength * height * dry,
+            look: RtLook::new(
+                weather,
+                self.render_time().as_secs_f32(),
+                self.cam.pos,
+                far,
+                self.clear_color().map(|c| c as f32),
+                proj * view,
+            ),
+        })
+    }
+}

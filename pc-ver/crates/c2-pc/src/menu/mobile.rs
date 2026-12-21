@@ -1184,6 +1184,7 @@ impl Menu {
             {
                 self.opt_tab = t;
                 self.clear_armed = false;
+                self.bench_armed = None;
                 return;
             }
             if inside(self.cursor, OPT_RESET) {
@@ -1209,6 +1210,7 @@ impl Menu {
                 return;
             }
             self.clear_armed = false;
+            self.bench_armed = None;
             for (o, r) in &rows {
                 if !inside(self.cursor, *r) {
                     continue;
@@ -1232,6 +1234,7 @@ impl Menu {
                         self.pc.store();
                         self.open_from_pc = true;
                     }
+                    KitRow::Opt(Opt::Benchmark(pass)) => self.benchmark_press(pass),
                     KitRow::Opt(Opt::ClearTrophies | Opt::Header(_)) => {}
                 }
             }
@@ -1421,6 +1424,12 @@ impl Menu {
                 }
                 KitRow::Opt(Opt::Header(n)) => label(out, n),
                 KitRow::Opt(Opt::GetFromPc) => label(out, "Get game from PC"),
+                KitRow::Opt(Opt::Benchmark(pass)) => {
+                    label(out, pass.label());
+                    if self.bench_armed == Some(pass) {
+                        value(out, "Click again to start", RED);
+                    }
+                }
                 KitRow::Opt(Opt::ClearTrophies) => {
                     label(out, "Remove unlocked trophies");
                     if self.clear_armed {

@@ -235,6 +235,14 @@ pub struct PcSettings {
     /// halo around the sun and the moon, a warm band along the day's
     /// horizon and a slightly darker zenith (`shaders/sky.wgsl: sky_glow`).
     pub modern_sky_glow: i32,
+    /// RT MODE (1 = on; off by default, not in the original): the opt-in
+    /// raster lighting preset (docs/DECISIONS.md "RT MODE"). It is set in the
+    /// launcher's Advanced settings, not in the game's menus, and does
+    /// nothing on Android or on the GL backend (`crate::rt`). While it is
+    /// on, the options it covers are hidden and their saved values kept.
+    pub rt_mode: i32,
+    /// RT MODE's quality tier (`rt::Tier`): 0 low, 1 standard, 2 high.
+    pub rt_tier: i32,
     /// Water reflections (1 = on; off by default, not in the original):
     /// the water mirrors the world over it and lets the bed and the animals
     /// in it show through (`render/reflection.rs`). The world is drawn a
@@ -329,6 +337,8 @@ impl Default for PcSettings {
             modern_waves: 0,
             modern_water_tint: 0,
             modern_sky_glow: 0,
+            rt_mode: 0,
+            rt_tier: crate::rt::DEFAULT_TIER,
             modern_reflections: 0,
             modern_fog_glow: 0,
             desaturated_night: 0,
@@ -505,6 +515,8 @@ impl PcSettings {
                 "modern_waves" => s.modern_waves = i32::from(v != 0),
                 "modern_water_tint" => s.modern_water_tint = i32::from(v != 0),
                 "modern_sky_glow" => s.modern_sky_glow = i32::from(v != 0),
+                "rt_mode" => s.rt_mode = i32::from(v != 0),
+                "rt_tier" => s.rt_tier = v.clamp(0, 2),
                 "modern_reflections" => s.modern_reflections = i32::from(v != 0),
                 "modern_fog_glow" => s.modern_fog_glow = i32::from(v != 0),
                 "desaturated_night" => s.desaturated_night = i32::from(v != 0),
@@ -634,8 +646,10 @@ impl PcSettings {
             s.ship_key,
             s.dodge_key
         ) + &format!(
-            "controls_pad = {}\npad_map = {}\n",
+            "controls_pad = {}\nrt_mode = {}\nrt_tier = {}\npad_map = {}\n",
             s.pad_controls,
+            s.rt_mode,
+            s.rt_tier,
             s.pad_map.to_text()
         )
             + &s.touch.to_text()
@@ -964,6 +978,7 @@ mod tests {
             "modern_waves",
             "modern_water_tint",
             "modern_sky_glow",
+            "rt_mode",
             "modern_reflections",
             "modern_fog_glow",
             "desaturated_night",

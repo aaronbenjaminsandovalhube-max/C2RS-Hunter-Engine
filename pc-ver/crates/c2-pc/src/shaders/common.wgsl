@@ -41,6 +41,110 @@ fn look_on() -> bool {
 
 @group(0) @binding(0) var<uniform> g: Globals;
 
+// RT MODE's cascaded shadow maps (`render/shadow_map.rs`); strength 0 (the
+// default, and in the shadow passes themselves) leaves the light as it is.
+struct Shadow {
+    // Per cascade: world to the light's clip space (orthographic).
+    vp: array<mat4x4<f32>, 3>,
+    // x: how dark a full shadow is (0 off), y: one over the map's size,
+    // z: how far from the middle of the last cascade the fade out starts.
+    params: vec4<f32>,
+    // xyz: toward the light.
+    dir: vec4<f32>,
+    // Per cascade: the depth bias (clip space) and the push toward the
+    // light (world units).
+    bias: vec4<f32>,
+    push: vec4<f32>,
+    // Per cascade: the depth range of the map and one texel, world units.
+    range: vec4<f32>,
+    texel: vec4<f32>,
+    // Soft shadows (PCSS): x, y: blocker search and filter taps (0: four
+    // fixed taps), z: the light's size as a tangent, w: widest filter, texels.
+    pcss: vec4<f32>,
+};
+
+@group(0) @binding(3) var<uniform> shadow: Shadow;
+@group(0) @binding(4) var shadow_map: texture_depth_2d_array;
+@group(0) @binding(5) var shadow_cmp: sampler_comparison;
+
+// Point `k` of `n` on a unit disc (a sunflower spiral turned by `rot`).
+fn disc(k: i32, n: i32, rot: f32) -> vec2<f32> {
+    let a = f32(k) * 2.3999632 + rot;
+    return vec2<f32>(cos(a), sin(a)) * sqrt((f32(k) + 0.5) / f32(n));
+}
+
+// Percentage-closer soft shadows: the blockers' mean depth within a search
+// disc sets how wide the filter is (a blocker far above the ground gives a wide
+// penumbra, one touching it a sharp edge), then the filter is taken over that
+// disc. The disc is turned by a hash of the point, so the grain holds still.
+fn soft_lit(world: vec3<f32>, uv: vec2<f32>, z: f32, i: i32) -> f32 {
+    let texel = shadow.params.y;
+    let rot = 6.2831853 * fract(sin(dot(world.xz, vec2<f32>(12.9898, 78.233))) * 43758.547);
+    let dims = vec2<f32>(textureDimensions(shadow_map).xy);
+    let top = vec2<i32>(dims) - vec2<i32>(1);
+    let blockers = i32(shadow.pcss.x);
+    let search = shadow.pcss.w;
+    var sum = 0.0;
+    var found = 0.0;
+    for (var k = 0; k < blockers; k++) {
+        let at = vec2<i32>((uv + disc(k, blockers, rot) * search * texel) * dims);
+        let d = textureLoad(shadow_map, clamp(at, vec2<i32>(0), top), i, 0);
+        if (d < z) {
+            sum += d;
+            found += 1.0;
+        }
+    }
+    if (found < 0.5) {
+        return 1.0;
+    }
+    let gap = (z - sum / found) * shadow.range[i];
+    let width = clamp(gap * shadow.pcss.z / shadow.texel[i], 1.0, search);
+    let taps = i32(shadow.pcss.y);
+    var lit = 0.0;
+    for (var k = 0; k < taps; k++) {
+        lit += textureSampleCompareLevel(shadow_map, shadow_cmp, uv + disc(k, taps, rot + 1.7) * width * texel, i, z);
+    }
+    return lit / f32(taps);
+}
+
+// How much of the sun's (or the moon's) light reaches `world`, 1 lit down to
+// `1 - strength` in the shadow, from the first cascade that holds the point.
+fn shadow_light(world: vec3<f32>) -> f32 {
+    let strength = shadow.params.x;
+    if (strength <= 0.0) {
+        return 1.0;
+    }
+    let texel = shadow.params.y;
+    for (var i = 0; i < 3; i++) {
+        let at = world + shadow.dir.xyz * shadow.push[i];
+        let c = shadow.vp[i] * vec4<f32>(at, 1.0);
+        let uv = vec2<f32>(c.x * 0.5 + 0.5, 0.5 - c.y * 0.5);
+        let edge = 3.0 * texel;
+        if (any(uv < vec2<f32>(edge)) || any(uv > vec2<f32>(1.0 - edge)) || c.z < 0.0 || c.z > 1.0) {
+            continue;
+        }
+        let z = c.z - shadow.bias[i];
+        var lit = 0.0;
+        if (shadow.pcss.y > 0.5) {
+            lit = soft_lit(world, uv, z, i);
+        } else {
+            // Four taps, each already a 2x2 comparison.
+            for (var k = 0; k < 4; k++) {
+                let o = vec2<f32>(select(-0.5, 0.5, (k & 1) == 1), select(-0.5, 0.5, (k & 2) == 2)) * texel;
+                lit += textureSampleCompareLevel(shadow_map, shadow_cmp, uv + o, i, z);
+            }
+            lit *= 0.25;
+        }
+        var k = strength;
+        if (i == 2) {
+            let r = max(abs(c.x), abs(c.y));
+            k *= 1.0 - smoothstep(shadow.params.z, 1.0, r);
+        }
+        return 1.0 - k * (1.0 - lit);
+    }
+    return 1.0;
+}
+
 // The world's colour faded into the distance fog. Desaturated night (PC
 // option, the modernized Modder's Edition's night without night vision,
 // terrain.frag / model.frag): 60% towards grey and half as bright, on the
@@ -79,7 +183,7 @@ fn surface_light(c: vec3<f32>, light: f32, world: vec3<f32>) -> vec3<f32> {
     let cone = smoothstep(select(0.88, 0.97, narrow), select(0.98, 0.995, narrow), facing);
     let falloff = 1.0 - smoothstep(select(1024.0, 2048.0, narrow), select(5120.0, 10240.0, narrow), dist);
     let beam = min(g.torch.w, 1.0) * cone * falloff;
-    let lit = grade_texel(c) * max(light * g.misc.w, beam);
+    let lit = grade_texel(c) * max(light * shadow_light(world) * g.misc.w, beam);
     if (look_on()) {
         // A script's sun on everything lit.
         return lit * g.lit.xyz;

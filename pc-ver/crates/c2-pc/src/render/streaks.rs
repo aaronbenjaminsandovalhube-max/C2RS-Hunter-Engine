@@ -88,7 +88,7 @@ impl StreakRenderer {
         all.extend_from_slice(bolts);
         gpu.queue
             .write_buffer(&self.buf, 0, bytemuck::cast_slice(&all));
-        pass.set_bind_group(0, &globals.group, &[]);
+        pass.set_bind_group(0, globals.group(), &[]);
         pass.set_vertex_buffer(0, self.buf.slice(..));
         if !rain.is_empty() {
             pass.set_pipeline(&self.rain);

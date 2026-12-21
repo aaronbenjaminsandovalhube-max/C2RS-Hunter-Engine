@@ -13,6 +13,14 @@ pub trait Scene {
     fn prepare(&mut self, _gpu: &Gpu, _screen: (u32, u32)) {}
     /// Records the frame. Called once per frame.
     fn draw(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, screen: (u32, u32));
+    /// RT MODE: the frame is drawn offscreen and composited with god rays
+    /// (`render::rt_composite`). `None`: drawn straight to the screen.
+    fn rt_frame(&self, _screen: (u32, u32)) -> Option<crate::render::RtFrame> {
+        None
+    }
+    /// With RT MODE's frame (`rt_frame` is `Some`): what draws on the
+    /// screen after the composite, so god rays never touch it (the HUD).
+    fn draw_late(&mut self, _gpu: &Gpu, _pass: &mut wgpu::RenderPass<'_>, _screen: (u32, u32)) {}
     /// Capture and hide the cursor for mouse-look.
     fn grab_cursor(&self) -> bool {
         false
@@ -42,6 +50,22 @@ pub trait Scene {
     fn wants_exit(&self) -> bool {
         false
     }
+    /// Keep the screen on while this scene shows (Android: a run that must
+    /// not be dimmed away).
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    fn keep_awake(&self) -> bool {
+        false
+    }
+    /// A GPU timer to write the frame's pass times to (the benchmark's).
+    fn gpu_timer(&self) -> Option<crate::benchmark::gpu_time::GpuTimer> {
+        None
+    }
+    /// Present without waiting for the display (the benchmark's run, on the
+    /// desktop); the frame rate is then the machine's, not the display's.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    fn uncapped(&self) -> bool {
+        false
+    }
     /// Switch to another scene (checked after each frame is shown).
     fn next(&mut self) -> Option<MakeScene> {
         None
@@ -65,11 +89,22 @@ pub type Overlay<'a> = dyn FnMut(&Gpu, &mut wgpu::RenderPass<'_>, (u32, u32)) + 
 pub fn render_with(
     gpu: &Gpu,
     scene: &mut dyn Scene,
-    view: &wgpu::TextureView,
+    out: &wgpu::TextureView,
     frame: &crate::gpu::Frame,
     overlay: &mut Overlay<'_>,
 ) {
     scene.prepare(gpu, frame.size);
+    let rt = scene.rt_frame(frame.size);
+    let (rt_pass, view) = match rt {
+        Some(_) => {
+            let c = frame.rt(gpu);
+            (Some(c), c.target())
+        }
+        None => (None, out),
+    };
+    let timer = scene.gpu_timer();
+    let writes = timer.as_ref().and_then(|t| t.writes());
+    let timed = writes.is_some();
     let mut enc = gpu.device.create_command_encoder(&Default::default());
     {
         let [r, g, b] = scene.clear_color();
@@ -95,10 +130,49 @@ pub fn render_with(
                     store: wgpu::StoreOp::Discard,
                 }),
             }),
+            timestamp_writes: writes,
             ..Default::default()
         });
         scene.draw(gpu, &mut pass, frame.size);
+        if rt.is_none() {
+            overlay(gpu, &mut pass, frame.size);
+        }
+    }
+    if let (Some(c), Some(rt)) = (rt_pass, rt) {
+        c.composite(gpu, &mut enc, out, rt);
+        // The HUD and overlays go on the screen after the composite.
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("frame late"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: out,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &frame.depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Discard,
+                }),
+            }),
+            ..Default::default()
+        });
+        scene.draw_late(gpu, &mut pass, frame.size);
         overlay(gpu, &mut pass, frame.size);
     }
+    if let (true, Some(t)) = (timed, &timer) {
+        t.resolve(&mut enc);
+    }
     gpu.queue.submit([enc.finish()]);
+    if let (true, Some(t)) = (timed, &timer) {
+        t.submitted();
+    }
 }

@@ -544,7 +544,7 @@ impl TerrainRenderer {
             return;
         }
         pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, &globals.group, &[]);
+        pass.set_bind_group(0, globals.group(), &[]);
         pass.set_bind_group(1, &self.group, &[]);
         pass.set_vertex_buffer(0, self.instances.slice(..));
         pass.draw(0..CHUNK_VERTICES, chunks);

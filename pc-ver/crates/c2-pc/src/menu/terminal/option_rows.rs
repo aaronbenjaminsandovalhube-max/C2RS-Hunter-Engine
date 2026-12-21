@@ -74,7 +74,7 @@ pub(super) fn label_of(o: &Opt) -> Option<&'static str> {
         | Opt::PcSlider(n, _)
         | Opt::PcToggle(n, _)
         | Opt::Header(n) => Some(n),
-        Opt::ClearTrophies | Opt::GetFromPc => None,
+        Opt::ClearTrophies | Opt::GetFromPc | Opt::Benchmark(_) => None,
     }
 }
 
@@ -139,7 +139,20 @@ pub(super) fn game_rows(pc: &PcSettings, dhc: bool, classic: bool, in_hunt: bool
     if dhc && !classic {
         rows.push(LARGE_MENU);
     }
+    // The Video tab is full: the benchmark's rows go with the terminal's.
+    if dhc && !classic {
+        rows.extend(
+            option_scroll::shown_in(&VIDEO_OPTS, pc, classic, in_hunt)
+                .into_iter()
+                .filter(is_benchmark_row),
+        );
+    }
     rows
+}
+
+/// The benchmark's heading and rows (end of the Video list).
+fn is_benchmark_row(o: &Opt) -> bool {
+    matches!(o, Opt::Benchmark(_)) || matches!(o, Opt::Header(n) if *n == BENCHMARK)
 }
 
 /// Whether game row `name` is about how the hunter is controlled (the
@@ -173,7 +186,11 @@ pub(super) fn rows(
 ) -> Vec<Placed> {
     let list = tabs(g.compact);
     let tab = list[tab.min(list.len() - 1)];
-    let video = || option_scroll::shown_in(&VIDEO_OPTS, pc, classic, in_hunt);
+    let video = || {
+        let mut v = option_scroll::shown_in(&VIDEO_OPTS, pc, classic, in_hunt);
+        v.retain(|o| !is_benchmark_row(o));
+        v
+    };
     let count = control_count(pc);
     // The Controls row, then the keys or buttons.
     let keys = std::iter::once(Item::Row(CONTROLS_MODE)).chain((0..count).map(Item::Key));

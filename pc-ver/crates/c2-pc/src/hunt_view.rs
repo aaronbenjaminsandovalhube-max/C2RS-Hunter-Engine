@@ -36,6 +36,7 @@ use crate::weapons::{load_weapons, WeaponAssets};
 use c2_core::ship::ship_sound;
 use c2_core::sound::SoundCmd;
 
+pub(crate) mod bench_hooks;
 mod breath;
 mod debug;
 mod dhc_cards;
@@ -63,6 +64,7 @@ mod new_hunt;
 mod picker;
 mod prompts;
 mod regress;
+mod rt_weather;
 mod screens;
 mod script_look;
 #[cfg(feature = "multiplayer")]
@@ -174,6 +176,10 @@ pub struct HuntView {
     weapon_infos: Vec<WeaponInfo>,
     weapon_anims: Vec<c2_core::game::WeaponAnims>,
     hud: Hud,
+    /// The HUD's sprites, held for `draw_late` while RT MODE composites.
+    late: Vec<Sprite>,
+    /// RT MODE's weather zones (`rt_weather`).
+    weather: rt_weather::Weather,
     exit_img: Option<usize>,
     map_img: Option<usize>,
     /// Where the area sits in the map picture (`MAPFRAME.TGA`'s 11, 23).
@@ -318,6 +324,8 @@ pub struct HuntView {
     perf_draw_ms: f32,
     /// Fixed simulation ticks executed in the most recent frame.
     perf_ticks: u32,
+    /// The benchmark's scripted walk: rewrites each frame's controls.
+    drive: Option<bench_hooks::Drive>,
 }
 
 impl HuntView {
@@ -328,6 +336,19 @@ impl HuntView {
 }
 
 impl Scene for HuntView {
+    fn draw_late(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, screen: (u32, u32)) {
+        let sprites = std::mem::take(&mut self.late);
+        self.hud.draw(gpu, pass, screen, &sprites);
+    }
+
+    fn rt_frame(&self, screen: (u32, u32)) -> Option<crate::render::RtFrame> {
+        if self.settings.is_some() {
+            return None;
+        }
+        self.view
+            .rt_frame(screen.0.max(1) as f32 / screen.1.max(1) as f32)
+    }
+
     fn title(&self) -> String {
         let h = &self.hunt;
         let p = &h.player;
@@ -413,6 +434,7 @@ impl Scene for HuntView {
             );
         }
         self.look_update(false);
+        self.update_rt_weather(dt);
     }
 
     fn clear_color(&self) -> [f64; 3] {
@@ -426,6 +448,7 @@ impl Scene for HuntView {
         if !self.settings_open() {
             self.look_view(gpu);
             self.draw_mirror(gpu, screen);
+            self.draw_shadows(gpu);
         }
     }
 

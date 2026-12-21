@@ -130,6 +130,18 @@ pub struct AreaView {
     pub modern_waves: bool,
     /// Sun and moon glow (`settings::PcSettings::modern_sky_glow`).
     pub modern_sky_glow: bool,
+    /// RT MODE's sky (`crate::rt`): with the dynamic day cycle, the sun and
+    /// moon follow their arc and the night keeps starlight and moonlight.
+    pub rt_sky: bool,
+    /// RT MODE's quality tier (`PcSettings::rt_tier`).
+    pub rt_tier: crate::rt::Tier,
+    /// RT MODE's fog, rain and dust, 0..1 each (`rt_weather`).
+    pub rt_weather: (f32, f32, f32),
+    /// The platform and backend allow RT MODE (`crate::rt::backend_ok`),
+    /// whether or not the setting is on.
+    pub rt_ok: bool,
+    /// RT MODE's shadow maps, made on first use (`draw_shadow_maps`).
+    rt_shadows: Option<crate::render::shadow_map::ShadowMap>,
     /// Water reflections (`settings::PcSettings::modern_reflections`).
     pub modern_reflections: bool,
     /// Sun through fog (`settings::PcSettings::modern_fog_glow`).
@@ -431,6 +443,11 @@ impl AreaView {
             high_end: false,
             modern_waves: false,
             modern_sky_glow: false,
+            rt_sky: false,
+            rt_tier: crate::rt::Tier::default(),
+            rt_weather: (crate::render::rt_look::MAP_FOG, 0.0, 0.0),
+            rt_ok: false,
+            rt_shadows: None,
             modern_reflections: false,
             modern_fog_glow: false,
             original_underwater_fog: false,
@@ -624,6 +641,11 @@ impl Scene for AreaView {
 
     fn prepare(&mut self, gpu: &Gpu, screen: (u32, u32)) {
         self.draw_reflection(gpu, screen, &mut |_, _, _, _, _| {});
+        self.draw_shadow_maps(gpu, &mut |_, _, _, _, _| {});
+    }
+
+    fn rt_frame(&self, screen: (u32, u32)) -> Option<crate::render::RtFrame> {
+        self.rt_frame(screen.0.max(1) as f32 / screen.1.max(1) as f32)
     }
 
     fn draw(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, screen: (u32, u32)) {
@@ -633,3 +655,4 @@ impl Scene for AreaView {
 }
 
 mod draw;
+mod rt_sky;

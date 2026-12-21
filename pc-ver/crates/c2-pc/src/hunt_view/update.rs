@@ -502,6 +502,9 @@ impl HuntView {
             ..self.pending
         };
         hin.controls.jump &= !self.release_wait;
+        if let Some(drive) = &mut self.drive {
+            drive(&mut hin, &self.hunt.player, self.view.area());
+        }
         // A virtual pointer works while the hunt owns the captured mouse.
         if light_tapped {
             hin.fire = false;

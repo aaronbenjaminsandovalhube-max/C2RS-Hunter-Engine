@@ -234,6 +234,9 @@ impl Scene for Menu {
             self.open_from_pc = false;
             return Some(crate::from_pc::menu_scene());
         }
+        if let Some(pass) = self.start_bench.take() {
+            return Some(self.benchmark_scene(pass));
+        }
         if !self.shown_loading {
             return None;
         }

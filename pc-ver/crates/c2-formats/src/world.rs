@@ -31,6 +31,7 @@ use alloc::{format, string::String, vec::Vec};
 
 use crate::ecosystem::{time_index, Caps, Safety, ZoneRule};
 use crate::mission::Mission;
+use crate::weather_zone::WeatherRule;
 use crate::zone::{Point, Shape};
 
 /// The path the entries are read from.
@@ -57,6 +58,8 @@ pub struct Zone {
     pub tags: Vec<String>,
     /// The zone's spawn rule ([`crate::ecosystem`]); the default: none.
     pub rule: ZoneRule,
+    /// RT MODE's weather event for entering the zone ([`crate::weather_zone`]).
+    pub weather: Option<WeatherRule>,
 }
 
 impl Zone {
@@ -265,7 +268,7 @@ impl World {
                 w.safety.line(rest);
                 continue;
             }
-            if key == "tags" || key == "eco" {
+            if matches!(key.as_str(), "tags" | "eco" | "weather") {
                 let zone = current
                     .as_deref()
                     .filter(|_| zone_open)
@@ -273,6 +276,10 @@ impl World {
                 if key == "eco" {
                     if let Some(z) = zone {
                         z.rule.line(rest);
+                    }
+                } else if key == "weather" {
+                    if let Some(z) = zone {
+                        z.weather = WeatherRule::parse(rest).or(z.weather);
                     }
                 } else if let Some(z) = zone {
                     for t in rest.split_whitespace().filter(|t| valid_id(t)) {
@@ -330,6 +337,7 @@ impl World {
                             shape,
                             tags: Vec::new(),
                             rule: ZoneRule::default(),
+                            weather: None,
                         });
                         zone_open = true;
                     }
@@ -396,6 +404,9 @@ impl World {
                     s.push_str(&format!("tags {}\n", z.tags.join(" ")));
                 }
                 z.rule.write(&mut s);
+                if let Some(w) = &z.weather {
+                    w.write(&mut s);
+                }
             }
             for (key, list) in [("spawn", &a.spawns), ("extraction", &a.extractions)] {
                 for m in list {
@@ -469,6 +480,13 @@ mod tests {
                                     },
                                 ],
                             },
+                            weather: Some(WeatherRule {
+                                kind: crate::weather_zone::Kind::Fog,
+                                chance: 0.5,
+                                cooldown: 300.0,
+                                duration: (60.0, 180.0),
+                                strength: 0.8,
+                            }),
                         },
                         Zone {
                             id: "ridge".into(),
@@ -479,6 +497,7 @@ mod tests {
                             ]),
                             tags: Vec::new(),
                             rule: ZoneRule::default(),
+                            weather: None,
                         },
                     ],
                     spawns: vec![Marker {

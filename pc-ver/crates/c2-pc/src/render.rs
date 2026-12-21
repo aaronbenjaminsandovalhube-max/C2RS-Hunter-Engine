@@ -115,12 +115,47 @@ pub struct SkyLight {
     pub glow: bool,
 }
 
+/// What the sky draws for the sun and the moon.
+#[derive(Clone, Copy)]
+pub struct SkyBodies {
+    /// `Sun3dPos`: the sun's offset from the camera, world axes.
+    pub sun: [f32; 3],
+    /// The moon's.
+    pub moon: [f32; 3],
+    /// How visible `(sun, moon)` are, 0..1.
+    pub alphas: (f32, f32),
+    /// RT MODE: fade the halo's faintest rings out (`fs_sun`), so the
+    /// billboard's texture steps do not show as a hard edge on a dim sky.
+    pub soft: bool,
+}
+
+impl SkyBodies {
+    /// The original's: the moon in its night place, the sun and the moon
+    /// faded by how much it is `night` (0..1).
+    pub fn original(sun: [f32; 3], night: f32) -> Self {
+        Self {
+            sun,
+            moon: c2_core::area::TimeOfDay::Night.sun_pos(),
+            alphas: (1.0 - night, night),
+            soft: false,
+        }
+    }
+}
+
 pub struct Globals {
     buf: wgpu::Buffer,
     /// `FogZones` in `fog_zones.wgsl`.
     zones: wgpu::Buffer,
+    /// The fog zone map's view, kept to rebuild the groups.
+    cells: wgpu::TextureView,
     pub layout: wgpu::BindGroupLayout,
-    pub group: wgpu::BindGroup,
+    /// Bound for the frame, with no shadow maps (`shadow_map::Off`).
+    group: wgpu::BindGroup,
+    /// With RT MODE's shadow maps (`Globals::attach_shadow`).
+    live: Option<wgpu::BindGroup>,
+    /// A shadow pass is being drawn: it binds `group`, as the maps it
+    /// fills cannot be sampled at the same time.
+    casting: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
 impl Globals {
@@ -160,11 +195,44 @@ impl Globals {
                     uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT),
                     data_entry(1, DataKind::Uint, wgpu::ShaderStages::VERTEX_FRAGMENT),
                     uniform_entry(2, wgpu::ShaderStages::VERTEX_FRAGMENT),
+                    uniform_entry(3, wgpu::ShaderStages::FRAGMENT),
+                    shadow_map::map_entry(4),
+                    shadow_map::sampler_entry(5),
                 ],
             });
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let off = shadow_map::Off::new(gpu);
+        let group = Self::make_group(
+            gpu,
+            &layout,
+            [&buf, &zones],
+            &cells,
+            [&off.params],
+            &off.view,
+            &off.sampler,
+        );
+        Self {
+            buf,
+            zones,
+            cells,
+            layout,
+            group,
+            live: None,
+            casting: Default::default(),
+        }
+    }
+
+    fn make_group(
+        gpu: &Gpu,
+        layout: &wgpu::BindGroupLayout,
+        [buf, zones]: [&wgpu::Buffer; 2],
+        cells: &wgpu::TextureView,
+        [shadow]: [&wgpu::Buffer; 1],
+        map: &wgpu::TextureView,
+        sampler: &wgpu::Sampler,
+    ) -> wgpu::BindGroup {
+        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("globals"),
-            layout: &layout,
+            layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -172,19 +240,34 @@ impl Globals {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&cells),
+                    resource: wgpu::BindingResource::TextureView(cells),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: zones.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: shadow.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(map),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::Sampler(sampler),
+                },
             ],
-        });
-        Self {
-            buf,
-            zones,
-            layout,
-            group,
+        })
+    }
+
+    /// The group a pass binds at 0: the frame's, with RT MODE's shadow maps
+    /// once attached, but not while they are being drawn.
+    pub fn group(&self) -> &wgpu::BindGroup {
+        match &self.live {
+            Some(live) if !self.casting.get() => live,
+            _ => &self.group,
         }
     }
 
@@ -985,7 +1068,7 @@ impl ModelRenderer {
             at += bytes.len();
         }
         drop(dst);
-        pass.set_bind_group(0, &globals.group, &[]);
+        pass.set_bind_group(0, globals.group(), &[]);
         pass.set_bind_group(1, &self.textures, &[]);
         pass.set_vertex_buffer(1, self.instances.slice(..));
         if let (Some(o), false) = (&self.outline, outlined.is_empty()) {
@@ -1025,6 +1108,22 @@ pub use terrain::TerrainRenderer;
 mod time_tests;
 
 #[cfg(test)]
+#[path = "render_rt_tests.rs"]
+mod rt_tests;
+
+#[cfg(test)]
+#[path = "render_rt_look_tests.rs"]
+mod rt_look_tests;
+
+#[cfg(test)]
+#[path = "render_shadow_map_tests.rs"]
+mod shadow_map_tests;
+
+#[cfg(test)]
+#[path = "render_depth_probe_tests.rs"]
+mod depth_probe_tests;
+
+#[cfg(test)]
 #[path = "render_water_tests.rs"]
 mod water_tests;
 
@@ -1047,6 +1146,13 @@ pub use droplets::{DropletRenderer, Wet, DROPLETS_ENABLED};
 mod streaks;
 pub use streaks::{Streak, StreakRenderer};
 pub mod reflection;
+pub mod rt_composite;
+pub mod rt_look;
+pub mod rt_shading;
+pub mod shadow_map;
+pub use rt_composite::RtFrame;
+pub use rt_look::RtLook;
+pub use rt_shading::RtShading;
 
 // ---------------------------------------------------------------- particles
 
@@ -1125,7 +1231,7 @@ impl DiscRenderer {
         gpu.queue
             .write_buffer(&self.buf, 0, bytemuck::cast_slice(discs));
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &globals.group, &[]);
+        pass.set_bind_group(0, globals.group(), &[]);
         pass.set_vertex_buffer(0, self.buf.slice(..));
         pass.draw(0..6, 0..discs.len() as u32);
     }

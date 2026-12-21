@@ -32,6 +32,8 @@ use std::path::{Path, PathBuf};
 
 #[cfg(any(target_os = "android", test))]
 mod phone;
+#[cfg(target_os = "android")]
+mod share;
 
 use anyhow::{ensure, Result};
 
@@ -361,6 +363,9 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         run_launcher(app, root);
         std::process::exit(0);
     }
+    // The benchmark's results screen shares through the share sheet.
+    let sharer = app.clone();
+    c2_pc::set_share_hook(Box::new(move |text| share::share_text(&sharer, text)));
     c2_pc::set_android_app(app);
     if let Err(e) = run(root, private) {
         tracing::error!("{e:#}");

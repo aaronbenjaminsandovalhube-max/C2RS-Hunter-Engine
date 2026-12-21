@@ -10,10 +10,12 @@ struct SunVertex {
     uv: [f32; 2],
     layer: f32,
     alpha: f32,
+    soft: f32,
 }
 
-const SUN_ATTRS: [wgpu::VertexAttribute; 4] =
-    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32, 3 => Float32];
+const SUN_ATTRS: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
+    0 => Float32x3, 1 => Float32x2, 2 => Float32, 3 => Float32, 4 => Float32
+];
 
 /// Cloud plane plus sun/moon billboard.
 pub struct SkyRenderer {
@@ -84,6 +86,7 @@ impl SkyRenderer {
                             uv: f.uv[k],
                             layer: (3 + i) as f32,
                             alpha: 1.0,
+                            soft: 0.0,
                         })
                     })
                 })
@@ -104,17 +107,16 @@ impl SkyRenderer {
         }
     }
 
-    /// `sun_pos`: `Sun3dPos` (offset from the camera, world axes).
+    /// `bodies.sun`: `Sun3dPos` (offset from the camera, world axes).
     pub fn draw(
         &self,
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass<'_>,
         globals: &Globals,
         view: Mat4,
-        sun_pos: [f32; 3],
-        night: f32,
+        bodies: super::SkyBodies,
     ) {
-        pass.set_bind_group(0, &globals.group, &[]);
+        pass.set_bind_group(0, globals.group(), &[]);
         pass.set_bind_group(1, &self.group, &[]);
         pass.set_pipeline(&self.sky);
         pass.draw(0..6, 0..1);
@@ -124,11 +126,7 @@ impl SkyRenderer {
             .iter()
             .map(|v| {
                 let moon = v.layer == 4.0;
-                let pos = if moon {
-                    c2_core::area::TimeOfDay::Night.sun_pos()
-                } else {
-                    sun_pos
-                };
+                let pos = if moon { bodies.moon } else { bodies.sun };
                 let nv = view.transform_vector3(Vec3::from(pos));
                 let d = if moon {
                     1.5
@@ -140,10 +138,11 @@ impl SkyRenderer {
                     alpha: if nv.z >= -2024.0 {
                         0.0
                     } else if moon {
-                        night
+                        bodies.alphas.1
                     } else {
-                        1.0 - night
+                        bodies.alphas.0
                     },
+                    soft: f32::from(bodies.soft),
                     ..*v
                 }
             })

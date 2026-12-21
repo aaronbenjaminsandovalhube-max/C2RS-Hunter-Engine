@@ -230,6 +230,7 @@ impl World {
                     shape,
                     tags: clean_tags(&z.tags),
                     rule: Default::default(),
+                    weather: None,
                 });
             }
         }

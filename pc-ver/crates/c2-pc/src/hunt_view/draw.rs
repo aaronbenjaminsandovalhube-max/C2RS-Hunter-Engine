@@ -78,7 +78,12 @@ impl HuntView {
         }
         self.perf_draw_ms = draw_start.elapsed().as_secs_f32() * 1000.0;
         self.draw_debug_hud(screen, scale, &mut sprites);
-        self.hud.draw(gpu, pass, screen, &sprites);
+        if self.view.rt_frame(aspect).is_some() {
+            // RT MODE composites the world first; the HUD goes on after.
+            self.late = sprites;
+        } else {
+            self.hud.draw(gpu, pass, screen, &sprites);
+        }
     }
 
     /// The HUD's layers in order, later over earlier.
@@ -263,6 +268,28 @@ impl HuntView {
             });
     }
 
+    /// RT MODE's shadow maps: the area and the animals drawn from the light
+    /// (`AreaView::draw_shadow_maps`).
+    pub(super) fn draw_shadows(&mut self, gpu: &Gpu) {
+        if self.blacked_out() {
+            return;
+        }
+        let (dinos, hunt, tints) = (&mut self.dinos, &self.hunt, &self.look.tints);
+        let eye = self.view.cam.pos.to_array();
+        let max = self.view.radius as f32 * c2_core::CELL;
+        self.view
+            .draw_shadow_maps(gpu, &mut |gpu, pass, globals, frustum, _| {
+                let seen = crate::dinos::Seen {
+                    eye,
+                    max,
+                    frustum,
+                    outline: &|_| None,
+                    tints,
+                };
+                dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen, None);
+            });
+    }
+
     /// The area with the animals, effects, rounds in flight, the gauges and
     /// the weapon in hand.
     fn draw_world(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, aspect: f32) {
@@ -305,7 +332,8 @@ impl HuntView {
         let view = self.view.cam.view();
         let max = self.view.radius as f32 * c2_core::CELL;
         // The original's `SHADOWS3D`, from the hunter's save.
-        let shadows = hunt.room.options.shadows != 0;
+        // RT MODE's shadow maps replace them (docs/DECISIONS.md, RT MODE phase 6).
+        let shadows = crate::dinos::blob_shadows(hunt.room.options.shadows != 0, self.view.rt_sky);
         // The player's own legs, looking down on foot (multiplayer only:
         // the figure's rig lives there).
         #[cfg(feature = "multiplayer")]

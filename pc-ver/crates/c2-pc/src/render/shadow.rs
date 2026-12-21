@@ -167,7 +167,7 @@ impl ShadowRenderer {
         if !self.tris.is_empty() {
             self.vertices.write(gpu, bytemuck::cast_slice(&self.verts));
             self.indices.write(gpu, bytemuck::cast_slice(&self.tris));
-            pass.set_bind_group(0, &globals.group, &[]);
+            pass.set_bind_group(0, globals.group(), &[]);
             pass.set_vertex_buffer(0, self.vertices.buf.slice(..));
             pass.set_index_buffer(self.indices.buf.slice(..), wgpu::IndexFormat::Uint32);
             for pipeline in &self.passes {

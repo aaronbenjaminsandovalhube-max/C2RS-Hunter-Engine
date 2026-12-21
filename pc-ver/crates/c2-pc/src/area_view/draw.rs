@@ -15,6 +15,10 @@ const GROUND_LEVELS_ALWAYS: bool = cfg!(target_os = "android");
 /// modernized Modder's Edition's `uFogScatter` (GLTerrain.cpp).
 const FOG_GLOW: f32 = 0.25;
 
+/// How far RT MODE places the sun and moon from the camera (the original's
+/// positions are 4000 to 5200 away).
+const RT_SKY_RADIUS: f32 = 4800.0;
+
 /// Cells over which high-end view fades an object from model to sprite.
 pub const FADE_CELLS: f32 = 4.0;
 
@@ -31,6 +35,8 @@ struct Shot {
     mirror: Option<(f32, (u32, u32))>,
     /// Draw the water (not into its own mirror).
     water: bool,
+    /// A shadow map's pass: no sky, no water.
+    caster: bool,
 }
 
 impl AreaView {
@@ -56,7 +62,14 @@ impl AreaView {
     /// distance fog and the clear colour down to 12% at full night.
     pub(super) fn ambient(&self) -> f32 {
         if self.pitch_black_night {
-            1.0 - 0.88 * self.bare_night()
+            // RT MODE: starlight, and the moon's light while it is up.
+            match self.rt_arc() {
+                Some(c) => {
+                    let floor = c2_core::day_cycle::night_floor(c.moon_dir()[1]);
+                    1.0 - (1.0 - floor) * self.bare_night()
+                }
+                None => 1.0 - 0.88 * self.bare_night(),
+            }
         } else {
             1.0
         }
@@ -79,6 +92,7 @@ impl AreaView {
             eye: self.cam.pos,
             mirror: self.mirror.take(),
             water: true,
+            caster: false,
         };
         self.draw_shot(gpu, pass, &shot, extra);
     }
@@ -125,6 +139,7 @@ impl AreaView {
             eye: reflection::mirrored_eye(self.cam.pos, level),
             mirror: None,
             water: false,
+            caster: false,
         };
         let (color, depth) = self.terrain.reflection.target(gpu, screen);
         let [r, g, b] = self.clear_color();
@@ -160,15 +175,86 @@ impl AreaView {
         self.mirror = Some((level, screen));
     }
 
+    /// RT MODE's shadow maps (`render::shadow_map`): before the frame's
+    /// pass, the area drawn from the sun's or the moon's side into each
+    /// cascade; `extra` draws what else casts. They are turned off for the
+    /// frame when no body is high enough to cast.
+    pub fn draw_shadow_maps(&mut self, gpu: &Gpu, extra: &mut ExtraDraw<'_>) {
+        if self.rt_arc().is_none() || self.capture.is_some_and(|(_, sky_only)| sky_only) {
+            return;
+        }
+        let light = self.rt_light();
+        let map = match self.rt_shadows.take() {
+            Some(m) => m,
+            None => crate::render::shadow_map::ShadowMap::new(gpu, &mut self.globals),
+        };
+        match light {
+            Some(light) => {
+                let eye = self.cam.pos;
+                let camera = (eye, self.cam.forward(), self.radius as f32 * CELL);
+                map.light(gpu, light, camera, &mut |gpu, pass, view, proj| {
+                    let shot = Shot {
+                        view,
+                        proj,
+                        eye,
+                        mirror: None,
+                        water: false,
+                        caster: true,
+                    };
+                    self.draw_shot(gpu, pass, &shot, extra);
+                });
+            }
+            None => map.off(gpu),
+        }
+        self.rt_shadows = Some(map);
+    }
+
+    /// The day cycle, when RT MODE's sky is on and the sun and moon follow
+    /// their arc.
+    pub(super) fn rt_arc(&self) -> Option<c2_core::day_cycle::DayCycle> {
+        self.area.cycle.filter(|_| self.rt_sky)
+    }
+
     /// `Sun3dPos` for the time of day. With dynamic time it moves between
-    /// dawn's and day's places.
+    /// dawn's and day's places; with RT MODE's sky, along its arc.
     pub(crate) fn sun_pos(&self) -> [f32; 3] {
+        if let Some(c) = self.rt_arc() {
+            return c.sun_dir().map(|v| v * RT_SKY_RADIUS);
+        }
         self.area.cycle.map_or(self.area.time.sun_pos(), |c| {
             let w = c.weights();
             let dawn = TimeOfDay::Dusk.sun_pos();
             let day = TimeOfDay::Day.sun_pos();
             core::array::from_fn(|k| dawn[k] * (1.0 - w[1]) + day[k] * w[1])
         })
+    }
+
+    /// The moon's offset from the camera: the night's fixed place, or with
+    /// RT MODE's sky, opposite the sun on the arc.
+    pub(crate) fn moon_pos(&self) -> [f32; 3] {
+        self.rt_arc().map_or(TimeOfDay::Night.sun_pos(), |c| {
+            c.moon_dir().map(|v| v * RT_SKY_RADIUS)
+        })
+    }
+
+    /// What the sky draws for the sun and the moon: by default the day's and
+    /// the night's weights fade them; with RT MODE's sky, their height above
+    /// the horizon does, the moon a little visible by day.
+    fn sky_bodies(&self) -> crate::render::SkyBodies {
+        let night = self.area.time_weights()[2];
+        let Some(c) = self.rt_arc() else {
+            return crate::render::SkyBodies::original(self.sun_pos(), night);
+        };
+        let up = |y: f32| ((y + 0.03) / 0.09).clamp(0.0, 1.0);
+        crate::render::SkyBodies {
+            sun: self.sun_pos(),
+            moon: self.moon_pos(),
+            alphas: (
+                up(c.sun_dir()[1]),
+                up(c.moon_dir()[1]) * (0.25 + 0.75 * night),
+            ),
+            soft: true,
+        }
     }
 
     /// One pass over the world as `shot` sees it.
@@ -218,7 +304,7 @@ impl AreaView {
                 }),
                 sky: crate::render::SkyLight {
                     sun,
-                    moon: TimeOfDay::Night.sun_pos(),
+                    moon: self.moon_pos(),
                     glow: self.modern_sky_glow,
                 },
                 mirror: shot.mirror,
@@ -262,14 +348,10 @@ impl AreaView {
                 underwater_reach: self.underwater_reach(),
             },
         );
-        self.sky.draw(
-            gpu,
-            pass,
-            &self.globals,
-            view,
-            sun,
-            self.area.time_weights()[2],
-        );
+        if !shot.caster {
+            self.sky
+                .draw(gpu, pass, &self.globals, view, self.sky_bodies());
+        }
 
         if self.capture.is_some_and(|(_, sky_only)| sky_only) {
             return;

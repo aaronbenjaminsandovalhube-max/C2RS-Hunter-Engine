@@ -96,6 +96,7 @@ impl HuntView {
         }
         crate::gpu::set_classic_filter(setup.pc.classic_filter != 0);
         let mut view = AreaView::load(gpu, &setup.map, setup.time)?;
+        view.rt_ok = setup.pc.rt_mode == 0 || crate::rt::backend_ok(gpu.adapter_info().backend);
         view.narrow_flashlight = setup.pc.narrow_flashlight != 0;
         view.fly = false;
         if let Some(c) = Self::day_cycle(&setup) {
@@ -239,6 +240,7 @@ impl HuntView {
         let prev_cam = hunt.camera().0;
         let books = books(&setup, &hunt, &weapon_infos);
         let effects = EffectsView::new(gpu, view.globals(), &huntdat);
+        let weather = super::rt_weather::Weather::new(&setup.map, view.rt_sky);
         #[cfg_attr(not(feature = "lua"), allow(unused_mut))]
         let mut loaded = Self {
             view,
@@ -248,6 +250,8 @@ impl HuntView {
             weapon_infos,
             weapon_anims,
             hud,
+            late: Vec::new(),
+            weather,
             exit_img,
             map_img,
             map_at,
@@ -329,6 +333,7 @@ impl HuntView {
             perf_net_ms: 0.0,
             perf_draw_ms: 0.0,
             perf_ticks: 0,
+            drive: None,
         };
         #[cfg(feature = "lua")]
         if !loaded.setup.trophy() && !loaded.hunt.opts.session {
@@ -571,9 +576,14 @@ pub(super) fn fit_view(view: &mut AreaView, hunt: &Hunt, setup: &HuntSetup) {
     view.radius = drawn.max(hunt.opts.view_r) as u32;
     view.high_end = setup.pc.high_end_view != 0;
     view.modern_waves = setup.pc.modern_waves != 0;
-    view.modern_sky_glow = setup.pc.modern_sky_glow != 0;
+    // RT MODE covers the sun and moon glow and the sun through fog: on, they
+    // are on whatever their (hidden, kept) settings say.
+    let rt = crate::rt::active(&setup.pc, view.rt_ok);
+    view.rt_sky = rt;
+    view.rt_tier = crate::rt::Tier::from_setting(setup.pc.rt_tier);
+    view.modern_sky_glow = rt || setup.pc.modern_sky_glow != 0;
     view.modern_reflections = setup.pc.modern_reflections != 0;
-    view.modern_fog_glow = setup.pc.modern_fog_glow != 0;
+    view.modern_fog_glow = rt || setup.pc.modern_fog_glow != 0;
     view.desaturated_night = setup.pc.desaturated_night != 0;
     view.pitch_black_night = setup.pc.pitch_black_night != 0;
     view.original_underwater_fog = setup.pc.original_underwater_fog != 0;

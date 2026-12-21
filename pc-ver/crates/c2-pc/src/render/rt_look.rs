@@ -7,6 +7,21 @@ use glam::{Mat4, Vec3};
 /// The fog RT MODE drifts across the map when nothing else sets it.
 pub const MAP_FOG: f32 = 0.3;
 
+/// How much of RT MODE's fog stays on a map that has fog zones: the zones
+/// already fog the world in their own colour, so the composite's sky-coloured
+/// haze is only a light veil over them, not a second full fog.
+pub const ZONE_FOG_SHARE: f32 = 0.25;
+
+/// `fog` as the composite draws it on a map with (`zones`) or without fog
+/// zones.
+pub fn composite_fog(fog: f32, zones: bool) -> f32 {
+    if zones {
+        fog * ZONE_FOG_SHARE
+    } else {
+        fog
+    }
+}
+
 /// What the composite draws of the weather this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RtLook {
@@ -61,5 +76,23 @@ impl RtLook {
             w[12 + i * 4..16 + i * 4].copy_from_slice(col);
         }
         w
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fog_zones_thin_the_composite_fog() {
+        assert_eq!(composite_fog(MAP_FOG, false), MAP_FOG);
+        assert!(composite_fog(MAP_FOG, true) < MAP_FOG);
+        assert_eq!(composite_fog(0.0, true), 0.0);
+    }
+
+    #[test]
+    fn the_fog_march_has_no_per_pixel_jitter() {
+        let src = include_str!("../shaders/rt_composite.wgsl");
+        assert!(!src.contains("let jitter = hash(px);"));
     }
 }

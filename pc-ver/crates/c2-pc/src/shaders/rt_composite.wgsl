@@ -119,10 +119,11 @@ fn fog_over(c: vec3<f32>, dir: vec3<f32>, dist: f32, world: vec3<f32>, px: vec2<
         k = 1.0 - exp(-tau);
     } else {
         let dt = dist / f32(steps);
-        let jitter = hash(px);
+        // Midpoint samples, the same for every pixel: a per-pixel random
+        // offset left a fixed grain that grew with the fog's thickness.
         var tau = 0.0;
         for (var j = 0; j < steps; j++) {
-            tau += fog_sigma(p.eye + dir * ((f32(j) + jitter) * dt)) * dt;
+            tau += fog_sigma(p.eye + dir * ((f32(j) + 0.5) * dt)) * dt;
         }
         k = 1.0 - exp(-tau);
     }

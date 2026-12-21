@@ -79,7 +79,12 @@ impl AreaView {
         let weather = if self.underwater_fog.is_some() {
             (0.0, 0.0, 0.0)
         } else {
-            self.rt_weather
+            let (fog, rain, dust) = self.rt_weather;
+            (
+                crate::render::rt_look::composite_fog(fog, self.fog_zones),
+                rain,
+                dust,
+            )
         };
         let far = self.radius as f32 * crate::area_view::CELL;
         let proj = projection(aspect, far * 1.5, self.zoom);

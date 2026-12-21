@@ -12186,3 +12186,13 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   shared table is unchanged.
 - **Original.** The original game has no third-person hunter rig (no networked play, no hunter animation clips), so
   there is nothing to disagree with; the pose is this port's own, checked on the installed HUNTER1.CAR.
+
+## 2026-12-21 - RT MODE fog: no per-pixel jitter, thinner over fog zones
+- **Grain.** The marched fog (High tier) offset each pixel's samples by a hash of its position, with no denoise or
+  temporal pass, so thick fog showed a fixed stipple. The march now samples the segment midpoints, identical for
+  every pixel: smooth, deterministic, and the same step count. The contact-shadow march keeps its jitter.
+- **Double fog.** The composite fades toward the sky colour on top of the world shaders' own fog (`fogged`,
+  `zone_fogged`), which uses the zone's colour. A post pass has no per-pixel zone data, so on maps with fog zones the
+  composite fog is scaled by `ZONE_FOG_SHARE` (0.25, `render::rt_look::composite_fog`). Maps without zones are
+  unchanged, and the non-RT shaders are untouched. A per-zone tint would need the zone buffers in the composite; not
+  done.

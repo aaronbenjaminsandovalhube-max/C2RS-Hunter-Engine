@@ -31,6 +31,16 @@ const CONTACT_K: f32 = 1.5;
 /// low light would stretch them across the map.
 const SHADOW_RISE: (f32, f32) = (0.03, 0.25);
 
+/// The yaw a billboard casts its shadow with: turned to the light, as
+/// `FlyCam::forward` would for a camera looking down the light's rays. It does
+/// not depend on the player's view.
+pub(super) fn caster_yaw(to_light: Vec3) -> f32 {
+    if to_light.x == 0.0 && to_light.z == 0.0 {
+        return 0.0;
+    }
+    to_light.x.atan2(to_light.z)
+}
+
 impl AreaView {
     /// What lights the shadow maps: the sun by day, the moon (faintly) by
     /// night, whichever is higher; none below the horizon, or under water
@@ -113,5 +123,28 @@ impl AreaView {
                 proj * view,
             ),
         })
+    }
+}
+
+#[cfg(test)]
+mod caster_tests {
+    use super::caster_yaw;
+    use crate::camera::FlyCam;
+    use glam::Vec3;
+
+    #[test]
+    fn caster_yaw_looks_down_the_lights_rays() {
+        for to_light in [Vec3::new(0.3, 0.6, 0.7), Vec3::new(-0.8, 0.2, -0.1)] {
+            let cam = FlyCam {
+                yaw: caster_yaw(to_light),
+                pitch: 0.0,
+                pos: Vec3::ZERO,
+                speed: 0.0,
+            };
+            let f = cam.forward();
+            let want = (-to_light * Vec3::new(1.0, 0.0, 1.0)).normalize();
+            assert!((f - want).length() < 1e-5, "{f:?} vs {want:?}");
+        }
+        assert_eq!(caster_yaw(Vec3::Y), 0.0);
     }
 }

@@ -381,8 +381,15 @@ impl AreaView {
         // Dynamic time: every object's light follows the time weights.
         let cycling = self.area.cycle.is_some();
         let weights = self.area.time_weights();
-        // Sprites stand upright, turned to the camera.
-        let facing = self.cam.yaw / std::f32::consts::FRAC_PI_2;
+        // Sprites stand upright, turned to the camera. In a shadow map's pass
+        // they turn to the light instead: a caster that follows the camera's
+        // yaw makes its shadow crawl as the view turns (docs/DECISIONS.md).
+        let facing = if shot.caster {
+            self.rt_light()
+                .map_or(0.0, |l| super::rt_sky::caster_yaw(l.to_light))
+        } else {
+            self.cam.yaw
+        } / std::f32::consts::FRAC_PI_2;
         let sprite_from = self.sprite_cells.map_or(f32::INFINITY, |c| c * CELL);
         let sprite_d2 = sprite_from * sprite_from;
         // The original switches outright (its crossfade in `_RenderObject`
@@ -442,7 +449,8 @@ impl AreaView {
                             *sprite_light
                         },
                         layer: n_models + u32::from(p.model),
-                        dither: -fade,
+                        // No screen-pixel dither in a shadow map: both cast.
+                        dither: if shot.caster { 0.0 } else { -fade },
                     });
                     if fade == 0.0 {
                         continue;
@@ -456,7 +464,7 @@ impl AreaView {
                         _ => *light,
                     },
                     layer: u32::from(p.model),
-                    dither: fade,
+                    dither: if shot.caster { 0.0 } else { fade },
                 });
             }
         }

@@ -163,6 +163,24 @@ fn weathered(c: vec3<f32>, px: vec2<f32>, dims: vec2<f32>, z: f32) -> vec4<f32> 
     return vec4<f32>(out, share);
 }
 
+// The widest step in distance from the eye between the pixel `spx` and its
+// four neighbours (the sky counts as infinitely far). Large along silhouettes.
+fn depth_step(spx: vec2<i32>, dims: vec2<f32>, range: f32) -> f32 {
+    let top = vec2<i32>(dims) - vec2<i32>(1);
+    var offs = array<vec2<i32>, 4>(vec2<i32>(-1, 0), vec2<i32>(1, 0), vec2<i32>(0, -1), vec2<i32>(0, 1));
+    var widest = 0.0;
+    for (var k = 0; k < 4; k++) {
+        let o = offs[k];
+        let n = clamp(spx + o, vec2<i32>(0), top);
+        let d = textureLoad(depth, n, 0);
+        if d >= 0.99999 {
+            return 1.0e9;
+        }
+        widest = max(widest, abs(length(world_at(vec2<f32>(n) + 0.5, dims, d) - p.eye) - range));
+    }
+    return widest;
+}
+
 // How much of the sun's (or the moon's) light a short march from `world`
 // toward it finds hidden behind what the frame shows: small things the
 // cascades miss. 0..1, fading with distance from the eye.
@@ -175,6 +193,14 @@ fn contact_shadow(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
     }
     let jitter = hash(px + 0.5);
     let slack = 6.0 + dist * 0.012;
+    // Along a silhouette (a bank, a bed's edge seen through the water, which
+    // writes no depth) the march reads the wrong surface and the result
+    // flickers as the view moves: fade it out over a depth jump.
+    let edge = 0.02 * dist + 24.0;
+    let own = 1.0 - smoothstep(edge, 2.0 * edge, depth_step(vec2<i32>(px), dims, dist));
+    if own <= 0.0 {
+        return 0.0;
+    }
     var hit = 0.0;
     for (var k = 0; k < steps; k++) {
         let t = (f32(k) + 0.25 + 0.5 * jitter) / f32(steps);
@@ -195,10 +221,13 @@ fn contact_shadow(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
         let seen = world_at(vec2<f32>(spx) + 0.5, dims, d);
         let behind = length(at - p.eye) - length(seen - p.eye);
         if behind > slack && behind < slack + CONTACT_THICK {
-            hit = max(hit, 1.0 - t);
+            // An occluder's own edge is as unreliable as the pixel's.
+            let r = length(seen - p.eye);
+            let solid = 1.0 - smoothstep(edge, 2.0 * edge, depth_step(spx, dims, r));
+            hit = max(hit, (1.0 - t) * solid);
         }
     }
-    return hit * fade;
+    return hit * fade * own;
 }
 
 // Rain: thin slanted streaks falling in screen space, over a slightly

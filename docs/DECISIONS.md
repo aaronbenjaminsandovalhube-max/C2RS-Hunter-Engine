@@ -12196,3 +12196,17 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   composite fog is scaled by `ZONE_FOG_SHARE` (0.25, `render::rt_look::composite_fog`). Maps without zones are
   unchanged, and the non-RT shaders are untouched. A per-zone tint would need the zone buffers in the composite; not
   done.
+
+## 2026-12-21 - RT MODE: view-independent plant shadows, edge-aware contact shadows
+- **Shadow crawl.** The shadow pass reused the camera pass's sprite instances, so billboard plants were turned to
+  the camera's yaw and cast a shadow that changed shape as the view turned, and the screen-pixel Bayer dither of the
+  model-to-sprite fade punched holes in the shadow map. In a caster pass sprites now turn to the light
+  (`rt_sky::caster_yaw`) and carry no dither, so model and sprite both cast through the fade band. The camera pass is
+  unchanged.
+- **Contact lines.** The contact march reads a depth buffer that holds the lake bed (the water writes no depth), so it
+  hit along bank and bed silhouettes and flickered as the view moved. It now fades out where the pixel, or the
+  surface it hits, lies on a depth jump (`depth_step`: 2% of range + 24 units, to twice that). Under water the
+  contact shadow was already off (`rt_light`); only the surface and above-water states change.
+- **Not changed.** PCSS rotation (hashed on the receiver's world position, which a turning billboard caster does not
+  move) and the per-cascade bias were left alone: no evidence they contribute. Only the RT path and shadow casters
+  are affected; non-RT shaders are untouched.

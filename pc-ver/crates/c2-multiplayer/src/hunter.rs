@@ -202,6 +202,12 @@ pub struct HunterStepOutput {
     pub hunt_end: Option<HuntEnd>,
     /// Players who joined or left (`true`: joined) this step.
     pub roster: Vec<(u8, bool)>,
+    /// Herd indices of puppets removed this step, in removal order; each is
+    /// for [`c2_core::game::Hunt::character_removed`] so stored body and
+    /// killer indices stay valid.
+    pub puppets_removed: Vec<usize>,
+    /// A hunt started this step: the frontend drops any stale hunter body.
+    pub hunt_started: bool,
 }
 
 impl HunterStepOutput {
@@ -377,7 +383,8 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                 ClientEvent::HuntStart {
                     missing, resumed, ..
                 } => {
-                    self.puppets.clear(herd);
+                    out.hunt_started = true;
+                    out.puppets_removed.extend(self.puppets.clear(herd));
                     self.last_render_time = None;
                     self.world = None;
                     self.remote_hunters.clear();
@@ -405,7 +412,7 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                 ClientEvent::PlayerLeft { player, .. } => out.roster.push((player, false)),
                 ClientEvent::HuntEnd(end) => {
                     out.hunt_end = Some(end);
-                    self.puppets.clear(herd);
+                    out.puppets_removed.extend(self.puppets.clear(herd));
                     self.last_render_time = None;
                     self.world = None;
                     self.remote_hunters.clear();
@@ -417,7 +424,8 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                     }
                 }
                 ClientEvent::Despawn(d) => {
-                    self.puppets.despawn(herd, d.creature);
+                    out.puppets_removed
+                        .extend(self.puppets.despawn(herd, d.creature));
                 }
                 ClientEvent::ShotSeen(s) => out.shots_seen.push(s),
                 ClientEvent::Kill { kill, check } => out.kills.push((kill, check)),
@@ -434,7 +442,7 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                 ClientEvent::Chat { player, time, text } => out.chat.push((player, time, text)),
                 ClientEvent::ConnectionProblem { on } => self.connection_problem = on,
                 ClientEvent::Ended { reason, text } => {
-                    self.puppets.clear(herd);
+                    out.puppets_removed.extend(self.puppets.clear(herd));
                     self.world = None;
                     self.remote_hunters.clear();
                     self.last_render_time = None;
@@ -589,7 +597,11 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                 let wait = self.client.lobby().and_then(respawn_wait_ms);
                 if self.respawn.due(hunt.death.map(|d| d.time), wait) {
                     let at = self.respawn.point_or(here);
-                    let _ = self.set_life(Life::Arriving, LifeCause::Respawn, at);
+                    if let Err(e) = self.set_life(Life::Arriving, LifeCause::Respawn, at) {
+                        // Not retried differently: logged so a refused
+                        // respawn can be told from one never requested.
+                        tracing::warn!("respawn transition refused: {e}");
+                    }
                 }
             }
             Life::Alive | Life::Evacuating if hunt.death.is_some() => {

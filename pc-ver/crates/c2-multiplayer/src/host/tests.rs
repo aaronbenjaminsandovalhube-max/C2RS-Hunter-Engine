@@ -1430,3 +1430,16 @@ fn remote_hunter_pitch_sign_matches_hunter_beta() {
         remote[0].beta
     );
 }
+
+#[test]
+fn a_dead_creature_is_sent_holding_its_last_frame() {
+    let mut ch = Character {
+        health: 0,
+        ..Default::default()
+    };
+    let dead = creature_entry_from_character(&ch, 0);
+    assert!(dead.flags.has(CreatureFlags::HOLD));
+    ch.health = 50;
+    let alive = creature_entry_from_character(&ch, 0);
+    assert!(!alive.flags.has(CreatureFlags::HOLD));
+}

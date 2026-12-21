@@ -1,6 +1,6 @@
 [package]
 name = "c2-multiplayer"
-description = "Multiplayer adapter between the multiplayer library (hnet) and C2RS"
+description = "Local multiplayer adapter for C2RS"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

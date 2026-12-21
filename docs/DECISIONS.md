@@ -12167,3 +12167,22 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - **Scope.** APK art and theme sheets keep their own colours; only our drawn pictures (and a sheet's blank regions)
   are recoloured. The colour is read when the hunt loads, so a change applies from the next hunt.
 - The original has no equivalent (its touch art is fixed); no disagreement with the source.
+
+
+## 2026-12-21 - Remote hunter pose: spine sign, seated stride, look pitch, fall hold
+
+- **Spine sign.** A joint pitch that swings a hanging limb forward swings an upright bone backward. Lean, chest and
+  head pitch were applied with the limbs' sign, so a forward lean (walk, run, crouch, swim) tipped the body and head
+  back, and the head pitch meant to level it tipped further. The pelvis, chest and head now use the opposite sign, so
+  a positive pitch or lean is forward for every bone, as the clip table documents.
+- **Seated stride.** The body was re-seated on its lowest vertex every frame, so the head rose and fell with the
+  legs. Walk, run and crouch-walk now seat once per cycle (the lowest the feet reach over 16 phases).
+- **Look pitch.** `RemoteHunter::beta` now drives `HunterRig::pose_look_into`: the head (0.6) and chest (0.2) follow
+  it, up to 1.2 rad, and a raised weapon follows it too. Dead and dying figures ignore it.
+- **Armed pose.** Both arms no longer fly straight out: the right arm is forward with a bent elbow, the left reaches
+  across to the fore-end. The gun stays attached to the right wrist; its centre is within an arm's length of the hand.
+- **Fall hold.** The shared selection table gives `fall` for any airborne sample, which flung both arms out for one
+  frame while walking. `rig::FigureSteady` keeps the previous clip until the airborne stance has lasted 250 ms. The
+  shared table is unchanged.
+- **Original.** The original game has no third-person hunter rig (no networked play, no hunter animation clips), so
+  there is nothing to disagree with; the pose is this port's own, checked on the installed HUNTER1.CAR.

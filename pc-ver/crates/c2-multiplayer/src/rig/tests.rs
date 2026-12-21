@@ -94,9 +94,9 @@ fn a_leg_moves_only_with_its_own_joint() {
     pose.joints[THIGH_N].pitch = 0.8;
     pose.grounded = false;
     let mut moved = Vec::new();
-    rig.apply(&pose, &mut moved);
+    rig.apply(&pose, None, &mut moved);
     let mut rest = Vec::new();
-    rig.apply(&Pose::new(), &mut rest);
+    rig.apply(&Pose::new(), None, &mut rest);
     let mut still = 0;
     let mut swung = 0;
     for (i, v) in rig.rest.iter().enumerate() {

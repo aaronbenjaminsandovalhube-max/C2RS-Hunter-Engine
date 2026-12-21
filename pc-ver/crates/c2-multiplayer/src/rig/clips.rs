@@ -40,6 +40,8 @@ pub(super) struct Pose {
     pub joints: [Joint; BONES],
     /// Whether the lowest point rests on the ground.
     pub grounded: bool,
+    /// Whether the arms hold a weapon up, so they follow where it points.
+    pub armed: bool,
 }
 
 impl Pose {
@@ -48,6 +50,19 @@ impl Pose {
             lean: 0.0,
             joints: [Joint::default(); BONES],
             grounded: true,
+            armed: false,
+        }
+    }
+
+    /// The hunter looks `look` radians down: the head and chest follow,
+    /// and a raised weapon points along the look.
+    pub(super) fn look(&mut self, look: f32, head: f32, chest: f32) {
+        self.joints[HEAD].pitch += look * head;
+        self.joints[CHEST].pitch += look * chest;
+        if self.armed {
+            for arm in [ARM_P, ARM_N] {
+                self.joints[arm].pitch -= look * 0.8;
+            }
         }
     }
 
@@ -105,12 +120,14 @@ pub(super) fn motion(clip: FigureClip, time: u16, length: u16) -> Pose {
         Shoot => {
             aim(&mut p, 1.0);
             let kick = (1.0 - done) * 0.18;
-            p.arms(1.35 + kick, 0.1);
+            p.pitch(ARM_P, 1.15 + kick);
+            p.pitch(ARM_N, 1.0 + kick);
             p.lean = -kick * 0.3;
         }
         Reload => {
             aim(&mut p, 1.0);
-            p.arms(0.95, 1.0 + 0.25 * (phase * 2.0).sin());
+            p.pitch(ARM_N, 0.95);
+            p.pitch(FOREARM_N, 1.0 + 0.25 * (phase * 2.0).sin());
             p.lean = 0.08;
         }
         Draw => aim(&mut p, smooth(done)),
@@ -156,12 +173,17 @@ fn crouch(p: &mut Pose, phase: f32) {
     p.arms(0.2, 0.4);
 }
 
-/// The raised weapon arms, `k` of the way from rest.
+/// Both hands on the weapon, `k` of the way from rest: the right arm
+/// forward with a bent elbow, the left reaching across to the fore-end,
+/// held close to the chest rather than thrown straight out.
 fn aim(p: &mut Pose, k: f32) {
-    p.arms(1.35 * k, 0.1 + 0.05 * k);
-    p.roll(ARM_P, -0.15 * k);
-    p.roll(ARM_N, -0.15 * k);
-    p.pitch(CHEST, -0.03 * k);
+    p.armed = k > 0.0;
+    p.pitch(ARM_P, 1.15 * k);
+    p.pitch(FOREARM_P, 0.35 * k);
+    p.pitch(ARM_N, 1.0 * k);
+    p.pitch(FOREARM_N, 0.9 * k);
+    p.roll(ARM_P, -0.1 * k);
+    p.roll(ARM_N, -0.3 * k);
 }
 
 fn call(p: &mut Pose, phase: f32) {

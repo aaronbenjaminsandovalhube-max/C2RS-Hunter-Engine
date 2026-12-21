@@ -497,4 +497,46 @@ mod tests {
         let held = held_model(&dir, &sniper, &Hands::default()).unwrap();
         assert_eq!(held.prepared.faces.len(), rifle.prepared.faces.len());
     }
+
+    /// A held gun must sit in the hands: its centre within an arm's
+    /// length of the hand, in the armed pose, for every original gun.
+    #[test]
+    fn the_original_guns_sit_in_the_hands() {
+        let Some(game) = original_game("the_original_guns_sit_in_the_hands") else {
+            return;
+        };
+        let huntdat = find_file(&game, "HUNTDAT").expect("HUNTDAT");
+        let dir = find_file(&huntdat, "WEAPONS").expect("WEAPONS");
+        let hunter = find_file(&huntdat, "HUNTER1.CAR").expect("HUNTER1.CAR");
+        let mesh = c2_formats::car::parse(&std::fs::read(hunter).unwrap())
+            .unwrap()
+            .mesh;
+        let rig = c2_multiplayer::rig::HunterRig::from_mesh(&mesh).expect("rig");
+        let mut body = Vec::new();
+        let hand = rig.pose_hand_into(
+            c2_multiplayer::hnet_proto::figure::FigureClip::Aim,
+            0,
+            &mut body,
+        );
+        // An arm is about 0.4 of the height long.
+        let arm = rig.height() * 0.4;
+        for file in [
+            "pistol.car",
+            "shotgun.car",
+            "dbsgun.car",
+            "rifle.car",
+            "x_bow.car",
+        ] {
+            let held = held_model(&dir, &def(file), &Hands::default()).expect(file);
+            let mut out = Vec::new();
+            place(&held.pose, &hand, held.grip, &mut out);
+            let n = out.len() as f32;
+            let centre = out.iter().fold(Vec3::ZERO, |a, v| a + Vec3::from(*v) / n);
+            let d = (centre - Vec3::from(hand.pos)).length();
+            assert!(
+                d < arm,
+                "{file}: gun centre {d:.0} from the hand, arm {arm:.0}"
+            );
+        }
+    }
 }

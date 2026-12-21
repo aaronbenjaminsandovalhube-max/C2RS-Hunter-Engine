@@ -244,3 +244,130 @@ fn hunter_skin_dump() {
         );
     }
 }
+
+fn head_vertices(rig: &HunterRig) -> Vec<usize> {
+    leads(rig)
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| **b == super::clips::HEAD)
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// The head's centre, and its up axis (top fifth minus bottom fifth).
+fn head_frame(rig: &HunterRig, out: &[[f32; 3]]) -> ([f32; 3], [f32; 3]) {
+    let head = head_vertices(rig);
+    let mut ys: Vec<f32> = head.iter().map(|&i| rig.rest[i][1]).collect();
+    ys.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let (lo, hi) = (ys[ys.len() / 5], ys[ys.len() * 4 / 5]);
+    let mean = |sel: &dyn Fn(f32) -> bool| {
+        let v: Vec<_> = head.iter().filter(|&&i| sel(rig.rest[i][1])).collect();
+        let k = v.len() as f32;
+        v.iter().fold([0.0f32; 3], |a, &&i| {
+            [
+                a[0] + out[i][0] / k,
+                a[1] + out[i][1] / k,
+                a[2] + out[i][2] / k,
+            ]
+        })
+    };
+    let all = mean(&|_| true);
+    let (a, b) = (mean(&|y| y >= hi), mean(&|y| y <= lo));
+    (all, [a[0] - b[0], a[1] - b[1], a[2] - b[2]])
+}
+
+fn rig_of(test: &str) -> Option<HunterRig> {
+    HunterRig::from_mesh(&hunter_mesh(test)?)
+}
+
+/// A walk or run must not tip the head backward (the lean sign was
+/// inverted: a forward lean drew the body onto its heels).
+#[test]
+fn a_stride_does_not_tip_the_head_back() {
+    use hnet_proto::figure::FigureClip as C;
+    let Some(rig) = rig_of("a_stride_does_not_tip_the_head_back") else {
+        return;
+    };
+    let mut out = Vec::new();
+    rig.pose_into(C::Idle, 0, &mut out);
+    let (idle_at, idle_axis) = head_frame(&rig, &out);
+    for clip in [C::Walk, C::Run] {
+        let mut worst = f32::INFINITY;
+        for t in (0..1000).step_by(50) {
+            rig.pose_into(clip, t, &mut out);
+            let (at, axis) = head_frame(&rig, &out);
+            worst = worst.min(at[0] - idle_at[0]);
+            assert!(
+                axis[0] >= idle_axis[0] - 1.0,
+                "{clip:?} {t}: head axis tips back: {axis:?} vs {idle_axis:?}"
+            );
+        }
+        assert!(worst > -1.0, "{clip:?}: the head moves back by {worst}");
+    }
+}
+
+/// The head must hold its height through a walk or run cycle: no nodding.
+#[test]
+fn the_head_does_not_bob_through_a_stride() {
+    use hnet_proto::figure::FigureClip as C;
+    let Some(rig) = rig_of("the_head_does_not_bob_through_a_stride") else {
+        return;
+    };
+    let h = rig.height();
+    let mut out = Vec::new();
+    for clip in [C::Walk, C::Run, C::CrouchWalk] {
+        let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+        for t in (0..1200).step_by(40) {
+            rig.pose_into(clip, t, &mut out);
+            let y = head_frame(&rig, &out).0[1];
+            lo = lo.min(y);
+            hi = hi.max(y);
+        }
+        assert!(
+            hi - lo < h * 0.02,
+            "{clip:?}: head height varies {}",
+            hi - lo
+        );
+    }
+}
+
+/// The head follows the look pitch, and a level look keeps it level.
+#[test]
+fn the_head_follows_the_look_pitch() {
+    use hnet_proto::figure::FigureClip as C;
+    let Some(rig) = rig_of("the_head_follows_the_look_pitch") else {
+        return;
+    };
+    let mut out = Vec::new();
+    let mut tilt = |clip, look: f32| {
+        rig.pose_look_into(clip, 0, look, &mut out);
+        head_frame(&rig, &out).1
+    };
+    for clip in [C::Idle, C::Aim] {
+        let level = tilt(clip, 0.0);
+        let down = tilt(clip, 0.6);
+        let up = tilt(clip, -0.6);
+        assert!(down[0] > level[0] + 3.0, "{clip:?}: looking down: {down:?}");
+        assert!(up[0] < level[0] - 3.0, "{clip:?}: looking up: {up:?}");
+        // Never tipped straight up while the look is level.
+        assert!(level[1] > level[0].abs() * 2.0, "{clip:?} {level:?}");
+    }
+}
+
+/// The raised weapon arm points ahead, and the head is no higher armed
+/// than idle.
+#[test]
+fn the_armed_pose_points_ahead_with_the_head_level() {
+    use hnet_proto::figure::FigureClip as C;
+    let Some(rig) = rig_of("the_armed_pose_points_ahead_with_the_head_level") else {
+        return;
+    };
+    let mut out = Vec::new();
+    let hand = rig.pose_hand_into(C::Aim, 0, &mut out);
+    assert!(hand.forward[0] > 0.3, "{hand:?}");
+    let (_, armed) = head_frame(&rig, &out);
+    rig.pose_into(C::Idle, 0, &mut out);
+    let (_, idle) = head_frame(&rig, &out);
+    assert!((armed[0] - idle[0]).abs() < 4.0, "{armed:?} vs {idle:?}");
+    assert!(armed[1] > 0.0);
+}

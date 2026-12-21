@@ -162,7 +162,7 @@ impl HunterFigures {
             }
             let hand = self
                 .rig
-                .pose_hand_into(figure.clip, figure.time, &mut self.pose);
+                .pose_look_into(figure.clip, figure.time, h.beta, &mut self.pose);
             held.push(HeldAt {
                 player: h.player,
                 weapon: h.weapon,

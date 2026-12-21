@@ -14,8 +14,10 @@
 mod clips;
 mod held;
 mod math;
+mod steady;
 
 pub use self::held::holding_weapon;
+pub use self::steady::FigureSteady;
 
 /// Where the right hand is, in the renderer's model space (as
 /// [`HunterRig::pose_into`]'s vertices): the wrist, and the direction the
@@ -69,7 +71,20 @@ pub struct HunterRig {
     forward: f32,
     /// Hip centre, where the whole body leans from.
     hip: [f32; 3],
+    /// Per looping clip, the drop that seats its lowest foot on the ground
+    /// over the whole cycle, so the body does not bob with the legs.
+    seats: [Option<f32>; FigureClip::ALL.len()],
 }
+
+/// The head follows the look pitch (positive looks down) by this much, the
+/// chest by `LOOK_CHEST`, up to `LOOK_LIMIT` radians of the look.
+const LOOK_HEAD: f32 = 0.6;
+const LOOK_CHEST: f32 = 0.2;
+const LOOK_LIMIT: f32 = 1.2;
+/// Clips whose seat is fixed over the cycle, and how many phases are
+/// sampled to find it.
+const SEATED: [FigureClip; 3] = [FigureClip::Walk, FigureClip::Run, FigureClip::CrouchWalk];
+const SEAT_SAMPLES: u16 = 16;
 
 impl HunterRig {
     /// Builds a rig around `mesh`, or `None` when the mesh is not shaped
@@ -95,13 +110,27 @@ impl HunterRig {
             .map(|(v, f)| assign(&bones, *v, height, *f))
             .collect();
         let hip = [0.0, min[1] + height * 0.42, zc];
-        Some(Self {
+        let mut rig = Self {
             rest,
             skin,
             bones,
             forward,
             hip,
-        })
+            seats: [None; FigureClip::ALL.len()],
+        };
+        for clip in SEATED {
+            let length = FIGURE_LENGTHS[clip as usize].max(1);
+            let mut out = Vec::new();
+            let lowest = (0..SEAT_SAMPLES)
+                .map(|k| {
+                    let pose = clips::motion(clip, length / SEAT_SAMPLES * k, length);
+                    rig.skinned(&pose, &mut out);
+                    rig.drop_of(&out)
+                })
+                .fold(f32::INFINITY, f32::min);
+            rig.seats[clip as usize] = Some(lowest);
+        }
+        Some(rig)
     }
 
     /// Number of vertices (the pose has as many).
@@ -143,29 +172,58 @@ impl HunterRig {
     /// Writes the vertices for `clip` at `time_ms` into `out`, in the
     /// renderer's model space with the figure facing `+x`.
     pub fn pose_into(&self, clip: FigureClip, time_ms: u16, out: &mut Vec<[f32; 3]>) {
-        let length = FIGURE_LENGTHS[clip as usize].max(1);
-        let pose = clips::motion(clip, time_ms, length);
-        self.apply(&pose, out);
+        self.pose_hand_into(clip, time_ms, out);
     }
 
     /// [`Self::pose_into`], and where the hand (the `+x` side's wrist) is.
     pub fn pose_hand_into(&self, clip: FigureClip, time_ms: u16, out: &mut Vec<[f32; 3]>) -> Hand {
-        let length = FIGURE_LENGTHS[clip as usize].max(1);
-        let pose = clips::motion(clip, time_ms, length);
-        self.apply(&pose, out)
+        self.pose_look_into(clip, time_ms, 0.0, out)
     }
 
-    fn apply(&self, pose: &Pose, out: &mut Vec<[f32; 3]>) -> Hand {
-        let root = Affine::turn_about_x(-self.forward * pose.lean, self.hip);
+    /// [`Self::pose_hand_into`] with the hunter looking `look` radians
+    /// (positive: down) from level: the head, and a little the chest,
+    /// follow it, and a raised weapon follows it too.
+    pub fn pose_look_into(
+        &self,
+        clip: FigureClip,
+        time_ms: u16,
+        look: f32,
+        out: &mut Vec<[f32; 3]>,
+    ) -> Hand {
+        let length = FIGURE_LENGTHS[clip as usize].max(1);
+        let mut pose = clips::motion(clip, time_ms, length);
+        let look = if look.is_finite() {
+            look.clamp(-LOOK_LIMIT, LOOK_LIMIT)
+        } else {
+            0.0
+        };
+        if !matches!(clip, FigureClip::Die | FigureClip::Dead) {
+            pose.look(look, LOOK_HEAD, LOOK_CHEST);
+        }
+        self.apply(&pose, self.seats[clip as usize], out)
+    }
+
+    /// Joint transforms turn a limb that hangs down forward for a positive
+    /// pitch, and so turn the upright spine, neck and head backward: the
+    /// spine's pitch is mirrored so that a positive pitch or lean is
+    /// forward for every bone.
+    fn pitch_sign(&self, bone: usize) -> f32 {
+        match bone {
+            clips::PELVIS | clips::CHEST | clips::HEAD => self.forward,
+            _ => -self.forward,
+        }
+    }
+
+    /// Writes the skinned vertices (not yet seated or rendered) into `out`.
+    fn skinned(&self, pose: &Pose, out: &mut Vec<[f32; 3]>) -> Vec<Affine> {
+        let root = Affine::turn_about_x(self.forward * pose.lean, self.hip);
         let mut world: Vec<Affine> = Vec::with_capacity(BONES);
         for (i, bone) in self.bones.iter().enumerate() {
             let j = pose.joints[i];
-            let local = Affine::joint(-self.forward * j.pitch, bone.side * j.roll, bone.pivot);
+            let local = Affine::joint(self.pitch_sign(i) * j.pitch, bone.side * j.roll, bone.pivot);
             let parent = bone.parent.map_or(root, |p| world[p]);
             world.push(parent.then(&local));
         }
-        let wrist = world[clips::FOREARM_P].apply(self.bones[clips::FOREARM_P].seg.1);
-        let shoulder = world[clips::ARM_P].apply(self.bones[clips::ARM_P].pivot);
         out.clear();
         out.extend(self.rest.iter().zip(&self.skin).map(|(v, s)| {
             let a = world[s.bones[0] as usize].apply(*v);
@@ -177,12 +235,25 @@ impl HunterRig {
                 a[2] * w + b[2] * (1.0 - w),
             ]
         }));
-        // Feet on the ground, whatever the pose leans or bends to.
+        world
+    }
+
+    /// How far the lowest vertex of `out` is above the rest pose's.
+    fn drop_of(&self, out: &[[f32; 3]]) -> f32 {
+        let low = out.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+        let rest_low = self.rest.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+        low - rest_low
+    }
+
+    fn apply(&self, pose: &Pose, seat: Option<f32>, out: &mut Vec<[f32; 3]>) -> Hand {
+        let world = self.skinned(pose, out);
+        let wrist = world[clips::FOREARM_P].apply(self.bones[clips::FOREARM_P].seg.1);
+        let shoulder = world[clips::ARM_P].apply(self.bones[clips::ARM_P].pivot);
+        // Feet on the ground, whatever the pose leans or bends to (a
+        // looping stride keeps one seat over its cycle).
         let mut drop = 0.0;
         if pose.grounded {
-            let low = out.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
-            let rest_low = self.rest.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
-            drop = low - rest_low;
+            drop = seat.unwrap_or_else(|| self.drop_of(out));
             for p in out.iter_mut() {
                 p[1] -= drop;
             }

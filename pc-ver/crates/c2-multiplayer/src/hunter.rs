@@ -246,6 +246,7 @@ pub struct HunterClient<S: DatagramSocket, C: Clock> {
     species: SpeciesMap,
     world: Option<WorldView>,
     remote_hunters: Vec<RemoteHunter>,
+    steady: crate::rig::FigureSteady,
     last_render_time: Option<Time32>,
     last_fired_weapon: Option<usize>,
     connection_problem: bool,
@@ -289,6 +290,7 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
             species: SpeciesMap::default(),
             world: None,
             remote_hunters: Vec::new(),
+            steady: crate::rig::FigureSteady::default(),
             last_render_time: None,
             last_fired_weapon: None,
             connection_problem: false,
@@ -508,10 +510,12 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                 .get(&player)
                 .map(|p| p.name.clone())
                 .unwrap_or_default();
-            let figure = crate::rig::holding_weapon(
+            let figure = self.steady.filter(
+                player,
+                rt,
                 self.client.figure_at(player, rt, &FIGURE_LENGTHS),
-                view.weapon_state,
             );
+            let figure = crate::rig::holding_weapon(figure, view.weapon_state);
             hunters.push(RemoteHunter {
                 player,
                 name,
@@ -528,6 +532,8 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                 figure,
             });
         }
+        let keep: Vec<u8> = hunters.iter().map(|h| h.player).collect();
+        self.steady.retain(&keep);
         self.remote_hunters = hunters;
     }
 

@@ -11663,6 +11663,9 @@ effects), not hardware ray tracing: hardware ray tracing is out of scope. The ta
 7. The player sets an event's duration within the zone's range.
 8. Weather zones are painted in the c2-launcher with an interactive map, by recipe authors.
 9. The UI name is "RT MODE". The NVIDIA "RTX" trademark is not used.
+10. Work in progress: the launcher's Settings > Advanced RT MODE panel carries a "Work in progress" tag and a
+    warning that performance has not been tested on lower-end hardware. The label stays until that testing is done,
+    because the 60 fps target was set for a GPU with 8 GB of video memory only.
 
 Consequences: the work is phased (`todo/rt-mode.md`, local). Phase 1 (sky and time) adds the setting, the sun and
 moon arc, a moon and starlight floor and stars, behind the setting and only with dynamic time on.

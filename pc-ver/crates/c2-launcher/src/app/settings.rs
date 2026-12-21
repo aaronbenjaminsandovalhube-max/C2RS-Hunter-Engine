@@ -241,7 +241,11 @@ impl Launcher {
     fn rt_mode_ui(&mut self, ui: &mut egui::Ui) {
         use crate::game_cfg::{flag, rt_tier, set_flag, set_rt_tier, RT_MODE};
         panel(ui, |ui| {
-            ui.label(RichText::new("RT MODE").color(theme::section()));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("RT MODE").color(theme::section()));
+                ui.label(RichText::new("Work in progress").color(theme::gold()));
+            });
+            ui.label(RichText::new(RT_MODE_WIP_WARNING).color(theme::gold()));
             let mut on = flag(RT_MODE);
             if ui.checkbox(&mut on, "RT MODE").changed() {
                 if let Err(e) = set_flag(RT_MODE, on) {
@@ -417,6 +421,10 @@ fn remove_button(ui: &mut egui::Ui) -> bool {
 pub(super) fn has_advanced_switch(mode: Mode) -> bool {
     mode != Mode::Phone
 }
+
+/// Shown in the RT MODE panel, on or off, until lower-end hardware is tested.
+const RT_MODE_WIP_WARNING: &str = "Work in progress: performance has not been tested on lower-end \
+     hardware. Expect frame-rate drops on older or low-power GPUs.";
 
 /// Whether Settings > Advanced offers RT MODE: only where the game is played
 /// on a PC, never on Android.

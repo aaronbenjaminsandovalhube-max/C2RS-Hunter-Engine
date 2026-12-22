@@ -421,7 +421,7 @@ replaces another file; each folder keeps the 10 newest complete ones.
   - **Pretty water** (`pretty_water`; `modern_reflections` in older settings files): the water mirrors the shore, trees, sky and
     animals, and stays clear enough near you to show the bed and what swims in it. The world is
     drawn twice, so expect a lower frame rate; meant for faster PCs and phones. With Overhauled
-    graphics on as well (launcher: Settings > Advanced, PC only), in a hunt with a day cycle
+    graphics on as well (launcher: Settings > Advanced), in a hunt with a day cycle
     (Dynamic time), the water also darkens with its depth and has foam and a soft edge along the
     shore.
   - **Sun through fog** (`modern_fog_glow`): looking towards the sun, the fog that lies in the

@@ -2,6 +2,7 @@
 //! deploy sequence's log and the restore of a loadout kept from an earlier hunt.
 
 use alloc::format;
+use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 

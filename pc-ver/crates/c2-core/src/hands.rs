@@ -20,6 +20,10 @@ use alloc::vec::Vec;
 use c2_formats::hands::{Grip, Hands, Part, Rule};
 use c2_formats::model::Mesh;
 
+#[cfg(not(feature = "std"))]
+#[allow(unused_imports)]
+use crate::portable_math::FloatMath;
+
 /// The original hand rig: vertices per bone, in bone order (the sleeve,
 /// then the palm and finger pieces). Every original weapon with hands has
 /// it (`RIFLE`, `SHOTGUN`, `DBSGUN`; the pistol twice); the crossbow and

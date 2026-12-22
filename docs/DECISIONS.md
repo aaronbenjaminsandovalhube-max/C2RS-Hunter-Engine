@@ -12229,3 +12229,25 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - `world_shaders_translate_to_glsl` translates every world shader to GLSL without a GPU.
 - The Overhauled graphics composite reads the frame's depth the same way, so a forced run on GL can build it; the
   translation test covers its shader too.
+
+## 2026-12-21 - Overhauled graphics gates its look; "Water reflections" is Pretty water
+- **Cause.** Commit f082796e changed the water, ground, model, fog zone and sky glow shaders for everyone, so the
+  picture with Overhauled graphics off no longer matched the baseline ("with it off, output is unchanged").
+- **One gate.** `rt::Look` holds what a frame draws: `on` (Overhauled graphics runs: `AreaView::rt_sky`) and `water`
+  (that and the Pretty water setting). `FrameParams::look` carries it to two unused components of the globals
+  (`moon.w`, `water.w`), read through `overhauled()` and `pretty_water()` in `common.wgsl`. A uniform keeps one set of
+  shaders and pipelines, leaves derivatives in uniform control flow, and is zero by default, so the viewers, menus and
+  VR draw the plain look. The mirror's own flag (`reflect.y`) was not used: it goes off when the camera nears the
+  water or no water is in view, which would make the look flicker.
+- **Behind `on`:** surface detail on ground and models, uneven and feathered fog zone tops, the weaker sky glow; and
+  in multiplayer the other hunters' sun and ground shading, blob shadows and place in the water's mirror. The local
+  legs' ground shading, and the legs in single player, need it too.
+- **Behind `water`:** depth absorption, foam, the soft shoreline and the distant water's depth bias. Overhauled
+  graphics with Pretty water off draws the plain water.
+- **Already behind it:** cascaded shadows and the composite need the setting and a day cycle.
+- **Rename.** The setting "Water reflections" is "Pretty water", saved as `pretty_water`. `modern_reflections` is read
+  when the new key is absent. The default (off) is unchanged.
+- **Check.** 72 `area` views (4 original maps, 3 cameras, 6 option sets by day, dusk and night) against the commit
+  before f082796e: at most 242 of 921,600 pixels differ, by at most 9 of 255. Repeated runs of one build differ in
+  the same way (up to 89 pixels, 9 of 255); over eight runs of each build in seven views, the closest pair of the
+  two builds was identical in five views, 1 and 5 pixels apart by one step in the others.

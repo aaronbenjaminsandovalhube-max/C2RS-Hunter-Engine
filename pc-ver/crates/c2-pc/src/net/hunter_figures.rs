@@ -342,26 +342,27 @@ impl HunterFigures {
         const AXIS_LEN: f32 = 30.0;
         const AXIS_W: f32 = 0.008;
         let mut out = Vec::with_capacity(self.anchors.len() * 9);
-        let push_axes = |out: &mut Vec<Streak>, origin: [f32; 3], axes: ([f32; 3], [f32; 3], [f32; 3])| {
-            let colors = [
-                [1.0, 0.15, 0.15, 1.0],
-                [0.15, 1.0, 0.15, 1.0],
-                [0.15, 0.45, 1.0, 1.0],
-            ];
-            for (dir, colour) in [axes.0, axes.1, axes.2].into_iter().zip(colors) {
-                out.push(Streak {
-                    a: origin,
-                    wa: AXIS_W,
-                    b: [
-                        origin[0] + dir[0] * AXIS_LEN,
-                        origin[1] + dir[1] * AXIS_LEN,
-                        origin[2] + dir[2] * AXIS_LEN,
-                    ],
-                    wb: AXIS_W * 0.4,
-                    colour,
-                });
-            }
-        };
+        let push_axes =
+            |out: &mut Vec<Streak>, origin: [f32; 3], axes: ([f32; 3], [f32; 3], [f32; 3])| {
+                let colors = [
+                    [1.0, 0.15, 0.15, 1.0],
+                    [0.15, 1.0, 0.15, 1.0],
+                    [0.15, 0.45, 1.0, 1.0],
+                ];
+                for (dir, colour) in [axes.0, axes.1, axes.2].into_iter().zip(colors) {
+                    out.push(Streak {
+                        a: origin,
+                        wa: AXIS_W,
+                        b: [
+                            origin[0] + dir[0] * AXIS_LEN,
+                            origin[1] + dir[1] * AXIS_LEN,
+                            origin[2] + dir[2] * AXIS_LEN,
+                        ],
+                        wb: AXIS_W * 0.4,
+                        colour,
+                    });
+                }
+            };
         for a in self.anchors.values() {
             push_axes(&mut out, a.hand, a.hand_axes);
             push_axes(&mut out, a.head, a.head_axes);
@@ -439,10 +440,8 @@ impl HunterFigures {
                     },
                 );
             }
-            let (mut pos, alpha, beta, clip, clip_time, backward) = self
-                .interpolator
-                .sample(h.player, now_ms, dt_s)
-                .map_or(
+            let (mut pos, alpha, beta, clip, clip_time, backward) =
+                self.interpolator.sample(h.player, now_ms, dt_s).map_or(
                     (h.pos, h.alpha, h.beta, figure.clip, figure.time, false),
                     |s| (s.pos, s.alpha, s.beta, s.clip, s.clip_time_ms, s.backward),
                 );
@@ -647,7 +646,15 @@ impl HunterFigures {
             } else {
                 None
             };
-            w.draw(gpu, pass, globals, weapon_refs, &held, env.sun_pos, shadow_target);
+            w.draw(
+                gpu,
+                pass,
+                globals,
+                weapon_refs,
+                &held,
+                env.sun_pos,
+                shadow_target,
+            );
         }
         if env.blob_shadows {
             parts.shadows.draw(gpu, pass, globals);
@@ -841,8 +848,14 @@ mod tests {
 
         // Standing on an elevated solid object preserves obj_support_y.
         let obj_y = support + 60.0;
-        let y_on_obj =
-            grounded_hunter_y(obj_y + 4.0, ground, support, obj_y, FigureClip::Idle, boot_min_y);
+        let y_on_obj = grounded_hunter_y(
+            obj_y + 4.0,
+            ground,
+            support,
+            obj_y,
+            FigureClip::Idle,
+            boot_min_y,
+        );
         assert!(
             (y_on_obj - (obj_y - boot_min_y)).abs() < 1e-4,
             "expected {}, got {y_on_obj}",
@@ -852,7 +865,14 @@ mod tests {
         // Jumping above support_y + tolerance keeps raw y.
         let jump_y = support + GROUND_SNAP_TOLERANCE + 20.0;
         assert_eq!(
-            grounded_hunter_y(jump_y, ground, support, support, FigureClip::Walk, boot_min_y),
+            grounded_hunter_y(
+                jump_y,
+                ground,
+                support,
+                support,
+                FigureClip::Walk,
+                boot_min_y
+            ),
             jump_y
         );
 
@@ -880,7 +900,8 @@ mod tests {
         let ground = |_: f32, _: f32| ground_y;
 
         // Boot sole sits flush on the ground (pos[1] + boot_min_y == ground_y).
-        let boot_shadow = project_blob_shadow_vertex([5.0, boot_min_y, 3.0], pos, turns, sun_k, ground);
+        let boot_shadow =
+            project_blob_shadow_vertex([5.0, boot_min_y, 3.0], pos, turns, sun_k, ground);
         assert!((boot_shadow[0] - 103.0).abs() < 1e-4);
         assert!((boot_shadow[1] - ground_y).abs() < 1e-4);
         assert!((boot_shadow[2] - 195.0).abs() < 1e-4);

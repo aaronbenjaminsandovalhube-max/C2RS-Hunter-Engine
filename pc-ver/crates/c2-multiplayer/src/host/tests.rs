@@ -1561,10 +1561,7 @@ fn eating_dino_exits_on_victim_respawn_timer_and_damage() {
         ai: Some(ai::ALLO),
         ..Default::default()
     };
-    let sp = c2_core::dino::Species::new(
-        c2_core::dino::DinoInfo::from_def(&def),
-        &base.cars[0],
-    );
+    let sp = c2_core::dino::Species::new(c2_core::dino::DinoInfo::from_def(&def), &base.cars[0]);
     base.hunt.herd.species = vec![sp];
     let wdef = c2_formats::res_txt::WeaponDef {
         power: Some(10.0),
@@ -1649,10 +1646,7 @@ fn eating_dino_exits_on_victim_respawn_timer_and_damage() {
         },
     );
     host.remote_hunters[0].life = Life::Dead;
-    host.tick_feeding_exits(
-        &mut base.hunt,
-        start_t.wrapping_add(MAX_PLAYER_FEED_MS - 1),
-    );
+    host.tick_feeding_exits(&mut base.hunt, start_t.wrapping_add(MAX_PLAYER_FEED_MS - 1));
     assert!(
         is_eating_player(&base.hunt.herd.chars[idx], &base.hunt.herd.species[0]),
         "dino should keep eating before max feed timer expires"
@@ -1668,7 +1662,8 @@ fn eating_dino_exits_on_victim_respawn_timer_and_damage() {
     // (3) Exit immediately on incoming shot/damage (aggro/flee reaction kept).
     let (idx, _killer_uid) = make_eating_dino(&mut base.hunt.herd);
     let mut events = Vec::new();
-    base.hunt.apply_remote_hit(&base.area, 0, idx, false, false, &mut events);
+    base.hunt
+        .apply_remote_hit(&base.area, 0, idx, false, false, &mut events);
     assert!(
         !is_eating_player(&base.hunt.herd.chars[idx], &base.hunt.herd.species[0]),
         "dino should stop eating when damaged"

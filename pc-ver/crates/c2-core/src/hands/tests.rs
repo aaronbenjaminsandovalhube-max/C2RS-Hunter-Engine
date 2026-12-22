@@ -278,7 +278,10 @@ fn barrel_extent_ignores_unreferenced_hand_vertices_and_lateral_limbs() {
         };
     }
     let extent = gun_only_barrel_extent(&gun_only, &pose).expect("barrel extent");
-    assert!((extent - 140.0).abs() < 1e-3, "expected 140.0, got {extent}");
+    assert!(
+        (extent - 140.0).abs() < 1e-3,
+        "expected 140.0, got {extent}"
+    );
 }
 
 #[test]
@@ -293,9 +296,15 @@ fn weapon_class_normalization_ratios_match_blender_audit() {
     // Sidearm: 0.18 * 248.04 / 126.5 ≈ 0.3529 -> 35%.
     assert_eq!(normalized_scale_percent(126.5, h, WeaponClass::Sidearm), 35);
     // Long gun (shotgun/rifle): 0.44 * 248.04 / 456.56 ≈ 0.24 -> 24%.
-    assert_eq!(normalized_scale_percent(456.56, h, WeaponClass::LongGun), 24);
+    assert_eq!(
+        normalized_scale_percent(456.56, h, WeaponClass::LongGun),
+        24
+    );
     // Crossbow: 0.32 * 248.04 / 143.54 ≈ 0.55 -> 55%.
-    assert_eq!(normalized_scale_percent(143.54, h, WeaponClass::Crossbow), 55);
+    assert_eq!(
+        normalized_scale_percent(143.54, h, WeaponClass::Crossbow),
+        55
+    );
 }
 
 #[test]
@@ -361,11 +370,46 @@ fn procedural_grip_anchors_modded_weapons_within_gun_only_aabb() {
 
 #[test]
 fn vanilla_grip_offsets_match_measured_blender_values() {
-    assert_eq!(vanilla_grip("pistol.car"), Some(Grip { forward: 219, up: -60, scale: 35 }));
-    assert_eq!(vanilla_grip("dbsgun.car"), Some(Grip { forward: 110, up: -22, scale: 25 }));
-    assert_eq!(vanilla_grip("shotgun.car"), Some(Grip { forward: 180, up: -38, scale: 24 }));
-    assert_eq!(vanilla_grip("rifle.car"), Some(Grip { forward: 180, up: -40, scale: 24 }));
-    assert_eq!(vanilla_grip("x_bow.car"), Some(Grip { forward: 54, up: -16, scale: 55 }));
+    assert_eq!(
+        vanilla_grip("pistol.car"),
+        Some(Grip {
+            forward: 219,
+            up: -60,
+            scale: 35
+        })
+    );
+    assert_eq!(
+        vanilla_grip("dbsgun.car"),
+        Some(Grip {
+            forward: 110,
+            up: -22,
+            scale: 25
+        })
+    );
+    assert_eq!(
+        vanilla_grip("shotgun.car"),
+        Some(Grip {
+            forward: 180,
+            up: -38,
+            scale: 24
+        })
+    );
+    assert_eq!(
+        vanilla_grip("rifle.car"),
+        Some(Grip {
+            forward: 180,
+            up: -40,
+            scale: 24
+        })
+    );
+    assert_eq!(
+        vanilla_grip("x_bow.car"),
+        Some(Grip {
+            forward: 54,
+            up: -16,
+            scale: 55
+        })
+    );
     assert_eq!(vanilla_grip("unknown_mod.car"), None);
 }
 
@@ -406,11 +450,29 @@ fn gun_only_extents_and_classification_match_measured_weapons() {
     assert!((ext[2] - 140.0).abs() < 1e-3);
 
     // Measured Blender [dx, dy_up, dz_barrel] proportions (vanilla + Anachronous).
-    assert_eq!(classify_weapon_extents([0.14, 0.42, 0.6325]), WeaponClass::Sidearm); // Pl2
-    assert_eq!(classify_weapon_extents([0.11, 0.5994, 2.2825]), WeaponClass::LongGun); // Rf2 / rifle2arm10
-    assert_eq!(classify_weapon_extents([0.1637, 0.3637, 2.2825]), WeaponClass::LongGun); // Sg5 / shotgun5
-    assert_eq!(classify_weapon_extents([0.2037, 0.1887, 2.2006]), WeaponClass::LongGun); // Db5 / DBSGUN3
-    assert_eq!(classify_weapon_extents([0.9638, 0.385, 0.7175]), WeaponClass::Crossbow); // Xb2
-    // Zero barrel extent falls back safely.
-    assert_eq!(classify_weapon_extents([0.5, 0.5, 0.0]), WeaponClass::LongGun);
+    assert_eq!(
+        classify_weapon_extents([0.14, 0.42, 0.6325]),
+        WeaponClass::Sidearm
+    ); // Pl2
+    assert_eq!(
+        classify_weapon_extents([0.11, 0.5994, 2.2825]),
+        WeaponClass::LongGun
+    ); // Rf2 / rifle2arm10
+    assert_eq!(
+        classify_weapon_extents([0.1637, 0.3637, 2.2825]),
+        WeaponClass::LongGun
+    ); // Sg5 / shotgun5
+    assert_eq!(
+        classify_weapon_extents([0.2037, 0.1887, 2.2006]),
+        WeaponClass::LongGun
+    ); // Db5 / DBSGUN3
+    assert_eq!(
+        classify_weapon_extents([0.9638, 0.385, 0.7175]),
+        WeaponClass::Crossbow
+    ); // Xb2
+       // Zero barrel extent falls back safely.
+    assert_eq!(
+        classify_weapon_extents([0.5, 0.5, 0.0]),
+        WeaponClass::LongGun
+    );
 }

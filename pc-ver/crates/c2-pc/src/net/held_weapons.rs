@@ -93,7 +93,9 @@ impl HeldWeapons {
 
     /// Weapon class for slot `idx`, if loaded.
     pub fn weapon_class(&self, idx: usize) -> Option<c2_core::hands::WeaponClass> {
-        self.models.get(idx).and_then(|m| m.as_ref().map(|m| m.class))
+        self.models
+            .get(idx)
+            .and_then(|m| m.as_ref().map(|m| m.class))
     }
 
     /// Draws each hunter's weapon at its hand: `hands` is the hunters drawn
@@ -236,11 +238,8 @@ fn held_model(dir: &Path, def: &WeaponDef, hands: &Hands, hunter_height: f32) ->
     } else if let Some(b) = bounds {
         match c2_core::hands::vanilla_grip(&info.file) {
             Some(mut vg) if c2_core::hands::grip_inside_bounds(vg, b) => {
-                vg.scale = c2_core::hands::normalized_scale_percent(
-                    b.1[2] - b.0[2],
-                    hunter_height,
-                    class,
-                );
+                vg.scale =
+                    c2_core::hands::normalized_scale_percent(b.1[2] - b.0[2], hunter_height, class);
                 vg
             }
             _ => c2_core::hands::procedural_grip(b, hunter_height, class),
@@ -561,7 +560,13 @@ mod tests {
             optic: Some(1.0),
             ..def("sniper.car")
         };
-        let held = held_model(dir.path(), &sniper, &Hands::default(), DEFAULT_HUNTER_HEIGHT).unwrap();
+        let held = held_model(
+            dir.path(),
+            &sniper,
+            &Hands::default(),
+            DEFAULT_HUNTER_HEIGHT,
+        )
+        .unwrap();
         assert_eq!(held.prepared.faces.len(), rifle.prepared.faces.len());
         assert_eq!(held.pose.len(), rifle.pose.len());
         assert_eq!(held.grip, rifle.grip, "held with the rifle's grip");

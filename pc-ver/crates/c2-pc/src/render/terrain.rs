@@ -595,8 +595,7 @@ impl TerrainRenderer {
             }))
         });
         let s = &mut slots[slot];
-        gpu.queue
-            .write_buffer(&s.params, 0, bytemuck::bytes_of(&p));
+        gpu.queue.write_buffer(&s.params, 0, bytemuck::bytes_of(&p));
         let count = self.ground_chunks as usize;
         if count > s.capacity {
             s.capacity = count.next_power_of_two();
@@ -604,11 +603,8 @@ impl TerrainRenderer {
         }
         s.ground_chunks = self.ground_chunks;
         if count > 0 {
-            gpu.queue.write_buffer(
-                &s.instances,
-                0,
-                bytemuck::cast_slice(&self.chunks[..count]),
-            );
+            gpu.queue
+                .write_buffer(&s.instances, 0, bytemuck::cast_slice(&self.chunks[..count]));
         }
     }
 

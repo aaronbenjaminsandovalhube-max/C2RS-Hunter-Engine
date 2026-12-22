@@ -295,9 +295,11 @@ impl ShadowMap {
             data.range[i] = c.range;
             data.texel[i] = c.texel;
         }
-        let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("shadow cascades"),
-        });
+        let mut enc = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("shadow cascades"),
+            });
         for (i, (c, layer)) in set.iter().zip(&self.layers).enumerate() {
             self.casting.set(Some(i));
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {

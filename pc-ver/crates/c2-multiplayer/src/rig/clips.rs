@@ -70,15 +70,19 @@ impl Pose {
             if look >= 0.0 {
                 // Lower shoulders modestly and extend elbows so looking down
                 // aims cleanly in front of the waist/feet without inverting.
-                self.joints[ARM_P].pitch = (self.joints[ARM_P].pitch - look * 0.22).clamp(0.08, 1.45);
-                self.joints[ARM_N].pitch = (self.joints[ARM_N].pitch - look * 0.22).clamp(0.16, 1.50);
+                self.joints[ARM_P].pitch =
+                    (self.joints[ARM_P].pitch - look * 0.22).clamp(0.08, 1.45);
+                self.joints[ARM_N].pitch =
+                    (self.joints[ARM_N].pitch - look * 0.22).clamp(0.16, 1.50);
                 self.joints[FOREARM_P].pitch =
                     (self.joints[FOREARM_P].pitch - look * 0.65).clamp(0.30, 1.45);
                 self.joints[FOREARM_N].pitch =
                     (self.joints[FOREARM_N].pitch - look * 0.50).clamp(0.20, 1.45);
             } else {
-                self.joints[ARM_P].pitch = (self.joints[ARM_P].pitch - look * 0.65).clamp(0.08, 1.45);
-                self.joints[ARM_N].pitch = (self.joints[ARM_N].pitch - look * 0.65).clamp(0.16, 1.50);
+                self.joints[ARM_P].pitch =
+                    (self.joints[ARM_P].pitch - look * 0.65).clamp(0.08, 1.45);
+                self.joints[ARM_N].pitch =
+                    (self.joints[ARM_N].pitch - look * 0.65).clamp(0.16, 1.50);
                 self.joints[FOREARM_P].pitch = self.joints[FOREARM_P].pitch.clamp(0.30, 1.45);
                 self.joints[FOREARM_N].pitch = self.joints[FOREARM_N].pitch.clamp(0.20, 1.45);
             }
@@ -180,10 +184,7 @@ pub(super) fn motion_with(
         Dead => lie(&mut p, 1.0, false),
     }
     if grip != WeaponGrip::Unarmed
-        && matches!(
-            clip,
-            Idle | Walk | Run | CrouchIdle | CrouchWalk | Fall
-        )
+        && matches!(clip, Idle | Walk | Run | CrouchIdle | CrouchWalk | Fall)
     {
         lock_armed_upper_body(&mut p, grip);
     }

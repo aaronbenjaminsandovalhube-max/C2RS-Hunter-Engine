@@ -236,16 +236,19 @@ pub fn gun_only_bounds(mesh: &Mesh, pose: &[[f32; 3]]) -> Option<([f32; 3], [f32
 /// rigs never skew the AABB). Returns `None` when no valid visible vertices
 /// exist or the barrel-axis extent (`dz`) is zero.
 pub fn gun_only_extents(mesh: &Mesh, pose: &[[f32; 3]]) -> Option<[f32; 3]> {
-    gun_only_bounds(mesh, pose).map(|(min, max)| {
-        [max[0] - min[0], max[1] - min[1], max[2] - min[2]]
-    })
+    gun_only_bounds(mesh, pose)
+        .map(|(min, max)| [max[0] - min[0], max[1] - min[1], max[2] - min[2]])
 }
 
 /// Procedurally derives a third-person [`Grip`] anchor `(forward, up, scale)`
 /// from a gun-only AABB `(min, max)` in `pose_car` space (`-z` ahead, `+y` up)
 /// and weapon class, so modded weapons whose mesh origin differs from vanilla
 /// sit flush in the hunter's palm instead of floating forward of the hand.
-pub fn procedural_grip(bounds: ([f32; 3], [f32; 3]), hunter_height: f32, class: WeaponClass) -> Grip {
+pub fn procedural_grip(
+    bounds: ([f32; 3], [f32; 3]),
+    hunter_height: f32,
+    class: WeaponClass,
+) -> Grip {
     let (min, max) = bounds;
     let min_fwd = -max[2];
     let dz = max[2] - min[2];

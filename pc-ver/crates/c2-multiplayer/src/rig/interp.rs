@@ -314,7 +314,11 @@ mod tests {
         for f in 0..20 {
             let now_ms = 200.0 + f as f64 * (dt_s as f64 * 1000.0);
             let s = interp.sample(1, now_ms, dt_s).expect("sampled");
-            assert!(s.pos[0] > prev_x, "x must increase monotonically: {prev_x} -> {}", s.pos[0]);
+            assert!(
+                s.pos[0] > prev_x,
+                "x must increase monotonically: {prev_x} -> {}",
+                s.pos[0]
+            );
             prev_x = s.pos[0];
             assert_eq!(s.clip, FigureClip::Walk);
             assert!(s.smoothed_speed > 100.0);
@@ -327,8 +331,14 @@ mod tests {
         interp.push(1, snap(0.0, 0.0, PI - 0.1, 0.0, FigureClip::Idle));
         interp.push(1, snap(50.0, 0.0, -PI + 0.1, 0.0, FigureClip::Idle));
         // At render_ms = 25 (midpoint), angle should be near ±PI, not 0.
-        let s = interp.sample(1, 25.0 + f64::from(INTERP_DELAY_MS), 0.006).expect("sample");
-        assert!(s.alpha.abs() > 3.0, "expected wrap near +-PI, got {}", s.alpha);
+        let s = interp
+            .sample(1, 25.0 + f64::from(INTERP_DELAY_MS), 0.006)
+            .expect("sample");
+        assert!(
+            s.alpha.abs() > 3.0,
+            "expected wrap near +-PI, got {}",
+            s.alpha
+        );
     }
 
     #[test]
@@ -336,7 +346,16 @@ mod tests {
         let mut interp = RemoteInterpolator::default();
         // Fast run: 400 units/s (20 units per 50 ms packet).
         for k in 0..10 {
-            interp.push(1, snap(f64::from(k) * 50.0, k as f32 * 20.0, 0.0, 400.0, FigureClip::Walk));
+            interp.push(
+                1,
+                snap(
+                    f64::from(k) * 50.0,
+                    k as f32 * 20.0,
+                    0.0,
+                    400.0,
+                    FigureClip::Walk,
+                ),
+            );
         }
         let mut last = None;
         for f in 0..30 {
@@ -376,6 +395,9 @@ mod tests {
         assert!(s1.backward && s2.backward, "expected backward flag");
         let len = FIGURE_LENGTHS[FigureClip::Walk as usize];
         let step = (s1.clip_time_ms + len - s2.clip_time_ms) % len;
-        assert!(step > 0 && step < 40, "expected reverse phase step, got {step}");
+        assert!(
+            step > 0 && step < 40,
+            "expected reverse phase step, got {step}"
+        );
     }
 }

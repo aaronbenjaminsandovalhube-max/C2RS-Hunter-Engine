@@ -66,7 +66,11 @@ pub fn hand_basis(forward: [f32; 3]) -> ([f32; 3], [f32; 3], [f32; 3]) {
     let f = norm_or(forward, [1.0, 0.0, 0.0]);
     let up_ref = [0.0, 1.0, 0.0];
     let dfy = dot3(f, up_ref);
-    let mut up = [up_ref[0] - f[0] * dfy, up_ref[1] - f[1] * dfy, up_ref[2] - f[2] * dfy];
+    let mut up = [
+        up_ref[0] - f[0] * dfy,
+        up_ref[1] - f[1] * dfy,
+        up_ref[2] - f[2] * dfy,
+    ];
     if dot3(up, up) < 1e-6 {
         let dfx = f[0];
         up = [1.0 - f[0] * dfx, -f[1] * dfx, -f[2] * dfx];
@@ -490,13 +494,25 @@ impl HunterRig {
         let head = render([head_p[0], head_p[1] + y_shift, head_p[2]]);
         let head_f_r = render([head_fwd_end[0], head_fwd_end[1] + y_shift, head_fwd_end[2]]);
         let head_u_r = render([head_up_end[0], head_up_end[1] + y_shift, head_up_end[2]]);
-        let d = [wrist[0] - elbow[0], wrist[1] - elbow[1], wrist[2] - elbow[2]];
+        let d = [
+            wrist[0] - elbow[0],
+            wrist[1] - elbow[1],
+            wrist[2] - elbow[2],
+        ];
         let head_forward = norm_or(
-            [head_f_r[0] - head[0], head_f_r[1] - head[1], head_f_r[2] - head[2]],
+            [
+                head_f_r[0] - head[0],
+                head_f_r[1] - head[1],
+                head_f_r[2] - head[2],
+            ],
             [1.0, 0.0, 0.0],
         );
         let head_up = norm_or(
-            [head_u_r[0] - head[0], head_u_r[1] - head[1], head_u_r[2] - head[2]],
+            [
+                head_u_r[0] - head[0],
+                head_u_r[1] - head[1],
+                head_u_r[2] - head[2],
+            ],
             [0.0, 1.0, 0.0],
         );
         RigPose {
@@ -735,7 +751,10 @@ fn classify_owners(mesh: &Mesh, min_y: f32, height: f32) -> OwnerLayout {
         let crosses_center = stats.min_x < 0.0 && stats.max_x > 0.0;
         let abs_x_share = c[0].abs() / height;
 
-        if !crosses_center && y_share >= ARM_GROUP_MIN_Y_SHARE && abs_x_share >= ARM_GROUP_MIN_ABS_X_SHARE {
+        if !crosses_center
+            && y_share >= ARM_GROUP_MIN_Y_SHARE
+            && abs_x_share >= ARM_GROUP_MIN_ABS_X_SHARE
+        {
             let side = if c[0] > 0.0 { 1.0 } else { -1.0 };
             arm_owners.insert(owner, side);
             arm_vert_count += stats.count;
@@ -792,9 +811,11 @@ fn classify_owners(mesh: &Mesh, min_y: f32, height: f32) -> OwnerLayout {
         let max_hand_y = min_arm_y + HAND_BAND_HEIGHT_SHARE * height;
         let mut sum = [0.0f32; 3];
         let mut count = 0u32;
-        for v in mesh.vertices.iter().filter(|v| {
-            arm_owners.get(&v.owner) == Some(&target_side) && v.y <= max_hand_y
-        }) {
+        for v in mesh
+            .vertices
+            .iter()
+            .filter(|v| arm_owners.get(&v.owner) == Some(&target_side) && v.y <= max_hand_y)
+        {
             sum[0] += v.x;
             sum[1] += v.y;
             sum[2] += v.z;

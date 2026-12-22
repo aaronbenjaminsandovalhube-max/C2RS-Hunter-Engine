@@ -191,7 +191,12 @@ fn detail_noise_texture() -> Vec<u8> {
     let size = DETAIL_NOISE_SIZE as usize;
     let inv = 1.0 / (DETAIL_NOISE_SIZE as f32);
     let mut data = Vec::with_capacity(size * size);
-    let octaves: [(u32, f32, u32); 4] = [(8, 0.50, 11), (16, 0.25, 29), (32, 0.15, 53), (64, 0.10, 97)];
+    let octaves: [(u32, f32, u32); 4] = [
+        (8, 0.50, 11),
+        (16, 0.25, 29),
+        (32, 0.15, 53),
+        (64, 0.10, 97),
+    ];
     for y in 0..size {
         let v = (y as f32) * inv;
         for x in 0..size {
@@ -1185,9 +1190,21 @@ impl ModelRenderer {
             buffers: &buffers,
             blend,
         };
-        let opaque = pipeline_with_cull(gpu, desc("model opaque", "fs_opaque", Blend::Opaque), cull_mode);
-        let cutout = pipeline_with_cull(gpu, desc("model cutout", "fs_cutout", Blend::Opaque), cull_mode);
-        let blend = pipeline_with_cull(gpu, desc("model blend", "fs_blend", Blend::Alpha), cull_mode);
+        let opaque = pipeline_with_cull(
+            gpu,
+            desc("model opaque", "fs_opaque", Blend::Opaque),
+            cull_mode,
+        );
+        let cutout = pipeline_with_cull(
+            gpu,
+            desc("model cutout", "fs_cutout", Blend::Opaque),
+            cull_mode,
+        );
+        let blend = pipeline_with_cull(
+            gpu,
+            desc("model blend", "fs_blend", Blend::Alpha),
+            cull_mode,
+        );
         let shadow_opaque = shadow_pipeline_with_cull(
             gpu,
             "model shadow opaque",

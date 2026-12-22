@@ -1053,7 +1053,9 @@ pub(crate) fn species_content_ids(
         if base.len() <= max_base {
             base.to_owned()
         } else {
-            base[..max_base].trim_end_matches(['_', '-', '.']).to_owned()
+            base[..max_base]
+                .trim_end_matches(['_', '-', '.'])
+                .to_owned()
         }
     };
     for (i, dino) in characters.iter().enumerate() {
@@ -1062,26 +1064,23 @@ pub(crate) fn species_content_ids(
         let unique = if used.insert(base_id.clone()) {
             base_id.clone()
         } else {
-            let stem = dino
-                .file
-                .as_deref()
-                .and_then(|f| {
-                    let tail = f.rsplit(['/', '\\']).next().unwrap_or(f);
-                    let no_ext = tail.rsplit_once('.').map_or(tail, |(s, _)| s);
-                    let clean: String = no_ext
-                        .chars()
-                        .map(|c| {
-                            let l = c.to_ascii_lowercase();
-                            if l.is_ascii_alphanumeric() || l == '_' || l == '-' {
-                                l
-                            } else {
-                                '_'
-                            }
-                        })
-                        .collect();
-                    let trimmed = clean.trim_matches(['_', '-']);
-                    (!trimmed.is_empty()).then(|| trimmed.to_owned())
-                });
+            let stem = dino.file.as_deref().and_then(|f| {
+                let tail = f.rsplit(['/', '\\']).next().unwrap_or(f);
+                let no_ext = tail.rsplit_once('.').map_or(tail, |(s, _)| s);
+                let clean: String = no_ext
+                    .chars()
+                    .map(|c| {
+                        let l = c.to_ascii_lowercase();
+                        if l.is_ascii_alphanumeric() || l == '_' || l == '-' {
+                            l
+                        } else {
+                            '_'
+                        }
+                    })
+                    .collect();
+                let trimmed = clean.trim_matches(['_', '-']);
+                (!trimmed.is_empty()).then(|| trimmed.to_owned())
+            });
             let mut chosen = None;
             if let Some(stem) = stem {
                 let suffix = format!(".{stem}");
@@ -1233,14 +1232,32 @@ mod loadout_tests {
         ];
         let pairs = species_content_ids("c2", &chars);
         assert_eq!(pairs.len(), 4);
-        assert_eq!(pairs[0], ("c2:velociraptor".to_owned(), "c2:velociraptor".to_owned()));
-        assert_eq!(pairs[1], ("c2:velociraptor.velo2".to_owned(), "c2:velociraptor".to_owned()));
-        assert_eq!(pairs[2], ("c2:velociraptor_2".to_owned(), "c2:velociraptor".to_owned()));
-        assert_eq!(pairs[3], ("c2:velociraptor_3".to_owned(), "c2:velociraptor".to_owned()));
+        assert_eq!(
+            pairs[0],
+            ("c2:velociraptor".to_owned(), "c2:velociraptor".to_owned())
+        );
+        assert_eq!(
+            pairs[1],
+            (
+                "c2:velociraptor.velo2".to_owned(),
+                "c2:velociraptor".to_owned()
+            )
+        );
+        assert_eq!(
+            pairs[2],
+            ("c2:velociraptor_2".to_owned(), "c2:velociraptor".to_owned())
+        );
+        assert_eq!(
+            pairs[3],
+            ("c2:velociraptor_3".to_owned(), "c2:velociraptor".to_owned())
+        );
         // Every generated id must be a valid ContentId and unique.
         let mut seen = std::collections::BTreeSet::new();
         for (unique, _) in &pairs {
-            assert!(ContentId::new(unique).is_some(), "invalid ContentId: {unique}");
+            assert!(
+                ContentId::new(unique).is_some(),
+                "invalid ContentId: {unique}"
+            );
             assert!(seen.insert(unique.clone()), "duplicate ContentId: {unique}");
         }
     }

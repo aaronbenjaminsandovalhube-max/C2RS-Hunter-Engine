@@ -206,7 +206,10 @@ fn only_the_legs_and_the_low_pelvis_are_leg_vertices() {
             leg += 1;
         }
     }
-    assert!(leg > 4 && torso > 4 && culled > 4, "leg={leg} torso={torso} culled={culled}");
+    assert!(
+        leg > 4 && torso > 4 && culled > 4,
+        "leg={leg} torso={torso} culled={culled}"
+    );
 }
 
 fn lead(s: &super::Skin) -> usize {
@@ -301,8 +304,16 @@ fn negative_z_facing_hunter_uses_negative_x_as_anatomical_right_hand() {
     assert_eq!(rig.right_arm_bones(), (ARM_N, FOREARM_N));
     let mut out = Vec::new();
     let pose = rig.pose_rig_into(FigureClip::Aim, 0, 0.0, &mut out);
-    assert!(pose.hand.forward[0] > 0.3, "aim arm points ahead: {:?}", pose.hand);
-    assert!(pose.head[1] > rig.height() * 0.8, "head near top: {:?}", pose.head);
+    assert!(
+        pose.hand.forward[0] > 0.3,
+        "aim arm points ahead: {:?}",
+        pose.hand
+    );
+    assert!(
+        pose.head[1] > rig.height() * 0.8,
+        "head near top: {:?}",
+        pose.head
+    );
     assert!(pose.head_up[1] > 0.5, "head upright: {:?}", pose.head_up);
 }
 
@@ -473,8 +484,7 @@ fn walk_and_run_keep_world_head_pitch_flat_for_both_mesh_facings() {
                 let mut max_pitch = f32::NEG_INFINITY;
                 for k in 0..16 {
                     let t = (u32::from(len) * k / 16) as u16;
-                    let pose =
-                        rig.pose_rig_gripped_into(clip, t, 0.0, grip, false, &mut out);
+                    let pose = rig.pose_rig_gripped_into(clip, t, 0.0, grip, false, &mut out);
                     assert!(
                         pose.head_forward[1].abs() < 1e-3,
                         "toe={toe} {clip:?} {grip:?} phase={k}: head_forward={:?}",
@@ -604,14 +614,8 @@ fn crouch_keeps_lowest_foot_near_ground_level() {
         let rest_min_y = out.iter().map(|v| v[1]).fold(f32::INFINITY, f32::min);
 
         for grip in [WeaponGrip::Unarmed, WeaponGrip::TwoHanded] {
-            let crouch_idle = rig.pose_rig_gripped_into(
-                FigureClip::CrouchIdle,
-                0,
-                0.0,
-                grip,
-                false,
-                &mut out,
-            );
+            let crouch_idle =
+                rig.pose_rig_gripped_into(FigureClip::CrouchIdle, 0, 0.0, grip, false, &mut out);
             let min_y = out.iter().map(|v| v[1]).fold(f32::INFINITY, f32::min);
             assert!(
                 (min_y - rest_min_y).abs() < 0.02 * h,
@@ -659,10 +663,7 @@ fn crouch_keeps_boot_soles_flat_with_moderate_ankle_counter_pitch() {
     // Angle-level check: soles stay level (lean - thigh - knee - foot == 0)
     // and ankle dorsiflexion stays moderate (< 0.65 rad) across idle and walk.
     let idle_pose = motion(FigureClip::CrouchIdle, 0, 1000);
-    for (thigh, shin, foot) in [
-        (THIGH_P, SHIN_P, FOOT_P),
-        (THIGH_N, SHIN_N, FOOT_N),
-    ] {
+    for (thigh, shin, foot) in [(THIGH_P, SHIN_P, FOOT_P), (THIGH_N, SHIN_N, FOOT_N)] {
         let net = idle_pose.lean
             - idle_pose.joints[thigh].pitch
             - idle_pose.joints[shin].pitch
@@ -679,10 +680,7 @@ fn crouch_keeps_boot_soles_flat_with_moderate_ankle_counter_pitch() {
     for k in 0..8 {
         let t = (u32::from(len) * k / 8) as u16;
         let walk_pose = motion(FigureClip::CrouchWalk, t, len);
-        for (thigh, shin, foot) in [
-            (THIGH_P, SHIN_P, FOOT_P),
-            (THIGH_N, SHIN_N, FOOT_N),
-        ] {
+        for (thigh, shin, foot) in [(THIGH_P, SHIN_P, FOOT_P), (THIGH_N, SHIN_N, FOOT_N)] {
             let net = walk_pose.lean
                 - walk_pose.joints[thigh].pitch
                 - walk_pose.joints[shin].pitch

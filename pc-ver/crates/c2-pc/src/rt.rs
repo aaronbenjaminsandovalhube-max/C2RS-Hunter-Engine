@@ -115,7 +115,7 @@ pub fn backend_ok(backend: wgpu::Backend) -> bool {
     let ok = allowed(cfg!(target_os = "android"), backend, forced);
     if !ok {
         tracing::warn!(
-            "RT MODE is not run on the {backend:?} backend (set {FORCE_ENV}=1 to force it)"
+            "Overhauled graphics is not run on the {backend:?} backend (set {FORCE_ENV}=1 to force it)"
         );
     }
     ok

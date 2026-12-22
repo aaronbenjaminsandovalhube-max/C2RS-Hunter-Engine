@@ -242,12 +242,12 @@ impl Launcher {
         use crate::game_cfg::{flag, rt_tier, set_flag, set_rt_tier, RT_MODE};
         panel(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("RT MODE").color(theme::section()));
+                ui.label(RichText::new("Overhauled graphics").color(theme::section()));
                 ui.label(RichText::new("Work in progress").color(theme::gold()));
             });
             ui.label(RichText::new(RT_MODE_WIP_WARNING).color(theme::gold()));
             let mut on = flag(RT_MODE);
-            if ui.checkbox(&mut on, "RT MODE").changed() {
+            if ui.checkbox(&mut on, "Overhauled graphics").changed() {
                 if let Err(e) = set_flag(RT_MODE, on) {
                     self.ui.note = Some((format!("Saving the game's settings: {e}"), theme::red()));
                 }

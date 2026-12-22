@@ -10,14 +10,13 @@ use c2_core::dino::{pose, reach, Species};
 use c2_core::effects::Effects;
 use c2_core::game::Hunt;
 use c2_core::model::{
-    car_anim_duration_ms, pose_car, pose_object, sprite_mesh, vertex_lights, Passes, PreparedModel,
+    car_anim_duration_ms, pose_car, pose_object, sprite_mesh, vertex_lights, PreparedModel,
     SPRITE_CELLS,
 };
 use c2_core::{CELL, H_SCALE};
 use c2_formats::car::Car;
 use c2_formats::cooked::parse_texture;
 use c2_formats::map::MAP_SIZE;
-use c2_formats::model::Mesh;
 use c2_formats::rsc::object_flags;
 use c2_vfs::Vfs;
 use glam::{Mat4, Vec3};
@@ -26,6 +25,11 @@ use crate::draw_log::{DrawLog, Skip, Skipped};
 use crate::gpu::{Blend, FlatVertex, Gpu, LinearBuf, Lit, Texture, Vertex, TOP_H, TOP_W};
 use crate::indexed::Indexed;
 use crate::pack_info::WeaponModel;
+
+mod types;
+
+use types::{Bounds, Chunk, Extra, Frustum, Model, Posed};
+pub use types::{DrawInfo, Poser};
 
 const CHUNK: usize = 16;
 const CHUNKS: usize = MAP_SIZE / CHUNK;
@@ -46,26 +50,6 @@ const SKY_H: f32 = 32_768.0;
 const DISC_SIDES: usize = 6;
 const DISC_K: f32 = 0.64;
 
-/// Pack settings that affect drawing (`C2RS/INFO.TXT`).
-#[derive(Debug, Clone)]
-pub struct DrawInfo {
-    /// `AREA1`..: where its files are (`C2RS/AREAn/`).
-    pub area: String,
-    pub tile: usize,
-    pub cols: usize,
-    pub view: u32,
-    /// Ground at full detail up to this many cells (`view` in older packs).
-    pub detail: u32,
-    pub object_view: u32,
-    /// Terrain textures in the atlas (the pack's RSC no longer has them).
-    pub terrain_count: usize,
-    /// Hunt option "Trees as sprites": every object with a far sprite drawn
-    /// as it, near ones too (performance, for dense standalones).
-    pub all_sprites: bool,
-    /// Setting "Show shadows": a basic shadow under each animal.
-    pub shadows: bool,
-}
-
 pub(crate) fn load_texture(vfs: &Vfs, path: &str) -> Option<Texture> {
     let t = parse_texture(&vfs.read(path).ok()?).ok()?;
     Texture::new(&t)
@@ -85,16 +69,6 @@ fn water_lit(phase: u8) -> [u8; 4] {
 /// The alpha of `sfTransparent` faces: the original's Direct3D 0x70
 /// (`renderd3d.cpp`, `almask`).
 const TRANSPARENT_ALPHA: u8 = 0x70;
-
-/// A model in GPU memory: solid faces first, then cut-out, then
-/// transparent ones. `solid` and `opaque` (solid + cut-out) count vertices.
-struct Model {
-    buf: LinearBuf<Vertex>,
-    solid: usize,
-    opaque: usize,
-    total: usize,
-    tex: Option<Texture>,
-}
 
 /// One face corner: vertex `v` posed at `pos`, with `lights` (4 per vertex)
 /// as signed bytes.
@@ -128,175 +102,6 @@ fn corners(p: &PreparedModel, pos: Option<&[[f32; 3]]>, lights: &[[f32; 4]]) -> 
     let mut out = Vec::with_capacity(p.faces.len() * 3);
     out.extend(face_corners(p, pos, lights));
     out
-}
-
-impl Model {
-    /// Rewrites the vertices for a new pose (same faces, same order).
-    fn repose(&mut self, p: &PreparedModel, pos: &[[f32; 3]], lights: &[[f32; 4]]) {
-        let v = corners(p, Some(pos), lights);
-        if v.len() == self.total {
-            self.buf.write(&v);
-        }
-    }
-
-    /// `passes`: from sorting `p`'s faces ([`PreparedModel::sort_by_pass`]).
-    fn new(
-        p: &PreparedModel,
-        passes: Passes,
-        lights: &[[f32; 4]],
-        tex: Option<Texture>,
-    ) -> Option<Self> {
-        let v = corners(p, None, lights);
-        Some(Self {
-            total: v.len(),
-            buf: LinearBuf::from_slice(&v)?,
-            solid: passes.solid * 3,
-            opaque: passes.opaque * 3,
-            tex,
-        })
-    }
-
-    /// With every face cut out by the key: the sun and moon, which are added
-    /// and have no flagged faces; the cut trims their texture's corners.
-    fn all_keyed(mut self) -> Self {
-        self.solid = 0;
-        self
-    }
-
-    fn draw(&self, gpu: &mut Gpu, lit: Lit) {
-        let Some(t) = &self.tex else { return };
-        t.bind();
-        gpu.draw_faces(&self.buf, lit, self.solid, self.opaque);
-        if self.total > self.opaque {
-            gpu.blend(Blend::Alpha);
-            gpu.texenv(Some(TRANSPARENT_ALPHA));
-            gpu.depth(false, false);
-            gpu.draw(&self.buf, lit, self.opaque, self.total - self.opaque);
-            gpu.blend(Blend::Cutout);
-            gpu.texenv(None);
-            gpu.depth(true, false);
-        }
-    }
-}
-
-/// An animated model whose vertices are rewritten every frame.
-struct Posed {
-    /// Its faces sorted into `passes`.
-    prepared: PreparedModel,
-    passes: Passes,
-    tex: Option<Texture>,
-}
-
-impl Posed {
-    fn new(mesh: &Mesh, tex: Option<Texture>) -> Self {
-        let mut prepared = PreparedModel::from_mesh(mesh);
-        // The texture is on the GPU (from the .TX).
-        prepared.texture_rgba = Vec::new();
-        let passes = prepared.sort_by_pass();
-        Self {
-            prepared,
-            passes,
-            tex,
-        }
-    }
-}
-
-/// A `.CAR` drawn outside the herd (the ship, the water ring), with its own
-/// buffers.
-struct Extra {
-    car: Car,
-    posed: Posed,
-    bufs: Vec<Option<LinearBuf<Vertex>>>,
-}
-
-impl Extra {
-    fn load(vfs: &Vfs, car: &str, tex: &str) -> Option<Self> {
-        let car = c2_formats::car::parse(&vfs.read(car).ok()?).ok()?;
-        Some(Self {
-            posed: Posed::new(&car.mesh, load_texture(vfs, tex)),
-            car,
-            bufs: Vec::new(),
-        })
-    }
-
-    /// Animation 0 at `ms`, scaled, into buffer `slot`; then drawn.
-    fn draw(&mut self, gpu: &mut Gpu, slot: usize, ms: i32, scale: f32) {
-        let Some(anim) = self.car.animations.first() else {
-            return;
-        };
-        let Some(pos) = pose_car(anim, self.car.mesh.vertices.len(), ms.max(0) as u32) else {
-            return;
-        };
-        let pos: Vec<[f32; 3]> = pos.iter().map(|p| p.map(|c| c * scale)).collect();
-        let v = corners(&self.posed.prepared, Some(&pos), &[]);
-        if self.bufs.len() <= slot {
-            self.bufs.resize_with(slot + 1, || None);
-        }
-        let b = &mut self.bufs[slot];
-        if b.as_ref().is_none_or(|b| b.cap() < v.len()) {
-            *b = LinearBuf::new(v.len());
-        }
-        let (Some(b), Some(t)) = (b.as_mut(), &self.posed.tex) else {
-            return;
-        };
-        b.write(&v);
-        t.bind();
-        let solid = self.posed.passes.solid * 3;
-        gpu.draw_faces(b, Lit::Signed, solid, v.len());
-    }
-}
-
-struct Chunk {
-    ground: Option<LinearBuf<Vertex>>,
-    /// Water quads by water type: (type, first, count).
-    water: Option<LinearBuf<Vertex>>,
-    water_ranges: Vec<(usize, usize, usize)>,
-    used: u32,
-}
-
-/// A chunk's extent, for culling: its lowest and highest point (ground,
-/// water, the tops of its objects) and how far its objects reach past its
-/// sides.
-#[derive(Debug, Clone, Copy)]
-struct Bounds {
-    lo: f32,
-    hi: f32,
-    out: f32,
-}
-
-/// The sides of the view, for culling chunks and animals: inward normals of
-/// the left, right, bottom and top planes through the eye.
-struct Frustum {
-    eye: Vec3,
-    sides: [Vec3; 4],
-}
-
-impl Frustum {
-    fn new(eye: Vec3, fwd: Vec3, fovy: f32) -> Self {
-        let fwd = fwd.normalize_or(Vec3::Z);
-        let right = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
-        let up = right.cross(fwd);
-        // A little wider than the screen, so nothing at its edges pops.
-        let tv = (fovy / 2.0).tan() * 1.15;
-        let th = tv * TOP_W as f32 / TOP_H as f32;
-        Self {
-            eye,
-            sides: [
-                fwd * th + right,
-                fwd * th - right,
-                fwd * tv + up,
-                fwd * tv - up,
-            ],
-        }
-    }
-
-    /// Whether any of the box `lo..hi` is inside every side.
-    fn sees(&self, lo: Vec3, hi: Vec3) -> bool {
-        self.sides.iter().all(|n| {
-            let c = Vec3::select(n.cmpge(Vec3::ZERO), hi, lo);
-            n.dot(c - self.eye) >= 0.0
-        })
-    }
 }
 
 /// The chunk to draw for `k`: as asked, or at the other detail while that
@@ -1080,12 +885,6 @@ impl World {
         gpu.blend(Blend::Cutout);
         gpu.depth(true, false);
     }
-}
-
-/// The `.CAR`s the animals and view models are posed from.
-pub struct Poser<'a> {
-    pub cars: &'a [Option<Car>],
-    pub weapon_cars: &'a [Option<Car>],
 }
 
 impl World {

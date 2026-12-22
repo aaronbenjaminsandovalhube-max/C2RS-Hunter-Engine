@@ -74,7 +74,7 @@ fn a_gone_import_is_rebuilt_in_its_folder_once_approved() {
             let made = c.game.join(WEAPON);
             for answer in [text::APK_CANCEL, text::APK_REBUILD] {
                 let note = c.gone();
-                assert!(note.contains("was not found"), "{note}");
+                assert!(note.contains("Couldn't find add-on"), "{note}");
                 assert!(c.asks(), "{:?}", c.w.drawn);
                 assert!(!made.exists(), "built before it was approved");
                 c.w.click(answer);
@@ -133,7 +133,7 @@ fn a_rebuilt_import_that_is_not_as_pinned_is_reported_and_dropped() {
             c.gone();
             c.w.click(text::APK_REBUILD);
             let note = c.w.note();
-            let line = format!("RAYGUN.CAR: expected {older}, found {made}");
+            let line = format!("RAYGUN.CAR: expected {older}, got {made}");
             assert!(note.contains(&line), "{note}");
             assert!(c.w.app.ui.dialog.is_none() && !c.w.shows("anyway"));
             assert!(!c.game.join(WEAPON).exists());

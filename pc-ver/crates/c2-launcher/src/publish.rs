@@ -58,7 +58,7 @@ impl Staged {
         match fs::remove_dir_all(&self.transaction) {
             Ok(()) => error,
             Err(e) => format!(
-                "{error}; incomplete output retained at {}: {e}",
+                "{error}; partial output kept at {}: {e}",
                 self.transaction.display()
             ),
         }
@@ -102,12 +102,9 @@ impl Staged {
     /// Drops the staged output; a warning if it could not be removed.
     pub(crate) fn discard(self) -> Option<String> {
         let removed = fs::remove_dir_all(&self.transaction);
-        removed.err().map(|e| {
-            format!(
-                "Incomplete output retained at {}: {e}",
-                self.transaction.display()
-            )
-        })
+        removed
+            .err()
+            .map(|e| format!("Partial output kept at {}: {e}", self.transaction.display()))
     }
 
     pub(crate) fn publish(self) -> Result<Option<String>, String> {

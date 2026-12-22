@@ -29,7 +29,7 @@ impl Launcher {
         files: Files,
     ) {
         let paths = self.cfg.apks_for(&recipe, &base_id);
-        if let Err(e) = self.job.start_task("Checking your APK", move |_| {
+        if let Err(e) = self.job.start_task("Checking APK", move |_| {
             let assigned = inspect(paths)?;
             let decision = decide(files, &item, &assigned);
             Ok(crate::jobs::Completion::ApkRepair(Box::new(Question {
@@ -188,12 +188,9 @@ impl Launcher {
         let original = used.and_then(|u| u.folders.get(&entry.id).cloned());
         let built = crate::config::data_dir().join("apk-ui");
         let name = setup::apk_folder_name(&apk);
-        if let Err(e) =
-            self.job
-                .start_task("Extracting the phone's menus from your APK", move |job| {
-                    crate::jobs::apk_ui::rebuild(job, apk, original, &built, &name, recipe, &entry)
-                })
-        {
+        if let Err(e) = self.job.start_task("Extracting phone menus", move |job| {
+            crate::jobs::apk_ui::rebuild(job, apk, original, &built, &name, recipe, &entry)
+        }) {
             self.ui.note = Some((e, theme::red()));
         }
     }

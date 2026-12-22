@@ -263,7 +263,7 @@ fn a_rebuild_leaves_an_occupied_folder_alone() {
             // The made-up APK cannot be built; the target is chosen first.
             w.click(text::APK_REBUILD);
             let job = w.app.job.current().unwrap();
-            assert_eq!(job.title, "Building the game from your APK");
+            assert_eq!(job.title, "Building game from APK");
             let log = job.lines().join("\n");
             assert!(log.contains("was left untouched"), "{log}");
             assert!(log.contains("apk-base"), "{log}");

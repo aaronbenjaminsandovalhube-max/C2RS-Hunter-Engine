@@ -25,7 +25,7 @@ impl Launcher {
                 .map(|t| self.cfg.apks_for(&recipe, t.base_id()))
                 .unwrap_or_default()
         });
-        if let Err(e) = self.job.start_task("Checking your APK", move |_| {
+        if let Err(e) = self.job.start_task("Checking APK", move |_| {
             let (builds, refused) = plan(groups)?;
             Ok(crate::jobs::Completion::AddonRepair(Box::new(Question {
                 recipe,
@@ -96,12 +96,9 @@ impl Launcher {
             return;
         }
         let mobile = crate::config::data_dir().join("mobile");
-        if let Err(e) = self
-            .job
-            .start_task("Importing from the mobile game", move |job| {
-                crate::jobs::addon_rebuild::rebuild(job, q.recipe, &q.builds, &q.bases, &mobile)
-            })
-        {
+        if let Err(e) = self.job.start_task("Importing mobile game", move |job| {
+            crate::jobs::addon_rebuild::rebuild(job, q.recipe, &q.builds, &q.bases, &mobile)
+        }) {
             self.ui.note = Some((e, theme::red()));
         }
     }

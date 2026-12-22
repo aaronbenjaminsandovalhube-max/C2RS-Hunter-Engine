@@ -26,7 +26,7 @@ enum Failure {
 fn convert(apk: &Path, stage: &Path) -> Result<c2_mods::mobile_base::Built, String> {
     let built = c2_mods::mobile_base::build(apk, stage).map_err(|e| e.to_string())?;
     if !stage.join("HUNTDAT/_RES.TXT").is_file() {
-        return Err("Build did not produce HUNTDAT/_RES.TXT".into());
+        return Err("Build finished without producing HUNTDAT/_RES.TXT".into());
     }
     Ok(built)
 }
@@ -88,7 +88,7 @@ pub(crate) fn rebuild(
     recipe: PathBuf,
 ) -> Result<Completion, String> {
     if let Some(out) = crate::apk_repair::current_copy(apk_base, want) {
-        job.log(format!("Already built from that APK: {}", out.display()));
+        job.log(format!("Already built from this APK: {}", out.display()));
         return Ok(Completion::ApkBase {
             out,
             apk,
@@ -113,7 +113,7 @@ fn install_first<T>(
     let mut targets = crate::apk_repair::rebuild_targets(original, apk_base, name);
     let Some(mut to) = targets.next() else {
         return Err(format!(
-            "No folder to build the game into was found in {}",
+            "Couldn't find a writable folder to build into under {}.",
             apk_base.display()
         ));
     };
@@ -132,12 +132,12 @@ fn install_first<T>(
         };
         let Some(next) = targets.next() else {
             return Err(format!(
-                "Could not write the game to {}: {why}",
+                "Couldn't write the game to {}: {why}",
                 to.display()
             ));
         };
         job.log(format!(
-            "{} could not be written; it was left untouched. Building into {} instead.",
+            "Couldn't write to {}; building into {} instead.",
             to.display(),
             next.display()
         ));
@@ -234,7 +234,7 @@ mod tests {
         block(&temp.0.join("apk-base/sa"));
         let (to, log) = rebuild_into(&temp, &original);
         assert_eq!(to.unwrap(), temp.0.join("apk-base/sa-2"));
-        assert!(log.contains("could not be written"), "{log}");
+        assert!(log.contains("Couldn't write to"), "{log}");
         assert!(!original.exists() && !temp.0.join("apk-base/sa").exists());
     }
 
@@ -249,7 +249,7 @@ mod tests {
         let (to, _) = rebuild_into(&temp, &original);
         let why = to.unwrap_err();
         let last = temp.0.join("apk-base/sa-5");
-        let named = format!("Could not write the game to {}:", last.display());
+        let named = format!("Couldn't write the game to {}:", last.display());
         assert!(why.starts_with(&named), "{why}");
         // Only the reservations made above are there.
         assert_eq!(entries(&temp.0.join("apk-base")), 5);
@@ -289,7 +289,7 @@ mod tests {
         std::os::unix::fs::symlink(temp.0.join("real"), temp.0.join("link")).unwrap();
         let (to, log) = rebuild_into(&temp, &temp.0.join("link/game"));
         assert_eq!(to.unwrap(), temp.0.join("apk-base/sa"));
-        assert!(log.contains("could not be written"), "{log}");
+        assert!(log.contains("Couldn't write to"), "{log}");
         assert_eq!(entries(&temp.0.join("real")), 0);
     }
 
@@ -349,7 +349,7 @@ mod tests {
         }
         let (to, log) = rebuild_into(&temp, &original);
         assert_eq!(to.unwrap(), temp.0.join("apk-base/sa"));
-        assert!(log.contains("could not be written"), "{log}");
+        assert!(log.contains("Couldn't write to"), "{log}");
         assert_eq!(entries(&original), 0);
         assert_eq!(entries(&temp.0.join("mine")), 1, "no staging left");
         writable(&original);

@@ -18,12 +18,9 @@ impl Launcher {
         }
         let mobile = crate::config::data_dir().join("mobile");
         let name = apk_folder_name(&apk);
-        if let Err(e) = self
-            .job
-            .start_task("Importing from the mobile game", move |job| {
-                crate::jobs::imports::mobile(job, &apk, &bases, &mobile, &name)
-            })
-        {
+        if let Err(e) = self.job.start_task("Importing mobile game", move |job| {
+            crate::jobs::imports::mobile(job, &apk, &bases, &mobile, &name)
+        }) {
             self.ui.note = Some((e, theme::red()));
         }
     }
@@ -75,12 +72,9 @@ impl Launcher {
         let original = self.cfg.remembered(&recipe).and_then(|u| u.game.clone());
         let apk_base = crate::config::data_dir().join("apk-base");
         let name = apk_folder_name(&apk);
-        if let Err(e) = self
-            .job
-            .start_task("Building the game from your APK", move |job| {
-                crate::jobs::apk_base::rebuild(job, apk, &want, original, &apk_base, &name, recipe)
-            })
-        {
+        if let Err(e) = self.job.start_task("Building game from APK", move |job| {
+            crate::jobs::apk_base::rebuild(job, apk, &want, original, &apk_base, &name, recipe)
+        }) {
             self.ui.note = Some((e, theme::red()));
         }
     }

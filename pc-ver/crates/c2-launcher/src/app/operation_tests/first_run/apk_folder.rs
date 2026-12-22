@@ -6,7 +6,7 @@ use crate::jobs::ApkTarget;
 use crate::source_text as text;
 use crate::sources::{Found, Title};
 
-const BUILDING: &str = "Building the game from your APK";
+const BUILDING: &str = "Building game from APK";
 
 fn usual() -> PathBuf {
     crate::config::data_dir().join("apk-base/game")

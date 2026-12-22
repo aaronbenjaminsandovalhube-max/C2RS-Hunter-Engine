@@ -18,8 +18,8 @@ pub const SOURCES_INTRO: &str =
     "The paths saved for your games. A chosen APK is saved at once, and Clear forgets a saved \
      path. No instance is made or built unless you press Continue and confirm.";
 pub const SAVED: &str = "Saved in Settings.";
-pub const SAVED_FILE_GONE: &str = "Saved in Settings, but the file is no longer there.";
-pub const SAVED_FOLDER_GONE: &str = "Saved in Settings, but the folder is no longer there.";
+pub const SAVED_FILE_GONE: &str = "Saved in Settings, but the file is missing.";
+pub const SAVED_FOLDER_GONE: &str = "Saved in Settings, but the folder is missing.";
 pub const TILE_CHOOSE: &str = "Choose a path";
 pub const TILE_NOT_SET: &str = "Not set";
 pub const TILE_CLEAR: &str = "Clear";
@@ -63,25 +63,19 @@ pub const USE_REMEMBERED_APK_HELP: &str = "Uses the Android APK remembered on th
 pub const SETTINGS_BUTTON: &str = "Game source folders...";
 
 pub const APK_REPAIR_NEEDED: &str =
-    "An Android APK is needed, but the extracted files were not found. Either set the folder \
-     path manually, or approve a rebuild from the Android APK assigned in Settings.";
+    "The extracted game files are missing. Point to the folder manually, or rebuild them from the Android APK in Settings.";
 pub const APK_REPAIR_NONE: &str =
-    "Missing APK file. Either remove it from the instance, or update the file path in Settings.";
+    "Can't find the APK file. Remove it from this instance, or update the path in Settings.";
 pub const APK_REPAIR_DIFFERENT: &str =
-    "The Android APK assigned in Settings is not the version this instance was built from. It \
-     was not used.";
+    "The Android APK in Settings doesn't match the version this instance was built from, so it was skipped.";
 pub const APK_REPAIR_OLDER: &str =
-    "This game was built from your Android APK by an older version of the converter. It can \
-     still be used. Either keep using it, or approve a rebuild from the Android APK assigned in \
-     Settings.";
+    "This game was built with an older version of the APK converter. It still works fine, so you can keep using it or rebuild it from the Android APK in Settings.";
 pub const APK_REPAIR_OLDER_NO_APK: &str =
-    "This game was built from your Android APK by an older version of the converter. It can \
-     still be used. To rebuild it, update the file path of that Android APK in Settings.";
+    "This game was built with an older version of the APK converter. It still works fine, but if you want to rebuild it, update the APK path in Settings.";
 pub const APK_REPAIR_OVERLAY: &str =
-    "The phone menu overlay is not the one this instance expects. Either set the folder path \
-     manually, or approve a rebuild from the Android APK assigned in Settings.";
+    "This phone menu overlay doesn't match what the instance expects. Pick the folder manually, or rebuild it from the Android APK in Settings.";
 pub const APK_REBUILD: &str = "Rebuild from APK";
-pub const APK_CHOOSE_FOLDER: &str = "Choose a folder...";
+pub const APK_CHOOSE_FOLDER: &str = "Choose folder...";
 pub const APK_OPEN_SETTINGS: &str = "Open Settings";
 pub const APK_CANCEL: &str = "Cancel";
 /// The folder an APK build would go into already has files.
@@ -101,47 +95,38 @@ pub fn apk_building_into(path: &Path) -> String {
     format!("Building the game into {}.", path.display())
 }
 /// Fix missing's line for an APK-built base.
-pub const FIX_APK_GONE: &str = "the files extracted from your Android APK were not found.";
+pub const FIX_APK_GONE: &str = "Couldn't find the files extracted from your Android APK.";
 /// The recipe page: no folder given, and no copy found.
 pub const RECIPE_APK_NOT_FOUND: &str =
-    "no game folder: the files extracted from your Android APK were not found; choose their \
-     folder with Edit, Base game, or run Fix missing";
+    "No game folder found: the files extracted from your Android APK are missing. Set the folder in Edit → Base game, or run Fix missing.";
 /// The recipe page: the player removed the instance's APK game.
 pub const RECIPE_APK_REMOVED: &str =
     "no game folder: the APK game was removed from this instance; choose a game with Edit, \
      Base game";
 /// The recipe page: the game chosen is not the one built from the APK.
 pub const RECIPE_APK_OTHER_GAME: &str =
-    "This game was not built from this instance's Android APK. Choose the folder that was, or \
-     build it from that APK.";
+    "This folder wasn't built from this instance's Android APK. Pick the right folder, or rebuild it from that APK.";
 
 pub const REMOVE_APK: &str = "Remove from instance";
-pub const REMOVE_APK_TITLE: &str = "Remove the APK game from this instance?";
+pub const REMOVE_APK_TITLE: &str = "Remove this APK game from the instance?";
 pub const REMOVE_APK_CONFIRM: &str = "Remove";
-
-pub fn remove_apk_help(game: &Path) -> String {
-    format!(
-        "The instance forgets the game folder {}. Nothing is deleted: the files on disk and \
-         your APK are kept. Save the instance to keep this change.",
-        game.display()
-    )
-}
+pub const REMOVE_APK_HELP: &str =
+    "This only unlinks it from the instance—your files on disk won't be deleted.";
 
 pub fn apk_repair_gone(path: &Path) -> String {
     format!(
-        "The Android APK assigned in Settings is no longer at its path: {}. Update the file \
-         path in Settings.",
+        "The Android APK set in Settings isn't there anymore: {}. Update the path in Settings.",
         path.display()
     )
 }
 
 pub fn fix_overlay_gone(id: &str) -> String {
-    format!("the phone menu overlay {id}, extracted from your Android APK, was not found.")
+    format!("Couldn't find phone menu overlay {id} (extracted from your Android APK).")
 }
 
 pub fn fix_overlay_differs(id: &str) -> String {
     format!(
-        "the phone menu overlay {id}, extracted from your Android APK, is not the one this \
+        "Phone menu overlay {id} (extracted from your Android APK) doesn't match what this \
          instance expects."
     )
 }
@@ -155,56 +140,49 @@ pub fn fix_addon(id: &str, from: Imported, differs: Option<&Difference>) -> Stri
         Imported::Unrecorded => "an Android APK the launcher has no record of".into(),
     };
     match differs {
-        None if recorded => format!("the add-on {id}, imported from {from}, was not found."),
+        None if recorded => format!("Couldn't find add-on {id} (imported from {from})."),
         None => format!(
-            "the add-on {id}, imported from {from}, was not found. It can't be rebuilt from \
-             here: set its folder with Edit."
+            "Couldn't find add-on {id} (imported from {from}). It can't be rebuilt \
+             automatically—set its folder in Edit."
         ),
         Some(d) => format!(
-            "the add-on {id}, imported from {from}, is not the one this instance expects, so it \
-             was not used. {}. Set the folder of the right one with Edit.",
+            "Add-on {id} (imported from {from}) doesn't match what this instance expects, so it \
+             was skipped ({}). Point to the right folder in Edit.",
             difference(d)
         ),
     }
 }
 
 /// An APK chosen by hand for an instance: which instances use it.
-pub const APK_USE_TITLE: &str = "Use this Android APK for every instance?";
+pub const APK_USE_TITLE: &str = "Use this Android APK for all instances?";
 pub const APK_USE_HELP: &str =
-    "The path in Settings is used for every instance that needs this game's APK. If you use the \
-     APK only for this instance, the path in Settings is not changed.";
-pub const APK_USE_SETTINGS: &str = "Update the Android APK path in Settings";
-pub const APK_USE_INSTANCE: &str = "Use it only for this instance";
+    "The path in Settings applies to every instance that needs this game's APK. If you only use it here, your Settings path stays untouched.";
+pub const APK_USE_SETTINGS: &str = "Update Settings";
+pub const APK_USE_INSTANCE: &str = "Only this instance";
 pub const APK_OWN_DIFFERENT: &str =
-    "The Android APK used only for this instance is not the version it was built from. It was \
-     not used.";
+    "The Android APK set for this instance doesn't match the version it was built from, so it was skipped.";
 
 pub fn apk_own_gone(path: &Path) -> String {
     format!(
-        "The Android APK used only for this instance is no longer at its path: {}. Choose the \
-         APK again with Edit, or update the file path in Settings.",
+        "The Android APK set for this instance isn't there anymore: {}. Pick it again in Edit, \
+         or update the path in Settings.",
         path.display()
     )
 }
 
 /// Added to a question about a rebuild.
 pub fn apk_own_used(path: &Path) -> String {
-    format!(
-        "\n\nThe Android APK used only for this instance will be read: {}",
-        path.display()
-    )
+    format!("\n\nUsing this instance's Android APK: {}", path.display())
 }
 
 /// Fix missing's line when add-ons could be made again, but not yet.
 pub const ADDONS_AFTER_BASE: &str =
-    "The add-ons imported from an Android APK can be rebuilt once the base game and its overlays \
-     are found: then run Fix missing again.";
+    "APK add-ons can be rebuilt once the base game and its overlays are in place—fix those first, then run Fix missing again.";
 
 pub fn apk_repair_addons(ids: &[&str]) -> String {
     format!(
-        "An Android APK is needed: these add-ons were not found, or are not the ones this \
-         instance expects: {}. Either set their folders with Edit, or approve a rebuild from the \
-         Android APK assigned in Settings.",
+        "These add-ons are missing or don't match what this instance expects: {}. Set their \
+         folders in Edit, or rebuild them from the Android APK in Settings.",
         ids.join(", ")
     )
 }
@@ -212,21 +190,18 @@ pub fn apk_repair_addons(ids: &[&str]) -> String {
 /// An add-on rebuilt from the right APK, and still not as pinned.
 pub fn addon_still_differs(id: &str, d: &Difference) -> String {
     format!(
-        "The add-on {id} was rebuilt from your Android APK, but it is still not the one this \
-         instance expects, so it was not used. {}. Your files were not changed.",
+        "Rebuilt add-on {id} from your Android APK, but it still doesn't match what this \
+         instance expects, so it was skipped ({}). Nothing was overwritten.",
         difference(d)
     )
 }
 
 pub fn addon_not_made(id: &str) -> String {
-    format!(
-        "The add-on {id} was not rebuilt: your Android APK gives no such add-on for this \
-         instance's game."
-    )
+    format!("Couldn't rebuild add-on {id}: your Android APK doesn't include it for this game.")
 }
 
 pub fn addon_rebuild_failed(ids: &[&str], why: &str) -> String {
-    format!("Not rebuilt: {}. {why}", ids.join(", "))
+    format!("Skipped: {} ({why}).", ids.join(", "))
 }
 
 /// `file` with the hash the recipe lists and the one found.
@@ -236,13 +211,13 @@ fn difference(d: &Difference) -> String {
         0 => String::new(),
         n => format!(" ({n} more differ)"),
     };
-    format!("{}: expected {}, found {found}{others}", d.file, d.expected)
+    format!("{}: expected {}, got {found}{others}", d.file, d.expected)
 }
 
 pub fn overlay_still_differs(id: &str, dir: &Path, d: &Difference) -> String {
     format!(
-        "The phone menu overlay {id} was rebuilt in {}, but it is still not the one this \
-         instance expects. {}. Press Play to choose whether to use this folder anyway.",
+        "Rebuilt phone menu overlay {id} in {}, but it still doesn't match what this instance \
+         expects ({}). Hit Play if you want to use it anyway.",
         dir.display(),
         difference(d)
     )

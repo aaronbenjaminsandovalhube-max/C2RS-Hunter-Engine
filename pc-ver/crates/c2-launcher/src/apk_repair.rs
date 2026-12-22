@@ -202,10 +202,7 @@ pub(crate) fn inspect(paths: Vec<PathBuf>) -> Result<Vec<Assigned>, String> {
         .map(|path| {
             let hash = if path.is_file() {
                 Some(c2_mods::recipe::sha256_file(&path).map_err(|e| {
-                    format!(
-                        "The assigned APK could not be read: {}: {e}",
-                        path.display()
-                    )
+                    format!("Couldn't read the assigned APK at {}: {e}", path.display())
                 })?)
             } else {
                 None

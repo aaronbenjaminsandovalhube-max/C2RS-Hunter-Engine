@@ -51,14 +51,12 @@ impl Launcher {
             BuildFor::Base(target) => (target, None),
             BuildFor::Instance(found) => (ApkTarget::Game, Some(*found)),
         };
-        let started = self
-            .job
-            .start_task("Building the game from your APK", move |job| {
-                if chosen {
-                    job.log(text::apk_building_into(&out));
-                }
-                crate::jobs::apk_base::build(job, apk, out, target)
-            });
+        let started = self.job.start_task("Building game from APK", move |job| {
+            if chosen {
+                job.log(text::apk_building_into(&out));
+            }
+            crate::jobs::apk_base::build(job, apk, out, target)
+        });
         match started {
             Ok(()) => self.ui.sources.making = instance,
             Err(e) => self.ui.note = Some((e, theme::red())),

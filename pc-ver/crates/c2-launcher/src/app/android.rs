@@ -250,11 +250,9 @@ impl Launcher {
         let out = crate::config::data_dir()
             .join("apk-ui")
             .join(crate::config::install_name(&stem));
-        match self
-            .job
-            .start_task("Extracting the phone's menus from your APK", move |job| {
-                crate::jobs::apk_ui::build(job, apk, out)
-            }) {
+        match self.job.start_task("Extracting phone menus", move |job| {
+            crate::jobs::apk_ui::build(job, apk, out)
+        }) {
             Ok(()) => self.ui.apk_ui_for = Some(recipe),
             Err(e) => self.ui.note = Some((e, theme::red())),
         }

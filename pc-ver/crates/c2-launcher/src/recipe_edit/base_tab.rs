@@ -98,10 +98,10 @@ impl Editor {
     }
 
     fn remove_dialog(&mut self, ctx: &egui::Context) {
-        let Some(game) = self.draft.game.clone() else {
+        if self.draft.game.is_none() {
             self.confirm_remove = false;
             return;
-        };
+        }
         egui::Modal::new(egui::Id::unique("apk-remove-dialog")).show(ctx, |ui| {
             ui.set_width(420.0);
             ui.label(
@@ -109,7 +109,7 @@ impl Editor {
                     .color(theme::sand())
                     .strong(),
             );
-            help(ui, &text::remove_apk_help(&game));
+            help(ui, text::REMOVE_APK_HELP);
             ui.horizontal(|ui| {
                 let size = egui::vec2(130.0, crate::touch::TOUCH);
                 let yes =

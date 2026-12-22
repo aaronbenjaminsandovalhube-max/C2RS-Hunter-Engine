@@ -318,7 +318,7 @@ fn an_import_that_is_not_as_pinned_is_reported_and_not_used() {
             w.app.cfg.record_origin(&dir, &[], &dino_hunter());
             let note = fixed(&mut w, &path);
             let (expected, found) = (sha256(b"older importer"), sha256(b"newer importer"));
-            let line = format!("AMARG.CAR: expected {expected}, found {found}");
+            let line = format!("AMARG.CAR: expected {expected}, got {found}");
             assert!(note.contains(&line), "{note}");
             assert!(w.app.ui.dialog.is_none());
             assert_eq!(

@@ -45,7 +45,7 @@ impl Launcher {
             Making::BaseGame | Making::AddOns => editing.or(shown),
         };
         let Some(recipe) = recipe.cloned() else {
-            self.ui.note = Some(("Choose a saved instance first.".into(), theme::red()));
+            self.ui.note = Some(("Pick a saved instance first.".into(), theme::red()));
             return;
         };
         let chosen = Chosen {

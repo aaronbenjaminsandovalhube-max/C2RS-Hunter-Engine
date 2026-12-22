@@ -554,17 +554,17 @@ fn platform_support(r: &Recipe, p: Platform, warn: &mut impl FnMut(String, Strin
             format!("{} has no DHC OS terminal yet; {used}", p.name()),
         );
     }
-    // Missions are listed by the DHC terminal only.
-    if r.settings
-        .world
-        .as_ref()
-        .is_some_and(|w| w.enabled && !w.missions.is_empty())
-        && matches!(p, Platform::WiiU | Platform::Vr)
+    // PC, Android, the 3DS and the Wii U list missions; VR does not.
+    if p == Platform::Vr
+        && r.settings
+            .world
+            .as_ref()
+            .is_some_and(|w| w.enabled && !w.missions.is_empty())
     {
         warn(
             "settings.world.missions".into(),
             format!(
-                "{} has no DHC OS terminal yet; missions are hidden there",
+                "{} has no mission list; missions are hidden there",
                 p.name()
             ),
         );
@@ -746,16 +746,24 @@ mod tests {
     }
 
     #[test]
-    fn missions_are_checked_and_hidden_without_a_terminal() {
+    fn missions_are_checked_and_hidden_only_in_vr() {
         let r = parse(
             "[settings.world]\nenabled = true\n\
              [[settings.world.missions]]\nid = \"m\"\narea = \"Atlantis\"\n",
         );
-        let k = keys(&r, Platform::WiiU);
-        assert!(k.contains(&"settings.world.missions".to_string()), "{k:?}");
+        let at = "settings.world.missions".to_string();
+        let k = keys(&r, Platform::Vr);
+        assert!(k.contains(&at), "{k:?}");
         assert!(k.contains(&"settings.world.missions[0].entries".to_string()));
-        let k = keys(&r, Platform::Pc);
-        assert!(!k.contains(&"settings.world.missions".to_string()), "{k:?}");
+        for p in [
+            Platform::Pc,
+            Platform::Android,
+            Platform::ThreeDs,
+            Platform::WiiU,
+        ] {
+            let k = keys(&r, p);
+            assert!(!k.contains(&at), "{p:?}: {k:?}");
+        }
     }
 
     #[test]

@@ -243,10 +243,12 @@ pub struct PcSettings {
     pub rt_mode: i32,
     /// RT MODE's quality tier (`rt::Tier`): 0 low, 1 standard, 2 high.
     pub rt_tier: i32,
-    /// Water reflections (1 = on; off by default, not in the original):
-    /// the water mirrors the world over it and lets the bed and the animals
-    /// in it show through (`render/reflection.rs`). The world is drawn a
-    /// second time at half size: for faster machines and phones.
+    /// Pretty water (1 = on; off by default, not in the original; saved as
+    /// `pretty_water`, formerly `modern_reflections`): the water mirrors
+    /// the world over it and lets the bed and the animals in it show through
+    /// (`render/reflection.rs`). The world is drawn a second time at half
+    /// size: for faster machines and phones. With RT MODE on, the water also
+    /// takes its depth colour, foam and soft shoreline (`rt::Look`).
     pub modern_reflections: i32,
     /// Sun through fog (1 = on; off by default, not in the original): looking
     /// towards the sun, the map's fog zones glow warm (the modernized
@@ -440,6 +442,8 @@ impl PcSettings {
         // Set once the file names `overhauled_graphics`, which then wins over
         // its former name, `rt_mode`.
         let mut overhauled_named = false;
+        // The same for `pretty_water`, formerly `modern_reflections`.
+        let mut pretty_water_named = false;
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
@@ -524,7 +528,13 @@ impl PcSettings {
                 }
                 "rt_mode" if !overhauled_named => s.rt_mode = i32::from(v != 0),
                 "rt_tier" => s.rt_tier = v.clamp(0, 2),
-                "modern_reflections" => s.modern_reflections = i32::from(v != 0),
+                "pretty_water" => {
+                    s.modern_reflections = i32::from(v != 0);
+                    pretty_water_named = true;
+                }
+                "modern_reflections" if !pretty_water_named => {
+                    s.modern_reflections = i32::from(v != 0)
+                }
                 "modern_fog_glow" => s.modern_fog_glow = i32::from(v != 0),
                 "desaturated_night" => s.desaturated_night = i32::from(v != 0),
                 "pitch_black_night" => s.pitch_black_night = i32::from(v != 0),
@@ -588,7 +598,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nall_trophies = {}\nanimals_per_hunt = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_theme = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\nkill_card = {}\nno_tranq_stamp = {}\ndismiss_key = {}\nbeam_key = {}\nswap_key = {}\nfly_key = {}\nreload_key = {}\nmap_key = {}\nship_key = {}\ndodge_key = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nall_trophies = {}\nanimals_per_hunt = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_theme = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\npretty_water = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\nkill_card = {}\nno_tranq_stamp = {}\ndismiss_key = {}\nbeam_key = {}\nswap_key = {}\nfly_key = {}\nreload_key = {}\nmap_key = {}\nship_key = {}\ndodge_key = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -986,7 +996,7 @@ mod tests {
             "modern_water_tint",
             "modern_sky_glow",
             "overhauled_graphics",
-            "modern_reflections",
+            "pretty_water",
             "modern_fog_glow",
             "desaturated_night",
             "original_underwater_fog",
@@ -1013,6 +1023,25 @@ mod tests {
         let saved = PcSettings::parse("rt_mode = 1\n").to_text();
         assert!(saved.lines().any(|l| l == "overhauled_graphics = 1"));
         assert!(!saved.lines().any(|l| l.starts_with("rt_mode")));
+    }
+
+    #[test]
+    fn pretty_water_loads_from_either_key_and_saves_the_new_one() {
+        for text in ["modern_reflections = 1\n", "pretty_water = 1\n"] {
+            assert_eq!(PcSettings::parse(text).modern_reflections, 1, "{text}");
+        }
+        // The new key wins, in either order.
+        for text in [
+            "modern_reflections = 1\npretty_water = 0\n",
+            "pretty_water = 0\nmodern_reflections = 1\n",
+        ] {
+            assert_eq!(PcSettings::parse(text).modern_reflections, 0, "{text}");
+        }
+        for old in [0, 1] {
+            let saved = PcSettings::parse(&format!("modern_reflections = {old}\n")).to_text();
+            assert!(saved.lines().any(|l| l == format!("pretty_water = {old}")));
+            assert!(!saved.lines().any(|l| l.starts_with("modern_reflections")));
+        }
     }
 
     #[test]

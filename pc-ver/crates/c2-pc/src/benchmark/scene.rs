@@ -342,7 +342,7 @@ fn settings_lines(
         ("Animated waves".into(), on(p.modern_waves)),
         ("Water depth tint".into(), on(p.modern_water_tint)),
         ("Sun and moon glow".into(), on(p.modern_sky_glow)),
-        ("Water reflections".into(), on(p.modern_reflections)),
+        ("Pretty water".into(), on(p.modern_reflections)),
         ("Sun through fog".into(), on(p.modern_fog_glow)),
         ("Desaturated night".into(), on(p.desaturated_night)),
         ("Underwater effects".into(), on(p.modern_underwater)),

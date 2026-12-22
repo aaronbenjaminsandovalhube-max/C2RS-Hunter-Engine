@@ -89,7 +89,7 @@ below says **Off**.
 | `modern_waves` | 0 | animated waves on open water | Kept |
 | `modern_water_tint` | 0 | underwater tint by depth, in the water's hue | Kept |
 | `modern_sky_glow` | 0 | sun and moon halos, horizon band | Kept |
-| `modern_reflections` | 0 | mirrored, see-through water | Kept |
+| `pretty_water` | 0 | mirrored, see-through water (formerly `modern_reflections`, still read) | Kept |
 | `modern_fog_glow` | 0 | warm glow in fog zones towards the sun | Kept |
 | `desaturated_night` | 0 | grey, dimmer night without night vision | Kept |
 | `modern_underwater` | 0 | blue underwater view, drops after surfacing | Kept |

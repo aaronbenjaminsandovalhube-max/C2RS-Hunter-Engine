@@ -57,7 +57,7 @@ The project also explores what AI can do when adapting code to very different sy
 
 The core game is the original Carnivores 2. These optional features go beyond it. Most are off by default.
 
-- **Modern graphics:** optional looks from the modernized Modder's Edition Engine (MEE) on PC, each with its own switch: animated waves, depth-tinted water, sun and moon glow, water reflections, sun through fog and desaturated night. See [PC options](docs/PLAYING.md#pc-options).
+- **Modern graphics:** optional looks from the modernized Modder's Edition Engine (MEE) on PC, each with its own switch: animated waves, depth-tinted water, sun and moon glow, pretty water (reflections), sun through fog and desaturated night. See [PC options](docs/PLAYING.md#pc-options).
 - **DHC OS terminal:** the hunter list, main menu and hunt setup as a DinoHunt Corp terminal, with the game's pictures and prices, a field manual, optional CRT effects and UI beeps. Also on the 3DS and Wii U. See [Playing on PC](docs/PLAYING.md#with-the-dhc-os-terminal).
 - **Advanced DHC OS UI:** an optional preparation screen for hunt setup on PC and Android, with a carousel of areas drawn in 3D relief, then dinosaur, gun and equipment stages. **Worlds** (map groups) are named sets of maps with their own exclusive animals and weapons, and the screen opens on a World stage. See [PC options](docs/PLAYING.md#pc-options) and [Worlds](docs/MODDING.md#worlds-map-groups).
 - **Spawn ecosystem (experimental):** recipe-driven rules for which animals appear in which zone, how many, and how readily, with spawn-safety distances and per-species caps. Opt-in and off by default, on PC and Android. See [Modding](docs/MODDING.md#spawn-ecosystem).

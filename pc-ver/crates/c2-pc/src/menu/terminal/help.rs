@@ -82,7 +82,7 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "Animated waves" => "A swell on open water.",
         "Water depth tint" => "Under water, colours darken with depth.",
         "Sun and moon glow" => "Halos around the sun and moon.",
-        "Water reflections" => "The water mirrors the world; costs frame rate.",
+        "Pretty water" => "The water mirrors the world; costs frame rate.",
         "Sun through fog" => "Fog glows towards the sun.",
         "Desaturated night" => "A greyer, darker night without night vision.",
         "Underwater effects" => "A blue underwater view.",

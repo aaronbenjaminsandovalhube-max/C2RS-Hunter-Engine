@@ -409,9 +409,11 @@ replaces another file; each folder keeps the 10 newest complete ones.
     even tint and works with that option on or off.
   - **Sun and moon glow** (`modern_sky_glow`): a soft halo around the sun and the moon, a warm
     band along the horizon by day, and a slightly darker sky overhead.
-  - **Water reflections** (`modern_reflections`): the water mirrors the shore, trees, sky and
+  - **Pretty water** (`pretty_water`; `modern_reflections` in older settings files): the water mirrors the shore, trees, sky and
     animals, and stays clear enough near you to show the bed and what swims in it. The world is
-    drawn twice, so expect a lower frame rate; meant for faster PCs and phones.
+    drawn twice, so expect a lower frame rate; meant for faster PCs and phones. With Overhauled
+    graphics on as well (launcher: Settings > Advanced, PC only), the water also darkens with its
+    depth and has foam and a soft edge along the shore.
   - **Sun through fog** (`modern_fog_glow`): looking towards the sun, the fog that lies in the
     maps' hollows and swamps glows warm.
   - **Desaturated night** (`desaturated_night`): with night vision off at night, the ground,

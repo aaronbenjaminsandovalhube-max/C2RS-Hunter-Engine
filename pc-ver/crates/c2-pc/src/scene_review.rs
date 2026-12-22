@@ -60,7 +60,8 @@ pub fn run(manifest: &Path, out: &Path) -> Result<()> {
             area.capture = Some((c.clock_ms, isolated));
             area.update(&gpu, 0.0, &crate::input::Input::default());
             scene::render(&gpu, &mut area, &target_view, &frame);
-            let rgba = gpu.read_rgba(&texture)?;
+            let mut rgba = gpu.read_rgba(&texture)?;
+            crate::png::make_opaque(&mut rgba);
             std::fs::write(
                 out.join(format!("{kind}-{i:03}.png")),
                 crate::png::encode_rgba(800, 600, &rgba),

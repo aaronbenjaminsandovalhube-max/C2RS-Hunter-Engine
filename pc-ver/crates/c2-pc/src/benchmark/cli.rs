@@ -103,7 +103,8 @@ pub fn run(a: Args) -> Result<()> {
         let mut screen = super::results::ResultsScene::new(&gpu, t, PathBuf::new(), 0, None);
         screen.update(&gpu, 0.0, &input);
         render(&gpu, &mut screen, &view, &frame);
-        let rgba = gpu.read_rgba(texture)?;
+        let mut rgba = gpu.read_rgba(texture)?;
+        crate::png::make_opaque(&mut rgba);
         let png = crate::png::encode_rgba(a.size.0, a.size.1, &rgba);
         std::fs::write(out_dir.join("results-screen.png"), png)?;
     }

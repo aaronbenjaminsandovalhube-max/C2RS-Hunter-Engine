@@ -25,6 +25,14 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&crc.to_be_bytes());
 }
 
+/// Sets every pixel's alpha to 255. A rendered frame's alpha is the cut-out
+/// tag (model.wgsl), not transparency, so frame exports need this.
+pub fn make_opaque(rgba: &mut [u8]) {
+    for p in rgba.as_chunks_mut::<4>().0 {
+        p[3] = 255;
+    }
+}
+
 /// Encodes tightly packed RGBA8 rows as a PNG.
 pub fn encode_rgba(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     let mut raw = Vec::with_capacity(rgba.len() + height as usize);

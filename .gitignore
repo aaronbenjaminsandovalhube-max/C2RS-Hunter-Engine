@@ -93,6 +93,8 @@ regression-sim-recordings/
 
 # Python utility bytecode
 /tools/__pycache__/
+__pycache__/
+*.pyc
 
 # Private lossless texture-review archives and their integrity inventories
 *.tar.xz

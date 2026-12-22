@@ -793,11 +793,8 @@ fn load_rig(
         return None;
     };
     tracing::info!("hunter model: reading {}", path.display());
-    let car = match std::fs::read(&path)
-        .map_err(anyhow::Error::from)
-        .and_then(|d| Ok(c2_formats::car::parse(&d)?))
-    {
-        Ok(car) => car,
+    let (car, prepared) = match crate::model_file::read(&path) {
+        Ok(loaded) => loaded,
         Err(e) => {
             tracing::warn!("hunter model: {}: {e:#}", path.display());
             return None;
@@ -807,7 +804,7 @@ fn load_rig(
         tracing::warn!("hunter model: not shaped like a person, keeping the marker");
         return None;
     };
-    Some((rig, PreparedModel::from_mesh(&car.mesh)))
+    Some((rig, prepared))
 }
 
 /// Files that can hold the hunter, best first: the `_RES.TXT` hunter (the
@@ -839,6 +836,42 @@ mod tests {
         let dir = std::env::temp_dir().join("c2-hunter-figures-missing");
         assert!(HunterFigures::load(&dir, &Default::default()).is_none());
         assert!(HunterFigures::load_local_legs(&dir, &Default::default()).is_none());
+    }
+
+    #[test]
+    fn a_glb_hunter_keeps_its_hd_skin_in_the_figure_and_the_legs() {
+        // Rings of a body, a head, legs and arms, in metres, facing +z.
+        let mut points: Vec<[f32; 3]> = Vec::new();
+        let mut ring = |x: f32, y0: f32, y1: f32, r: f32| {
+            for i in 0..8 {
+                let y = y0 + (y1 - y0) * i as f32 / 7.0;
+                points.extend([[x + r, y, 0.0], [x - r, y, 0.0], [x, y, r], [x, y, -r]]);
+            }
+        };
+        ring(0.0, 0.78, 1.56, 0.14);
+        ring(0.0, 1.62, 1.9, 0.08);
+        for s in [1.0, -1.0] {
+            ring(s * 0.12, 0.1, 0.75, 0.05);
+            ring(s * 0.28, 0.78, 1.53, 0.05);
+        }
+        for s in [0.12, -0.12] {
+            points.extend((0..4).map(|k| [s, 0.02, 0.06 + k as f32 * 0.05]));
+        }
+        let uvs = vec![[0.5; 2]; points.len()];
+        let indices: Vec<u32> = (0..points.len() as u32 / 3 * 3).collect();
+        let dir = crate::test_support::Scratch::new("hd-hunter");
+        std::fs::write(
+            dir.path().join("HUNTER1.CAR"),
+            crate::test_support::glb(&points, &uvs, &indices, 1024, |_, _| [40, 50, 60]),
+        )
+        .unwrap();
+        let (rig, prepared) = load_rig(dir.path(), &Default::default()).expect("a hunter");
+        assert_eq!(rig.vertex_count(), points.len());
+        assert_eq!(prepared.texture_side(), 1024);
+        let mut legs = LegParts::new(&prepared, &rig.leg_vertices()).expect("legs");
+        for overhauled in [false, true] {
+            assert_eq!(legs.mesh(overhauled).prepared.texture_side(), 1024);
+        }
     }
 
     #[test]

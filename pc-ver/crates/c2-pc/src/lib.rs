@@ -36,6 +36,7 @@ mod look;
 mod made_sounds;
 mod menu;
 mod mips;
+mod model_file;
 mod model_view;
 mod mods_cli;
 #[cfg(feature = "multiplayer")]

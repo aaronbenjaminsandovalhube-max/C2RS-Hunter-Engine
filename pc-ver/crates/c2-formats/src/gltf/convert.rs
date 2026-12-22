@@ -212,8 +212,9 @@ pub fn car_from_glb(data: &[u8], opts: &Options) -> Result<Car, FormatError> {
 
 /// [`car_from_glb`], and the PNG kept at its own size (reduced to 1024 at
 /// most) as an [`HdSkin`] when it is larger than 256 either way. The car is
-/// the same as [`car_from_glb`]'s, byte for byte; the skin is what the PC,
-/// Android and VR renderers draw instead of its 256-wide texture.
+/// the same as [`car_from_glb`]'s, byte for byte; the skin is what the PC and
+/// Android renderer draws instead of its 256-wide texture, for the models
+/// `c2-pc` reads through its `model_file` (VR and the cooker read none).
 pub fn car_from_glb_hd(data: &[u8], opts: &Options) -> Result<(Car, Option<HdSkin>), FormatError> {
     let glb = parse_glb(data)?;
     let (doc, bin) = (&glb.json, glb.bin);

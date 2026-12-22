@@ -1,28 +1,26 @@
-//! Loading species (`_RES.TXT` + `.CAR`) and drawing characters.
+//! Loading species (`_RES.TXT` + model files) and drawing characters.
 
 use std::path::Path;
 
 use c2_core::area::Area;
 use c2_core::dino::{pose, reach, shadow, Character, DinoInfo, Herd, Species};
 use c2_core::game::Outline;
-use c2_core::model::PreparedModel;
 use c2_core::ship::Ship;
-use c2_formats::car::{self, Car};
+use c2_formats::car::Car;
 use c2_formats::res_txt::{ResData, ResTxt};
 
 use crate::area_view::find_file;
 use crate::gpu::Gpu;
+use crate::model_file;
+pub use crate::model_file::LoadedCar;
 use crate::render::{Frustum, Globals, GpuModel, Instance, ModelRenderer, ShadowRenderer};
 use glam::Vec3;
 
 /// `RenderCharacterPost` draws characters with a fixed light of 210.
 const CHAR_LIGHT: f32 = 210.0 / 255.0;
 
-/// A character model and its render-ready form.
-pub type LoadedCar = (Car, PreparedModel);
-
 pub struct DinoAssets {
-    /// Indexed by `CType`; `None` if the `.CAR` failed to load.
+    /// Indexed by `CType`; `None` if the model failed to load.
     pub cars: Vec<Option<LoadedCar>>,
     /// The pickup ship (`SHIP2A.CAR`), drawn with texture layer `cars.len()`.
     ship: Option<(LoadedCar, GpuModel)>,
@@ -48,7 +46,8 @@ pub fn load_res(huntdat: &Path) -> anyhow::Result<ResData> {
     Ok(ResTxt::parse(&String::from_utf8_lossy(&std::fs::read(&res_path)?))?.to_data())
 }
 
-/// Reads every character `.CAR` named in `_RES.TXT`.
+/// Reads every character model named in `_RES.TXT` (`.CAR` or `.glb`,
+/// [`model_file`]).
 pub fn load_species(
     huntdat: &Path,
     res: &ResData,
@@ -57,19 +56,8 @@ pub fn load_species(
     let mut cars = Vec::new();
     for def in &res.characters {
         let info = DinoInfo::from_def(def);
-        let car = find_file(huntdat, &info.file).and_then(|p| {
-            match std::fs::read(&p)
-                .map_err(anyhow::Error::from)
-                .and_then(|d| Ok(car::parse(&d)?))
-            {
-                Ok(c) => Some(c),
-                Err(e) => {
-                    tracing::warn!("{}: {e:#}", p.display());
-                    None
-                }
-            }
-        });
-        if car.is_none() {
+        let loaded = find_file(huntdat, &info.file).and_then(|p| read_logged(&p));
+        if loaded.is_none() {
             tracing::warn!("character {:?}: {} not loaded", info.name, info.file);
         }
         let empty = Car {
@@ -80,31 +68,23 @@ pub fn load_species(
             anim_sounds: None,
             trailing: Vec::new(),
         };
-        species.push(Species::new(info, car.as_ref().unwrap_or(&empty)));
-        cars.push(car.map(|c| {
-            let p = PreparedModel::from_mesh(&c.mesh);
-            (c, p)
-        }));
+        let car = loaded.as_ref().map_or(&empty, |(c, _)| c);
+        species.push(Species::new(info, car));
+        cars.push(loaded);
     }
     Ok((species, cars))
 }
 
 /// Loads `HUNTDAT/SHIP2A.CAR`.
 pub fn load_ship(huntdat: &Path) -> Option<LoadedCar> {
-    let p = find_file(huntdat, "SHIP2A.CAR")?;
-    match std::fs::read(&p)
-        .map_err(anyhow::Error::from)
-        .and_then(|d| Ok(car::parse(&d)?))
-    {
-        Ok(c) => {
-            let prepared = PreparedModel::from_mesh(&c.mesh);
-            Some((c, prepared))
-        }
-        Err(e) => {
-            tracing::warn!("{}: {e:#}", p.display());
-            None
-        }
-    }
+    read_logged(&find_file(huntdat, "SHIP2A.CAR")?)
+}
+
+/// The model at `path`, or none (unreadable: logged).
+fn read_logged(path: &Path) -> Option<LoadedCar> {
+    model_file::read(path)
+        .inspect_err(|e| tracing::warn!("{}: {e:#}", path.display()))
+        .ok()
 }
 
 impl DinoAssets {
@@ -149,6 +129,12 @@ impl DinoAssets {
             ship_reach,
             drawn: Vec::new(),
         }
+    }
+
+    /// The renderer of the characters and the ship.
+    #[cfg(test)]
+    pub(crate) fn renderer(&self) -> &ModelRenderer {
+        &self.renderer
     }
 
     /// Whether the last [`DinoAssets::draw`] drew character `i`.

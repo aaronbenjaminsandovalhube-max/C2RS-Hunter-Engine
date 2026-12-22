@@ -1,4 +1,5 @@
-//! `c2-pc model <file-or-dir>`: orbit viewer for `.CAR` / `.3DF` files.
+//! `c2-pc model <file-or-dir>`: orbit viewer for `.CAR`, `.3DF` and `.glb`
+//! files.
 
 use std::path::PathBuf;
 
@@ -45,11 +46,11 @@ pub fn list_models(path: &std::path::Path) -> Result<Vec<PathBuf>> {
             let p = e?.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if p
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("car") || e.eq_ignore_ascii_case("3df"))
-            {
+            } else if p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                ["car", "3df", "glb"]
+                    .iter()
+                    .any(|k| e.eq_ignore_ascii_case(k))
+            }) {
                 v.push(p);
             }
         }
@@ -57,7 +58,7 @@ pub fn list_models(path: &std::path::Path) -> Result<Vec<PathBuf>> {
     v.sort();
     anyhow::ensure!(
         !v.is_empty(),
-        "no .CAR or .3DF files under {}",
+        "no .CAR, .3DF or .glb files under {}",
         path.display()
     );
     Ok(v)
@@ -113,13 +114,12 @@ impl ModelView {
         let path = &self.files[self.index];
         let result = (|| -> Result<(Option<car::Car>, PreparedModel)> {
             let data = std::fs::read(path)?;
-            let is_car = path
+            let is_character = path
                 .extension()
                 .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("car"));
-            Ok(if is_car {
-                let c = car::parse(&data)?;
-                let p = PreparedModel::from_mesh(&c.mesh);
+                .is_some_and(|e| e.eq_ignore_ascii_case("car") || e.eq_ignore_ascii_case("glb"));
+            Ok(if is_character {
+                let (c, p) = crate::model_file::parse(&data)?;
                 (Some(c), p)
             } else {
                 (

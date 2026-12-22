@@ -56,7 +56,7 @@ const USAGE: &str = "usage:
                                         (copies of an area joined past 254 kinds of object: AREAn.OBX + .RSX)
   c2-pc texture-review --manifest FILE --out NEW_DIR [--baseline RUN_DIR] [--limit N] [--keep-models]
   c2-pc scene-review --manifest FILE --out NEW_DIR   (private native scene/sky diagnostic)
-  c2-pc model <file.car|file.3df|dir> [--anim N] [--time MS] [--yaw RAD] [--shot out.png]
+  c2-pc model <file.car|file.3df|file.glb|dir> [--anim N] [--time MS] [--yaw RAD] [--shot out.png]
   c2-pc hands <GAME_DIR|HUNTDAT|dir|file.car> [play's game options] [--click 'X,Y;X,Y'] [--shot out.png]
                                         (weapon hands editor: the player's hands.txt)
   c2-pc area  <AREA.MAP> [--dusk|--night] [--cam X,Y,Z,YAW,PITCH] [--view CELLS] [--models] [--foliage CELLS] [--high-end] [--waves] [--sky-glow] [--reflections] [--fog-glow] [--rt-sky [--rt-tier 0|1|2]] [--shot out.png]

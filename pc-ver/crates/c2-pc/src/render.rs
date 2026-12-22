@@ -1521,6 +1521,10 @@ mod shadow_tests;
 #[path = "render_skin_tests.rs"]
 mod skin_tests;
 
+#[cfg(test)]
+#[path = "render_skin_load_tests.rs"]
+mod skin_load_tests;
+
 mod sky;
 pub use sky::SkyRenderer;
 mod droplets;

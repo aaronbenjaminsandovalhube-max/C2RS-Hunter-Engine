@@ -26,7 +26,23 @@ impl Menu {
         let inst = crate::instance_rules::load(vfs);
         let settings = Settings::load();
         crate::save::use_hunter(settings.hunter);
-        let save = unstick(crate::save::load(menu.start_points()), &menu);
+        let save = unstick(crate::save::load(menu.start_points()), menu);
+        let record = crate::save::load_record();
+        Self::with(vfs, info, rules, inst, settings, save, record)
+    }
+
+    /// The menu over what was read: [`Menu::new`], and the benchmark,
+    /// which reads neither settings nor a save (`bench_picks`).
+    pub(super) fn with(
+        vfs: &Vfs,
+        info: PackInfo,
+        rules: Rules,
+        inst: c2_formats::rules::Rules,
+        settings: Settings,
+        save: c2_formats::sav::Save,
+        record: c2_core::record::Record,
+    ) -> anyhow::Result<Self> {
+        let menu = &rules.menu;
         let price = |v: &Vec<i32>, i: usize| v.get(i).copied().unwrap_or(0);
         let mut areas = Vec::new();
         for (i, name) in info.areas.iter().enumerate() {
@@ -238,8 +254,9 @@ impl Menu {
             shadow_ask: false,
             tranq_ask: false,
             reload: false,
-            record: crate::save::load_record(),
+            record,
             survival: None,
+            fixed_seed: None,
             kinds,
             extra_dinos: Bits::NONE,
             classic_survival,
@@ -472,10 +489,12 @@ impl Menu {
     /// Daylight and the cheapest-first candidate pool that fits memory.
     /// Equal-price candidates are shuffled; waves choose randomly from the pool.
     pub(super) fn roll_survival(&mut self) {
-        let mut seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(1, |d| d.subsec_nanos() ^ d.as_secs() as u32)
-            | 1;
+        let now = || {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(1, |d| d.subsec_nanos() ^ d.as_secs() as u32)
+        };
+        let mut seed = self.fixed_seed.unwrap_or_else(now) | 1;
         let mut next = move || {
             seed ^= seed << 13;
             seed ^= seed >> 17;

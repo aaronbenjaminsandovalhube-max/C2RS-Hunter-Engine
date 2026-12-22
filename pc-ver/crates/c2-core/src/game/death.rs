@@ -115,6 +115,11 @@ impl Hunt {
         if self.death.is_some() {
             return;
         }
+        if self.invincible {
+            // A fog or drowning has drained him: whole again.
+            self.health = self.rules.max_health;
+            return;
+        }
         if self.hooked("player_death")
             && self.hook(area, &mut super::Hook::PlayerDeath { killer: by })
         {

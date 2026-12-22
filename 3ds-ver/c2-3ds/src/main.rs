@@ -7,7 +7,9 @@
 #![feature(alloc_error_hook)]
 
 mod bench;
+mod bench_modes;
 mod bench_plan;
+mod bench_run;
 mod benchmark;
 mod bodies;
 mod budget;
@@ -1002,8 +1004,8 @@ fn run(vfs: Vfs, info: PackInfo, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<
     };
     if benchmark::requested() {
         match benchmark::offer(&vfs, &mut gpu, &mut io) {
-            benchmark::Choice::Run => {
-                return benchmark::run(&vfs, &info, &mut gpu, &mut io).map(|()| false)
+            benchmark::Choice::Run(modes) => {
+                return benchmark::run(&vfs, &info, modes, &mut gpu, &mut io).map(|()| false)
             }
             benchmark::Choice::Play => {}
             benchmark::Choice::Quit => return Ok(false),

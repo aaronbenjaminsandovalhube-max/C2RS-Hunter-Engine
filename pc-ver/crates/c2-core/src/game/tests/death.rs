@@ -286,3 +286,14 @@ fn a_character_removed_elsewhere_fixes_the_body_and_killer_indices() {
     assert_eq!(hunt.death.as_ref().map(|d| d.body), Some(body));
     assert_eq!(hunt.death.as_ref().and_then(|d| d.killer), None);
 }
+
+#[test]
+fn an_invincible_hunter_survives_a_strike_at_full_health() {
+    let (area, mut hunt, _) = setup(false);
+    hunt.invincible = true;
+    hunt.health = 1;
+    let mut out = Vec::new();
+    hunt.kill_hunter(&area, Some(0), 0, true, &mut out);
+    assert!(hunt.death.is_none() && out.is_empty());
+    assert_eq!(hunt.health, hunt.rules.max_health);
+}

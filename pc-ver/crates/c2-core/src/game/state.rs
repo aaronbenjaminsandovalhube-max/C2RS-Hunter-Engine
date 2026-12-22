@@ -146,6 +146,10 @@ pub struct Hunt {
     /// Ms left of the respawn shield: no animal's strike lands on the hunter
     /// ([`Hunt::grant_respawn_shield`]).
     pub shield_ms: i32,
+    /// The hunter cannot die, whatever harms him; animals notice, chase
+    /// and attack as ever. Set only by a console benchmark run, never by
+    /// play, a setting or a save.
+    pub invincible: bool,
     /// Script mods' fog volumes (`rsc.fogs` by index: the top in height
     /// units, as `Fog::y_begin`, and whether it is poisonous); `None`: the
     /// map's own. The poison check reads them each tick; a view draws them.
@@ -246,6 +250,7 @@ impl Hunt {
             frozen: false,
             respawn_hold: false,
             shield_ms: 0,
+            invincible: false,
             fogs: None,
             queued: Vec::new(),
             player,

@@ -256,7 +256,8 @@ impl Launcher {
         let (Some(game), Some(out)) = (self.cfg.base.clone(), self.cfg.three_ds.out.clone()) else {
             return;
         };
-        let steps = crate::benchmark::steps(cook, app, &game, &out, self.cfg.three_ds.target);
+        let source = crate::benchmark::Source::Game(&game);
+        let steps = crate::benchmark::steps(cook, app, source, &out, self.cfg.three_ds.target);
         self.start_job("Building the 3DS benchmark", steps);
     }
 

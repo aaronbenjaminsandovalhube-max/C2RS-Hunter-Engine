@@ -142,8 +142,13 @@ pub fn stats(samples: &[f32]) -> Stats {
 
 /// The results file's first lines.
 pub fn header(app: &str, console: &str, target: &str) -> String {
+    header_numbered(VERSION, app, console, target)
+}
+
+/// [`header`] for an app whose workload has its own number (the 3DS).
+pub fn header_numbered(number: u32, app: &str, console: &str, target: &str) -> String {
     format!(
-        "# c2rs benchmark {VERSION}; app {app}; console {console}; pack {target}; \
+        "# c2rs benchmark {number}; app {app}; console {console}; pack {target}; \
          {MEASURE} frames per scene, ms\n\
          scene,part,frames,mean,p50,p95,p99,worst,animals,state\n"
     )

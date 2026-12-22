@@ -26,6 +26,7 @@ use crate::gpu::{Texture, BOTTOM_W};
 use crate::hunt::PackInfo;
 use crate::rules::{Roam, Rules};
 
+mod bench_picks;
 mod dhc_screens;
 mod draw;
 mod guide;
@@ -428,6 +429,8 @@ pub struct Menu {
     record: c2_core::record::Record,
     /// A survival (README M13) instead of a hunt: free, the animals come.
     survival: Option<SurvivalKind>,
+    /// The benchmark's seed for a survival's animals (`None`: the clock).
+    fixed_seed: Option<u32>,
     /// Per animal in `dinos`: dangerous, a mod's, the T-Rex.
     kinds: Vec<(bool, bool, bool)>,
     /// Animals (bits by position in `dinos`) the survival brings besides

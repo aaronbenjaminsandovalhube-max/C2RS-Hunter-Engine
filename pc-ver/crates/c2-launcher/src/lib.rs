@@ -332,9 +332,11 @@ fn run_job(title: String, steps: Vec<jobs::Step>) -> bool {
     job.result() == Some(true)
 }
 
-/// `c2-3ds-builder --benchmark --game DIR --out SD_DIR [--tools DIR]
-/// [--target o3ds|n3ds]`: the benchmark install (`benchmark.rs`) without
-/// the window. Returns its folder.
+/// `c2-3ds-builder --benchmark (--game DIR | --pack FILE.c2pk) --out SD_DIR
+/// [--tools DIR] [--target o3ds|n3ds]`: the benchmark install
+/// (`benchmark.rs`) without the window. `--game` cooks the original game;
+/// `--pack` takes a pack already cooked (its target is its own). Returns
+/// the install's folder.
 pub fn benchmark_cli(args: &[String]) -> Result<std::path::PathBuf, String> {
     use std::path::PathBuf;
     let get = |k: &str| {
@@ -343,18 +345,32 @@ pub fn benchmark_cli(args: &[String]) -> Result<std::path::PathBuf, String> {
             .and_then(|i| args.get(i + 1))
             .map(PathBuf::from)
     };
-    let game = get("--game").ok_or("--game DIR (the original game)")?;
+    let (game, pack) = (get("--game"), get("--pack"));
     let out = get("--out").ok_or("--out SD_DIR")?;
     let tools = get("--tools");
-    let target = match get("--target").as_deref().and_then(|p| p.to_str()) {
+    let asked = get("--target");
+    let target = match asked.as_deref().and_then(|p| p.to_str()) {
         None | Some("o3ds") => config::Target::Old,
         Some("n3ds") => config::Target::New,
         Some(t) => return Err(format!("--target is o3ds or n3ds, not {t}")),
     };
+    let source = match (&game, &pack) {
+        (Some(g), None) => benchmark::Source::Game(g),
+        (None, Some(_)) if asked.is_some() => {
+            return Err("--pack keeps the target it was cooked for: leave out --target".into())
+        }
+        (None, Some(p)) if p.is_file() => benchmark::Source::Pack(p),
+        (None, Some(p)) => return Err(format!("no pack at {}", p.display())),
+        _ => return Err("one of --game DIR (the original game) or --pack FILE.c2pk".into()),
+    };
     let tool = |n: &str| {
         find_tool(n, tools.as_deref()).ok_or_else(|| format!("{n} not found (--tools DIR)"))
     };
-    let steps = benchmark::steps(tool("c2-cook")?, tool("c2-3ds.3dsx")?, &game, &out, target);
+    let cook = match source {
+        benchmark::Source::Game(_) => tool("c2-cook")?,
+        benchmark::Source::Pack(_) => PathBuf::new(),
+    };
+    let steps = benchmark::steps(cook, tool("c2-3ds.3dsx")?, source, &out, target);
     if run_job("3DS benchmark".into(), steps) {
         Ok(benchmark::folder(&out))
     } else {

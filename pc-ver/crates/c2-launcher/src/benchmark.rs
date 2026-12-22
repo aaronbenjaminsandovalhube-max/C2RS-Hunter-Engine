@@ -1,8 +1,9 @@
-//! The benchmark installs: the original game only, in its own folder, with
-//! the marker that makes the app offer its fixed test run. The 3DS's
-//! (docs/3DS.md, Benchmark) is shared by the launcher and
-//! `c2-3ds-builder --benchmark`; the Wii U's (wiiu-ver/perf-probe/README.md)
-//! is `c2-wiiu-builder --benchmark`.
+//! The benchmark installs: one pack in its own folder, with the marker that
+//! makes the app offer its fixed test run. The 3DS's (docs/3DS.md,
+//! Benchmark) is shared by the launcher and `c2-3ds-builder --benchmark`,
+//! and takes the original game or a pack already cooked (with mods or a
+//! recipe); the Wii U's (wiiu-ver/perf-probe/README.md) is
+//! `c2-wiiu-builder --benchmark`, of the original game only.
 
 use std::path::{Path, PathBuf};
 
@@ -20,41 +21,64 @@ pub fn folder(sd: &Path) -> PathBuf {
     sd.join("3ds").join(NAME)
 }
 
-/// Cooks `game` (the original, with nothing added), copies the app and
-/// writes the marker.
-pub fn steps(cook: PathBuf, app: PathBuf, game: &Path, sd: &Path, target: Target) -> Vec<Step> {
+/// What the 3DS benchmark runs.
+pub enum Source<'a> {
+    /// The original game, with nothing added, cooked here.
+    Game(&'a Path),
+    /// A pack `c2-cook` already made, copied as it is; `cook` is not run.
+    Pack(&'a Path),
+}
+
+/// Cooks or copies the source's pack, copies the app and writes the marker.
+pub fn steps(cook: PathBuf, app: PathBuf, source: Source, sd: &Path, target: Target) -> Vec<Step> {
     let dir = folder(sd);
-    let marker = dir.join(MARKER);
+    let pack = dir.join("c2rs.c2pk");
+    let (make, marker) = match source {
+        Source::Game(game) => (
+            Step::Run {
+                program: cook,
+                args: vec![
+                    "--game".into(),
+                    game.display().to_string(),
+                    "--target".into(),
+                    target.arg().into(),
+                    "--out".into(),
+                    pack.display().to_string(),
+                ],
+            },
+            "source = vanilla\n".into(),
+        ),
+        Source::Pack(from) => {
+            // The name alone: the results must not carry the PC's folders.
+            let name = from.file_stem().unwrap_or_default().to_string_lossy();
+            let marker = format!("source = pack\nname = {name}\n");
+            let copy = Step::Copy {
+                from: from.to_path_buf(),
+                to: pack,
+            };
+            (copy, marker)
+        }
+    };
     vec![
-        Step::Run {
-            program: cook,
-            args: vec![
-                "--game".into(),
-                game.display().to_string(),
-                "--target".into(),
-                target.arg().into(),
-                "--out".into(),
-                dir.join("c2rs.c2pk").display().to_string(),
-            ],
-        },
+        make,
         Step::Copy {
             from: app,
             to: dir.join(format!("{NAME}.3dsx")),
         },
-        write_marker(marker),
+        write_marker(dir.join(MARKER), marker),
     ]
 }
 
-fn write_marker(marker: PathBuf) -> Step {
+fn write_marker(marker: PathBuf, source: String) -> Step {
     Step::Task(Box::new(move |_| {
-        std::fs::write(&marker, "c2rs benchmark install\n")
+        std::fs::write(&marker, format!("c2rs benchmark install\n{source}"))
             .map_err(|e| format!("writing {}: {e}", marker.display()))
     }))
 }
 
 /// The step that makes the Wii U install in `dir` a benchmark.
 pub fn wiiu_marker(dir: &Path) -> Step {
-    write_marker(dir.join(MARKER))
+    write_marker(dir.join(MARKER), String::new())
 }
 
 /// A benchmark cooks the original game with nothing added, so `cook_args`
@@ -83,7 +107,7 @@ mod tests {
         let s = steps(
             "c2-cook".into(),
             "c2-3ds.3dsx".into(),
-            Path::new("game"),
+            Source::Game(Path::new("game")),
             Path::new("sd"),
             Target::New,
         );
@@ -106,5 +130,19 @@ mod tests {
             matches!(s.get(1), Some(Step::Copy { to, .. }) if to.ends_with("3ds/benchmark/benchmark.3dsx"))
         );
         assert!(matches!(s.get(2), Some(Step::Task(_))));
+    }
+
+    #[test]
+    fn a_cooked_pack_is_copied_not_cooked() {
+        let s = steps(
+            PathBuf::new(),
+            "c2-3ds.3dsx".into(),
+            Source::Pack(Path::new("packs/modded.c2pk")),
+            Path::new("sd"),
+            Target::Old,
+        );
+        let pack = folder(Path::new("sd")).join("c2rs.c2pk");
+        assert!(matches!(s.first(), Some(Step::Copy { to, .. }) if *to == pack));
+        assert_eq!(s.len(), 3);
     }
 }

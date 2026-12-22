@@ -297,39 +297,76 @@ quit
 ```
 
 ## Benchmark
-A fixed test run for comparing frame rates between versions of the app. Build
-it with the launcher's 3DS page (**Benchmark** > Build benchmark), or:
+A fixed test run for comparing frame rates between versions of the app, and
+for finding its limits. Build it with the launcher's 3DS page (**Benchmark** >
+Build benchmark, the original game), or:
 ```
 c2-3ds-builder --benchmark --game <your Carnivores 2> --out SD_DIR [--tools DIR] [--target o3ds|n3ds]
+c2-3ds-builder --benchmark --pack <pack.c2pk> --out SD_DIR [--tools DIR]
 ```
-This cooks the original game, with nothing added, into `SD_DIR/3ds/benchmark/`,
+`--game` cooks the original game, with nothing added; `--pack` copies a pack
+already cooked, with mods or a recipe (by the launcher or `c2-cook`), and
+keeps the target it was cooked for. Either goes into `SD_DIR/3ds/benchmark/`,
 apart from any install you play. Start `benchmark` on the console and press A
-(B plays the pack normally). It takes about four minutes; START stops it.
+to run everything (about 25 minutes), X for the observer scenes only, Y for
+survival and hunt only (B plays the pack normally). START stops it.
 
-| Scene | What it loads |
-|---|---|
-| `area1-spin`, `area3-spin` | a full turn at the landing spot |
-| `area1-travel`, `area3-travel` | a straight run over new terrain (chunk building) |
-| `area1-crowd20`, `area1-crowd40` | 20 and 40 animals about the camera |
+| Run | Mode | What it does |
+|---|---|---|
+| `area1-spin`, `area3-spin` | observer | a full turn at the landing spot |
+| `area1-travel`, `area3-travel` | observer | a straight run over new terrain (chunk building) |
+| `area1-crowd20`, `area1-crowd40` | observer | 20 and 40 animals about the camera |
+| `survival` | survival | the Modded survival as the title page starts it |
+| `survival-full` | survival | the same with points for a whole wave (`SURVIVAL_MAX`) |
+| `hunt` | hunt | a day hunt on Area 1 with `MAX_PICKS` weapons and animals |
+| `hunt-N` | hunt | that hunt with N animals gathered: 1/8, 1/4, 1/2 and all of `HUNTABLE_LIMIT` |
 
-Every run uses the same seed, settings and camera, and advances the game two
-ticks per frame whatever the frame takes, so each run simulates and draws the
-same things. It reads no settings or saves and writes none.
+Survival and hunt go through the game's own setup and `Game::update`: a
+scripted player walks, aims at the nearest animal, shoots, changes weapon,
+uses the binoculars and calls, with the weapon and HUD drawn as in play. The
+picks are the first in menu order that fit in memory and that the island
+rules allow, over default settings.
 
-Results go to `3ds/benchmark/benchmark/runNNN.csv`, one line per scene and
+**Invincibility.** In survival and hunt runs the player cannot die
+(`Hunt::invincible`), so a run is not cut short. Animals notice, chase and
+attack as in play. Only the benchmark sets it.
+
+**The ladder** asks for more animals than a console holds. The memory plan's
+limits still apply (`budget.rs`), so the first step that places fewer than it
+asked is the last one run; the file says where it stopped. A pack without the
+plan's figures has no ladder. Ambient animals are at most `AMBIENT_CAP`.
+
+Every run uses a fixed seed, settings and script, and advances the game two
+ticks per frame whatever the frame takes, so each run of a source simulates
+and draws the same things. It reads no settings or saves and writes none.
+
+Results go to `3ds/benchmark/benchmark/runNNN.csv`, one line per run and
 part: `frame` (whole frame), `sim` (simulation and sound), `world` and `2d`
 (CPU drawing), `wait` (for the GPU and vblank) and `gpu` (the GPU's drawing
 time), each as mean, 50th, 95th and 99th percentile and worst, in ms. `state`
-is a checksum of where the animals ended up: runs on the same console type
-with the same value did the same work. Frame times step in multiples of the
-16.7 ms vblank, so compare `sim`, `world` and `2d` for small changes.
+is a checksum of where the animals ended up: runs on the same console type,
+source and mode with the same value did the same work. After it come:
 
-Compare runs only with the same console, pack target and benchmark number (in
-the file's first line). Emulator timings say nothing about the console.
+| Column | Meaning |
+|---|---|
+| `mode`, `invincible`, `source` | `observer`, `survival` or `hunt`; 1 or 0; `vanilla` or `pack` (the pack's name is in the file's `# source` line) |
+| `requested`, `placed`, `planned` | the step's count; main animals on the map as measuring starts; the plan's most picked animals |
+| `skins` | picked characters loaded |
+| `secrets`, `secrets_dropped` | secret animals planned; the instance rules' ones there was no room for |
+| `ambient`, `ambient_dropped` | ambient animals planned; how many under the setting |
+| `wave` | the survival wave reached |
+
+`-` means not applicable (a survival has no memory plan). Frame times step in
+multiples of the 16.7 ms vblank, so compare `sim`, `world` and `2d` for small
+changes.
+
+Compare runs only with the same console, pack target, source and benchmark
+number (in the file's first line; 2 since survival and hunt were added).
+Emulator timings say nothing about the console.
 
 ### Old 3DS speed-ups under test (`perf_ab.rs`)
-For now the benchmark plays every scene three times, so one run compares two
-changes taken from the OoT 3DS port's Old 3DS notes (about twelve minutes):
+For now the benchmark plays every run three times, so one file compares two
+changes taken from the OoT 3DS port's Old 3DS notes:
 
 | Rows | Settings |
 |---|---|
@@ -337,7 +374,7 @@ changes taken from the OoT 3DS port's Old 3DS notes (about twelve minutes):
 | `<scene>+flush` | `fast_frame_flush`: a frame's end flushes from the CPU cache only the GPU buffers written that frame, not the whole linear heap |
 | `<scene>+both` | that and `split_animal_buffers`: an animal drawn by index writes only its posed positions each frame (12 bytes a corner, not 24); its texture coordinates stay in a buffer per species written at load |
 
-The `state` checksum should match across a scene's three rows. On the Old 3DS
+The `state` checksum should match across a run's three rows. On the Old 3DS
 the flush cost lands in `2d` (it ends with the frame end) and the animal writes
 in `world`. To play with either on, set `fast_frame_flush = 1` or
 `split_animal_buffers = 1` in `settings.txt` (no menu entry yet). Both are off

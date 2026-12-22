@@ -30,6 +30,12 @@ use cook::{downscale, model_texture_px, model_texture_side, square_middle, to_mo
 
 mod area_sounds;
 mod base_check;
+/// The 3DS benchmark's survival and hunt runs, their pure parts tested here
+/// on the host.
+#[cfg(test)]
+#[path = "../../c2-3ds/src/bench_modes.rs"]
+#[allow(dead_code)]
+mod bench_modes;
 /// The 3DS's sharing of a body between skins, tested here on the host.
 #[cfg(test)]
 #[path = "../../c2-3ds/src/bodies.rs"]

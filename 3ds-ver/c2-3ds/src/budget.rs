@@ -56,7 +56,7 @@ pub const AQUATIC_MAX: usize = 4;
 
 /// The most picked animals a plan allows (the Modder's Edition Engine's
 /// `kCharacterCapacity`).
-const HUNTABLE_LIMIT: usize = 256;
+pub const HUNTABLE_LIMIT: usize = 256;
 
 /// Linear and main memory, KiB.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -130,6 +130,8 @@ pub struct Plan {
     pub max: Vec<Option<usize>>,
     /// Small ambient animals at most, over every ambient species.
     pub ambients_max: usize,
+    /// The instance's secret animals the hunt asked for, placed or not.
+    pub secrets_asked: usize,
     /// The ambient species loaded.
     pub ambient_models: Vec<usize>,
     /// The picked species and their limits.
@@ -445,6 +447,7 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
     let groups = skin_order::starting(rules, &in_file_order, req.seed);
     let mut p = Plan {
         planned: true,
+        secrets_asked: req.rule_secrets.iter().map(|s| s.1).sum(),
         budget,
         max: vec![None; n],
         ..Default::default()
@@ -739,6 +742,7 @@ fn unplanned(info: &PackInfo, rules: &HuntRules, req: &Request, budget: Kb) -> P
     Plan {
         fits,
         planned: false,
+        secrets_asked: req.rule_secrets.iter().map(|s| s.1).sum(),
         max,
         ambients_max: req.ambient_max,
         ambient_models,

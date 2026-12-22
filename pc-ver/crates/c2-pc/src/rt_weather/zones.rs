@@ -1,4 +1,4 @@
-//! Dynamic weather zones (docs/DECISIONS.md, RT MODE 6 and 7): each zone with
+//! Dynamic weather zones (docs/DECISIONS.md, Overhauled graphics 6 and 7): each zone with
 //! a weather rule ([`c2_formats::weather_zone`]) rolls once when the hunter
 //! walks into it, and only after its cooldown. A won roll starts an event
 //! whose duration is drawn within the rule's range; it fades in and out and

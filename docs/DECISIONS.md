@@ -11639,42 +11639,43 @@ Status: checked by tests only (`held_weapons::tests`, including the original gam
 live check on a remote sniper holder, aiming and firing, is still open.
 
 
-## 2026-12-20 - RT MODE: an opt-in portable raster preset
+## 2026-12-20 - Overhauled graphics: an opt-in portable raster preset
 
 Context: the game's renderer follows the original, and DEVELOPMENT.md §1 lists new renderer effects as a non-goal.
 A set of modern lighting effects (a moving sun and moon with starlight, animated fog, rain and dust, soft shadows,
 light shafts) is wanted for machines that can afford them.
 
-Decision: RT MODE is a deliberate departure from the original and from that non-goal. It is opt-in and off by
-default; with it off, output is unchanged. It is a portable raster preset (shadow maps, screen-space and analytic
-effects), not hardware ray tracing: hardware ray tracing is out of scope. The target is about 60 fps on a GPU with
-8 GB of video memory.
+Decision: Overhauled graphics is a deliberate departure from the original and from that non-goal. It is opt-in and off
+by default; with it off, output is unchanged. It is a portable raster preset (shadow maps, screen-space and analytic
+effects), not hardware ray tracing: hardware ray tracing is out of scope. The target is about 60 fps on a GPU with 8 GB
+of video memory.
 
-1. Placement: the control lives in the c2-launcher Advanced settings (key `rt_mode` in the game's settings file).
-   It is hidden in the in-game menus and hidden on Android. On the GL backend it is refused unless forced.
+1. Placement: the control lives in the c2-launcher Advanced settings (key `overhauled_graphics` in the game's settings
+   file; the former key `rt_mode` is read when the new one is absent). It is hidden in the in-game menus and hidden on
+   Android. On the GL backend it is refused unless forced.
 2. Shadow direction: derived from the sun's actual position on the sky arc (dynamic time). With static time the
    original's `SunShadowK` behaviour stays.
-3. Options RT MODE subsumes (3D shadows, Sun through fog, Sun and moon glow) are hidden, not greyed out, while RT
-   MODE is on. Their saved values are never written.
+3. Options Overhauled graphics subsumes (3D shadows, Sun through fog, Sun and moon glow) are hidden, not greyed out,
+   while Overhauled graphics is on. Their saved values are never written.
 4. Moon: faint moon shadows, no light shafts at night.
 5. Weather precedence: script weather overrides dynamic weather events, and dynamic weather events override the
    map's own fog, rain and snow.
 6. Dynamic weather rolls happen on each zone entry, with a cooldown.
 7. The player sets an event's duration within the zone's range.
 8. Weather zones are painted in the c2-launcher with an interactive map, by recipe authors.
-9. The UI name is "RT MODE". The NVIDIA "RTX" trademark is not used.
-10. Work in progress: the launcher's Settings > Advanced RT MODE panel carries a "Work in progress" tag and a
-    warning that performance has not been tested on lower-end hardware. The label stays until that testing is done,
+9. The UI name is "Overhauled graphics" (formerly "RT MODE"). The NVIDIA "RTX" trademark is not used.
+10. Work in progress: the launcher's Settings > Advanced Overhauled graphics panel carries a "Work in progress" tag and
+    a warning that performance has not been tested on lower-end hardware. The label stays until that testing is done,
     because the 60 fps target was set for a GPU with 8 GB of video memory only.
 
 Consequences: the work is phased (`todo/rt-mode.md`, local). Phase 1 (sky and time) adds the setting, the sun and
 moon arc, a moon and starlight floor and stars, behind the setting and only with dynamic time on.
 
-## 2026-12-20 - RT MODE phase 5: offscreen frame, composite and god rays
+## 2026-12-20 - Overhauled graphics phase 5: offscreen frame, composite and god rays
 
-With RT MODE's sky on (`AreaView::rt_sky`), the frame draws into an offscreen colour target of the screen's
-format, and a composite pass copies it to the screen (`render/rt_composite.rs`, `shaders/rt_composite.wgsl`). It
-is built on the first RT frame; with RT MODE off the scene draws straight to the screen as before, and the only
+With Overhauled graphics' sky on (`AreaView::rt_sky`), the frame draws into an offscreen colour target of the screen's
+format, and a composite pass copies it to the screen (`render/rt_composite.rs`, `shaders/rt_composite.wgsl`). It is
+built on the first RT frame; with Overhauled graphics off the scene draws straight to the screen as before, and the only
 change to that path is the depth texture's extra sampling usage.
 
 - God rays are screen-space: 48 samples marched from each pixel toward the sun's screen position, gathering light
@@ -11689,10 +11690,11 @@ change to that path is the depth texture's extra sampling usage.
 - `c2-pc area ... --rt-sky` runs an area through the same path (dynamic time at its time of day) for `--shot`
   and `--bench`; `c2-regress` still uses default settings, so it covers the off path only.
 
-## 2026-12-20 - RT MODE phase 6: cascaded shadow maps
+## 2026-12-20 - Overhauled graphics phase 6: cascaded shadow maps
 
-With RT MODE's sky on (`AreaView::rt_sky`, dynamic time), `AreaView::draw_shadow_maps` draws the area from the light's
-side into three orthographic depth maps before the frame (`render/shadow_map.rs`, `common.wgsl` `shadow_light`).
+With Overhauled graphics' sky on (`AreaView::rt_sky`, dynamic time), `AreaView::draw_shadow_maps` draws the area from
+the light's side into three orthographic depth maps before the frame (`render/shadow_map.rs`, `common.wgsl`
+`shadow_light`).
 
 - Light: the sun's actual direction (decision 2) or, when the moon is the higher body, the moon's. Strength comes in
   with the body's height (none at or below the horizon and under water; 0.5 sun, 0.16 moon, decision 4).
@@ -11709,23 +11711,24 @@ side into three orthographic depth maps before the frame (`render/shadow_map.rs`
 - The globals bind a map-less group (one-texel map, strength 0) until the maps exist, and while a cascade is drawn
   (a map cannot be sampled and written in one pass). `Globals::group()` picks the group; `group` is no longer a
   public field.
-- Hidden rows: "3D shadows" joins the rows RT MODE hides (decision 3), in `shown_in`. The setting is kept.
-- Blob shadows: with RT MODE's sky on, the original's blob shadows (`ShadowRenderer`, drawn by `dinos.rs`) are not
-  drawn; the cascaded maps replace them rather than sit alongside (`dinos::blob_shadows`). With RT MODE off they are
-  unchanged and the off path stays byte-identical.
+- Hidden rows: "3D shadows" joins the rows Overhauled graphics hides (decision 3), in `shown_in`. The setting is kept.
+- Blob shadows: with Overhauled graphics' sky on, the original's blob shadows (`ShadowRenderer`, drawn by `dinos.rs`)
+  are not drawn; the cascaded maps replace them rather than sit alongside (`dinos::blob_shadows`). With Overhauled
+  graphics off they are unchanged and the off path stays byte-identical.
 - Deferred: the hunter's own body and weapon cast no shadow for now; to be revisited (`todo/rt-mode.md`).
 - Not in this phase: PCSS, contact shadows, light shafts, volumetric fog (phase 7).
 - The plan item "menu-lock" was not found in `todo/rt-mode.md` or this file and was not built.
 
-## 2026-12-20 - RT MODE phases 2 and 3: animated fog, rain and dust
+## 2026-12-20 - Overhauled graphics phases 2 and 3: animated fog, rain and dust
 
 The weather look is part of the composite pass (`shaders/rt_composite.wgsl`, `render/rt_look.rs`), so it exists only
-with RT MODE's sky on. The decisions do not say whether it is default-on; it is opt-in with RT MODE, so the off path
-is unchanged and byte-identical (c2-regress, 30 of 30). Phases 2 and 3 share the pass and its uniform and are one commit.
+with Overhauled graphics' sky on. The decisions do not say whether it is default-on; it is opt-in with Overhauled
+graphics, so the off path is unchanged and byte-identical (c2-regress, 30 of 30). Phases 2 and 3 share the pass and its
+uniform and are one commit.
 
 - Fog: each pixel's world position is rebuilt from the depth buffer; the fog thickens with distance (length scale a
   third of the view distance) and with a two-octave noise field drifting with a wind, mixing toward the sky colour.
-  The sky is not fogged. With RT MODE on and nothing else setting it, a light drift (`MAP_FOG`, 0.3) runs.
+  The sky is not fogged. With Overhauled graphics on and nothing else setting it, a light drift (`MAP_FOG`, 0.3) runs.
 - Dust: the same placement, a warm tint scaled by the light (the sky colour's luma), faster wind, its own noise.
 - Rain: slanted streaks falling in screen space in two layers, over a slightly darker, greyer frame. Not drawn on
   the HUD (it draws after the composite).
@@ -11734,11 +11737,12 @@ is unchanged and byte-identical (c2-regress, 30 of 30). Phases 2 and 3 share the
 - Checked by an ignored GPU test (`render_rt_look_tests.rs`): all 0 is deterministic, fog lifts the ground toward
   the fog colour, dust warms it, rain changes the frame.
 
-## 2026-12-20 - RT MODE phase 4: dynamic weather zones
+## 2026-12-20 - Overhauled graphics phase 4: dynamic weather zones
 
-Weather zones are `_WORLD.TXT` zones with a `weather` line (`c2_formats::weather_zone`): `weather <fog|rain|dust>
-<chance> <cooldown s> <min s> <max s> [strength]`. The logic is `c2-pc`'s `rt_weather` (`zones::Director`, pure, dice
-passed in); `hunt_view/rt_weather.rs` runs it against the hunter's place each frame, with RT MODE's sky on only.
+Weather zones are `_WORLD.TXT` zones with a `weather` line (`c2_formats::weather_zone`):
+`weather <fog|rain|dust> <chance> <cooldown s> <min s> <max s> [strength]`. The logic is `c2-pc`'s `rt_weather`
+(`zones::Director`, pure, dice passed in); `hunt_view/rt_weather.rs` runs it against the hunter's place each frame, with
+Overhauled graphics' sky on only.
 
 - Roll: once when the hunter walks into a zone, when its cooldown is over and no event runs there. A roll, won or
   lost, starts the cooldown (decision 6), so walking in and out does not re-roll.
@@ -11747,21 +11751,21 @@ passed in); `hunt_view/rt_weather.rs` runs it against the hunter's place each fr
 - An event fades in and out over 6 s and keeps running if the hunter leaves the zone. Per channel the strongest event
   wins; an event moves a channel from the map's value toward its strength.
 - Priority per channel (decision 5), `rt_weather::resolve`: a script's weather (its sky on: it owns every channel and
-  RT MODE draws none of its own), then an event, then the map's own (`Layer::map`: the fog drift, no rain or dust).
-  A script setting only some channels is supported by the resolver; the script sky today claims all of them.
+  Overhauled graphics draws none of its own), then an event, then the map's own (`Layer::map`: the fog drift, no rain or
+  dust). A script setting only some channels is supported by the resolver; the script sky today claims all of them.
 - Dice: a separate xorshift seeded from the clock, never the game's generator, so weather does not touch the
   simulation or its hashes.
 - Painting (decision 8) is not built: recipes' `[settings.world]` zones have no weather fields yet, so the launcher's
   zone editor needs a recipe schema change first (`todo/awaiting.md`).
 
-## 2026-12-20 - RT MODE visual check fixes
+## 2026-12-20 - Overhauled graphics visual check fixes
 
-Four problems from the first on-screen check of RT MODE, fixed one at a time.
+Four problems from the first on-screen check of Overhauled graphics, fixed one at a time.
 
-- Dusk glow edge: the hard vertical edge beside the tree line was the sun billboard's halo, not the god rays. The
-  sun texture's outer halo is a few quantised steps (the faintest is 16 of 255 against 0); on a dim dusk sky the first
-  step reads as a hard-edged disc, whose far side looks like a vertical line. With RT MODE's sky on, `fs_sun` passes
-  the texel through a toe (`smoothstep(0, 0.6)` per channel) that fades the faint rings and keeps the core
+- Dusk glow edge: the hard vertical edge beside the tree line was the sun billboard's halo, not the god rays. The sun
+  texture's outer halo is a few quantised steps (the faintest is 16 of 255 against 0); on a dim dusk sky the first step
+  reads as a hard-edged disc, whose far side looks like a vertical line. With Overhauled graphics' sky on, `fs_sun`
+  passes the texel through a toe (`smoothstep(0, 0.6)` per channel) that fades the faint rings and keeps the core
   (`SkyBodies::soft`). RT off is untouched.
 - Night brightness: at the night start the moon is high (0.82 of its radius above the horizon), so the moon was not the
   cause; the floor was. The hunt's night (night vision off, pitch black night on) kept `STARLIGHT + MOONLIGHT * moon_y`
@@ -12046,8 +12050,8 @@ prints them in its report; it does not apply a preset.
   unless the game has fewer than two other kinds, so the hunter is not killed mid-run.
 - **No machine names in results.** `result.json` and `summary.txt` carry the backend, a generic GPU class ("discrete
   GPU"), the resolution, the OS family and the settings; never the adapter name. The summary can be shared as it is.
-- **RT MODE.** Not in this branch; the result has `system.rt_mode: null` and the settings list says "not in this build".
-  When RT MODE lands the field is to carry its state.
+- **Overhauled graphics.** Not in this branch; the result has `system.rt_mode: null` and the settings list says "not in
+  this build". When Overhauled graphics lands the field is to carry its state.
 - **Frame time** is wall time between updates: present to present in the window, draw plus wait offscreen.
 
 ## 2026-12-20 - Benchmark: where the rows are, cancelling, sharing, GPU time
@@ -12068,10 +12072,10 @@ prints them in its report; it does not apply a preset.
   twice as slow is still a small step.
 - **Drift** compares the last segment with the first on the same map (not the first of the run: maps differ in cost).
 
-## 2026-12-20 - RT MODE phase 7: soft and contact shadows, fog and light shafts
+## 2026-12-20 - Overhauled graphics phase 7: soft and contact shadows, fog and light shafts
 
-Four features, grouped in a quality tier (`rt::Tier`, setting `rt_tier` 0 to 2, set in the c2-launcher Advanced
-settings beside `rt_mode`; no in-game rows, decision 1). Default: Standard. Low is phase 6's lighting as it was.
+Four features, grouped in a quality tier (`rt::Tier`, setting `rt_tier` 0 to 2, set in the c2-launcher Advanced settings
+beside `overhauled_graphics`; no in-game rows, decision 1). Default: Standard. Low is phase 6's lighting as it was.
 
 | Tier | Soft shadows (PCSS) | Contact shadows | Fog | Light shafts |
 | --- | --- | --- | --- | --- |
@@ -12096,9 +12100,10 @@ settings beside `rt_mode`; no in-game rows, decision 1). Default: Standard. Low 
   Not shadow-map volumetrics: the fog is not shadowed by the cascades, so shafts only come from the sky pixels'
   visibility.
 - Blob shadows stay off, the hunter's body and weapon still cast nothing, the GL gate and hidden rows are unchanged.
-- Benchmark: the settings list and `system.rt_mode` carry RT MODE's setting and tier. The benchmark holds the clock still,
-  which RT MODE's lighting needs to run, so a benchmark with RT MODE set measures the plain frame and says so; to measure
-  RT MODE it would need a frozen day-cycle clock (not built).
+- Benchmark: the settings list and `system.overhauled_graphics` carry Overhauled graphics' setting and tier. The
+  benchmark holds the clock still, which Overhauled graphics' lighting needs to run, so a benchmark with Overhauled
+  graphics set measures the plain frame and says so; to measure Overhauled graphics it would need a frozen day-cycle
+  clock (not built).
 - Cost on the development Vulkan GPU, AREA2 with models, 74 cells, day (shadows on), `--bench` frame time, RT off 0.20 ms
   at 1080p and 0.24 ms at 1440p: Low 1.09 and 1.40 ms, Standard 1.25 and 1.77, High 1.57 and 2.33 (phase 5 and 6 are
   in Low's cost). At dusk, where the cascades are off, Low 0.25 ms, Standard 0.26, High 0.41 at 1080p. All of it is well
@@ -12108,21 +12113,24 @@ settings beside `rt_mode`; no in-game rows, decision 1). Default: Standard. Low 
 - Open: the shadowed volumetric fog (needs the cascades bound in the composite); the water-edge contour in the fog (the
   fog follows the lake bed under the water, as in phase 2); costs on an 8 GB-class GPU and GL; tuning by eye in a hunt.
 
-## 2026-12-20 - Benchmark: frozen day-cycle clock for RT MODE runs
+## 2026-12-20 - Benchmark: frozen day-cycle clock for Overhauled graphics runs
 
-- Cause: RT MODE's sky, sun and moon arc, shadows and fog read the hunt's day cycle (`AreaView::rt_sky` needs
-  `area.cycle`). The benchmark forced dynamic time off, so there was no cycle and an RT MODE run measured the plain frame.
-- Rule: when RT MODE is engaged in the hunt (setting on, backend allowed), each segment gets a day cycle held at its
-  time of day: day at noon, dawn (the game's `Dusk`) at the dawn stop with the sun on the horizon, night at midnight.
-  The cycle never advances, so the sun and moon, starlight and moonlight floor, cascaded shadows and fog are the same
-  on every run at a given segment. `DayCycle::frozen` is the held cycle (the same mechanism as hardcore's endless night).
-- RT MODE off, or refused on the backend: unchanged. No cycle is given, the segment's time of day is drawn as before.
-  The RT-off regression baseline is identical (30 of 30 screenshots, same simulation state).
+- Cause: Overhauled graphics' sky, sun and moon arc, shadows and fog read the hunt's day cycle (`AreaView::rt_sky` needs
+  `area.cycle`). The benchmark forced dynamic time off, so there was no cycle and an Overhauled graphics run measured
+  the plain frame.
+- Rule: when Overhauled graphics is engaged in the hunt (setting on, backend allowed), each segment gets a day cycle
+  held at its time of day: day at noon, dawn (the game's `Dusk`) at the dawn stop with the sun on the horizon, night at
+  midnight. The cycle never advances, so the sun and moon, starlight and moonlight floor, cascaded shadows and fog are
+  the same on every run at a given segment. `DayCycle::frozen` is the held cycle (the same mechanism as hardcore's
+  endless night).
+- Overhauled graphics off, or refused on the backend: unchanged. No cycle is given, the segment's time of day is drawn
+  as before. The RT-off regression baseline is identical (30 of 30 screenshots, same simulation state).
 - Report: each segment records its clock (`static`, or `frozen at day|dawn|night`) in the summary and in `result.json`
-  (`segments[].clock`); the RT MODE line reads `off`, `on, <tier> (clock frozen per segment)`, or `on, but not run on
-  this backend`. No adapter name is recorded.
-- A frozen RT MODE segment also takes the cycle's side effects (animals use the segment's eco time as before; the
-  hunt's dynamic-night flag is set at night). The HUD and flashlight stay as before. RT lighting constants are untouched.
+  (`segments[].clock`); the Overhauled graphics line reads `off`, `on, <tier> (clock frozen per segment)`, or
+  `on, but not run on this backend`. No adapter name is recorded.
+- A frozen Overhauled graphics segment also takes the cycle's side effects (animals use the segment's eco time as
+  before; the hunt's dynamic-night flag is set at night). The HUD and flashlight stay as before. RT lighting constants
+  are untouched.
 
 ## 2026-12-20 - Multiplayer: dead creatures hold, hunter bodies are removed
 
@@ -12187,7 +12195,7 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - **Original.** The original game has no third-person hunter rig (no networked play, no hunter animation clips), so
   there is nothing to disagree with; the pose is this port's own, checked on the installed HUNTER1.CAR.
 
-## 2026-12-21 - RT MODE fog: no per-pixel jitter, thinner over fog zones
+## 2026-12-21 - Overhauled graphics fog: no per-pixel jitter, thinner over fog zones
 - **Grain.** The marched fog (High tier) offset each pixel's samples by a hash of its position, with no denoise or
   temporal pass, so thick fog showed a fixed stipple. The march now samples the segment midpoints, identical for
   every pixel: smooth, deterministic, and the same step count. The contact-shadow march keeps its jitter.
@@ -12197,7 +12205,7 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   unchanged, and the non-RT shaders are untouched. A per-zone tint would need the zone buffers in the composite; not
   done.
 
-## 2026-12-21 - RT MODE: view-independent plant shadows, edge-aware contact shadows
+## 2026-12-21 - Overhauled graphics: view-independent plant shadows, edge-aware contact shadows
 - **Shadow crawl.** The shadow pass reused the camera pass's sprite instances, so billboard plants were turned to
   the camera's yaw and cast a shadow that changed shape as the view turned, and the screen-pixel Bayer dither of the
   model-to-sprite fade punched holes in the shadow map. In a caster pass sprites now turn to the light

@@ -236,7 +236,7 @@ pub struct PcSettings {
     /// horizon and a slightly darker zenith (`shaders/sky.wgsl: sky_glow`).
     pub modern_sky_glow: i32,
     /// RT MODE (1 = on; off by default, not in the original): the opt-in
-    /// raster lighting preset (docs/DECISIONS.md "RT MODE"). It is set in the
+    /// raster lighting preset (docs/DECISIONS.md "Overhauled graphics"). It is set in the
     /// launcher's Advanced settings, not in the game's menus, and does
     /// nothing on Android or on the GL backend (`crate::rt`). While it is
     /// on, the options it covers are hidden and their saved values kept.

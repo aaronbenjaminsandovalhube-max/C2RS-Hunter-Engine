@@ -16,7 +16,7 @@ pub const RAY_STRENGTH: f32 = 1.5;
 const EDGE_FADE: f32 = 0.5;
 
 /// The sun's height (`sun_dir().y`) over which the rays come in: none with it
-/// at or below the horizon, so none at night (docs/DECISIONS.md, RT MODE 4).
+/// at or below the horizon, so none at night (docs/DECISIONS.md, Overhauled graphics 4).
 const RISE: f32 = 0.12;
 
 /// How dark a full shadow is under the sun, and under the moon (faint).
@@ -44,7 +44,7 @@ pub(super) fn caster_yaw(to_light: Vec3) -> f32 {
 impl AreaView {
     /// What lights the shadow maps: the sun by day, the moon (faintly) by
     /// night, whichever is higher; none below the horizon, or under water
-    /// (docs/DECISIONS.md, RT MODE 2 and 4).
+    /// (docs/DECISIONS.md, Overhauled graphics 2 and 4).
     pub(crate) fn rt_light(&self) -> Option<Light> {
         let c = self.rt_arc().filter(|_| self.underwater_fog.is_none())?;
         let (sun, moon) = (c.sun_dir(), c.moon_dir());

@@ -21,10 +21,10 @@ Wii U builds have their own `benchmark.txt` install (unrelated).
 | 1 minute fast pass | the first of the list | day, dawn, night | one 5 s warm-up, then 20 s each: 65 s of play |
 | 5 minute full pass | Areas 1, 3 and 5 | day, dawn, night on each | 5 s warm-up and 20 s each: 225 s of play plus nine loads |
 
-Areas 1, 3 and 5 of the stock game; if the install lacks any, the first three `AREAn.MAP` present stand in
-(recorded in the result). Dawn is the game's `Dusk`; the clock does not move within a segment. With RT MODE off,
-each segment is simply that time of day. With RT MODE on, each segment runs a day cycle frozen at its time (noon,
-dawn stop, midnight), so RT MODE's sun and moon arc, shadows and fog are the same on every run.
+Areas 1, 3 and 5 of the stock game; if the install lacks any, the first three `AREAn.MAP` present stand in (recorded in
+the result). Dawn is the game's `Dusk`; the clock does not move within a segment. With Overhauled graphics off, each
+segment is simply that time of day. With Overhauled graphics on, each segment runs a day cycle frozen at its time (noon,
+dawn stop, midnight), so Overhauled graphics' sun and moon arc, shadows and fog are the same on every run.
 
 Each segment loads the hunt with one fixed seed, the HUD and weapon hidden, and the player's current settings. The
 hunter walks an out-and-back route over level, dry ground from the landing (his own movement and collision do the
@@ -48,9 +48,10 @@ Results go to `benchmarks/bench-<time>/` in the game's data folder; nothing is o
 labels (backend, "discrete GPU", resolution, OS family), never an adapter name, so the summary can be shared as it
 is. On Android the results screen has a **Share** button (the share sheet, with the summary text).
 
-Runs are comparable only with the same settings and resolution; the settings are printed for that reason. RT MODE's
-setting and tier are printed (`on, Standard (clock frozen per segment)`, `off`, or `on, but not run on this backend`),
-and `system.rt_mode` carries the same text. The summary's *Clock* section and each segment's `clock` field in
-`result.json` say how the day was kept: `static` (RT MODE off) or `frozen at day|dawn|night` (RT MODE on). RT MODE
-on and off runs measure different frames (RT MODE's lighting costs time, and the plain game's static light is not
-the frozen RT light), so compare like with like.
+Runs are comparable only with the same settings and resolution; the settings are printed for that reason. Overhauled
+graphics' setting and tier are printed (`on, Standard (clock frozen per segment)`, `off`, or
+`on, but not run on this backend`), and `system.overhauled_graphics` carries the same text. The summary's *Clock*
+section and each segment's `clock` field in `result.json` say how the day was kept: `static` (Overhauled graphics off)
+or `frozen at day|dawn|night` (Overhauled graphics on). Overhauled graphics on and off runs measure different frames
+(Overhauled graphics' lighting costs time, and the plain game's static light is not the frozen RT light), so compare
+like with like.

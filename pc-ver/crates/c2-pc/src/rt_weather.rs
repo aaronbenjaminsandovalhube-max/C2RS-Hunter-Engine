@@ -1,6 +1,6 @@
 //! RT MODE's weather: what the composite draws of fog, rain and dust
 //! (`render::RtLook`) and where each value comes from. Priority per channel
-//! (docs/DECISIONS.md, RT MODE 5): a script's weather first, then a dynamic
+//! (docs/DECISIONS.md, Overhauled graphics 5): a script's weather first, then a dynamic
 //! weather event ([`zones`]), then the map's own.
 
 pub mod zones;

@@ -1,4 +1,4 @@
-//! RT MODE's cascaded shadow maps (docs/DECISIONS.md, RT MODE phase 6).
+//! RT MODE's cascaded shadow maps (docs/DECISIONS.md, Overhauled graphics phase 6).
 //!
 //! Three orthographic depth maps around the camera, drawn from the sun's or
 //! the moon's side by the area's own renderers (`AreaView`), read by

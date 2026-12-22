@@ -1,4 +1,4 @@
-//! RT MODE's gate (docs/DECISIONS.md "RT MODE"): the setting
+//! RT MODE's gate (docs/DECISIONS.md "Overhauled graphics"): the setting
 //! (`PcSettings::rt_mode`, set in the launcher's Advanced settings) takes
 //! effect on the PC's Vulkan, Metal and DirectX backends. It does nothing on
 //! Android, and on the GL backend unless forced with `C2_RT_FORCE=1`.
@@ -7,7 +7,7 @@ use crate::settings::PcSettings;
 
 /// How much of RT MODE's phase 7 lighting runs (`PcSettings::rt_tier`, set in
 /// the launcher's Advanced settings next to `rt_mode`). Docs/DECISIONS.md,
-/// "RT MODE phase 7", has the table.
+/// "Overhauled graphics phase 7", has the table.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tier {
     /// Phase 6's lighting: four-tap shadows, the phase 2 fog, the phase 5 rays.

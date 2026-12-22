@@ -400,7 +400,7 @@ impl HuntView {
         let max = self.view.radius as f32 * c2_core::CELL;
         // The original's `SHADOWS3D`, from the hunter's save.
         // RT MODE's shadow maps replace them only when the dynamic day cycle
-        // is actually running them (docs/DECISIONS.md, RT MODE phase 6).
+        // is actually running them (docs/DECISIONS.md, Overhauled graphics phase 6).
         let shadows = crate::dinos::blob_shadows(
             hunt.room.options.shadows != 0,
             self.view.rt_shadows_active(),

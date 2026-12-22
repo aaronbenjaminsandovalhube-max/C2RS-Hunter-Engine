@@ -16,6 +16,10 @@ use crate::gpu::Gpu;
 
 /// Bytes of model textures, mip levels included, past which the largest
 /// skins are drawn smaller. Android's GPUs share the phone's memory.
+///
+/// This bounds one `ModelRenderer`, not the game: the animals, the weapons,
+/// the held weapons and the hunter figures each build their own, so the total
+/// can be a multiple of it.
 const BUDGET_BYTES: usize = if cfg!(target_os = "android") {
     256 << 20
 } else {
@@ -24,6 +28,13 @@ const BUDGET_BYTES: usize = if cfg!(target_os = "android") {
 
 /// The layer of an instance, minus a script tint's bits (`tinted_layer`).
 const LAYER_BITS: u32 = 0xfff;
+
+/// Whether the array of `bucket` gets mip levels: always for an HD size, whose
+/// texels are minified hardest; the games' 256 follows the platform
+/// (`platform`: `world_mips`), so a skin beside them leaves them as they were.
+fn bucket_mips(bucket: usize, platform: bool) -> bool {
+    bucket > 0 || platform
+}
 
 /// Where each model's texture is: a bucket (index into [`HD_BUCKETS`]) and
 /// the layer in that bucket's array, and the bind group of each bucket.
@@ -45,12 +56,12 @@ impl Skins {
         if sides.iter().all(|&s| s <= MODEL_TEXTURE_SIZE) {
             return None;
         }
-        let mips = true;
         let limits = TextureLimits {
             max_dimension: gpu.device.limits().max_texture_dimension_2d,
             max_layers: gpu.max_layers,
             budget_bytes: BUDGET_BYTES,
-            mips,
+            // Counted for the 256 array too: a little over where it has none.
+            mips: true,
         };
         let (plan, reduced) = plan_texture_sides(&sides, limits);
         if reduced > 0 {
@@ -82,13 +93,12 @@ impl Skins {
                 continue;
             }
             let refs: Vec<&[u8]> = layers.iter().map(|l| l.as_ref()).collect();
-            // Skins are minified hardest; the PC's 256 array has no mips by default.
             let view = gpu.texture_array_mips(
                 "model textures",
                 side as u32,
                 side as u32,
                 &refs,
-                mips || crate::gpu::world_mips(),
+                bucket_mips(b, crate::gpu::world_mips()),
             );
             groups.push(Some(group(&view)));
         }
@@ -142,6 +152,14 @@ mod tests {
         let tinted = 0x8000_0000 | 0x00ab_c000 | 3;
         assert_eq!(s.local_layer(tinted), 0x8000_0000 | 0x00ab_c000 | 1);
         assert_eq!(s.local_layer(2), 0);
+    }
+
+    #[test]
+    fn hd_sizes_always_have_mips_and_the_256_array_follows_the_platform() {
+        for platform in [false, true] {
+            assert_eq!(bucket_mips(0, platform), platform);
+            assert!(bucket_mips(1, platform) && bucket_mips(2, platform));
+        }
     }
 
     fn at(layer: u32) -> crate::render::Instance {

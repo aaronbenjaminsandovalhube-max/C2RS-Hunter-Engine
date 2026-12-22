@@ -72,12 +72,23 @@ const CONTACT_FADE_FAR: f32 = 22.0 * CELL_SIZE;
 // Extra depth-bias and thickness tolerance on shallow/grazing slopes.
 const CONTACT_SLOPE_BIAS: f32 = 28.0;
 const CONTACT_SLOPE_THICK: f32 = 75.0;
+// Extra depth slack where the light grazes the surface: a ray leaves such a
+// surface slowly, so the surface's own slope reads as an occluder.
+const CONTACT_LIGHT_SLACK: f32 = 40.0;
+// A hit nearer than this is the held weapon or the local legs (the near plane
+// is 16 units), not the scene. Hits fade in between this and twice it.
+const OCCLUDER_NEAR: f32 = 24.0;
+// Contact rays fade out over this fraction of the screen from each edge.
+const CONTACT_EDGE: f32 = 0.06;
 
 // Depth-based screen-space ambient occlusion: world-space radius of contact
 // creases (boots, dino feet, rocks, tree bases), cosine bias to ignore shallow
 // terrain-triangle creases, strength multiplier, and darkening cap.
 const AO_RADIUS: f32 = 110.0;
 const AO_BIAS: f32 = 0.40;
+// Added to AO_BIAS on steep faces (cliffs, banks), where depth noise along a
+// flat face otherwise reads as a crease.
+const AO_STEEP_BIAS: f32 = 0.30;
 const AO_STRENGTH: f32 = 1.15;
 const AO_MAX: f32 = 0.30;
 const TWO_PI: f32 = 6.2831853;
@@ -120,11 +131,12 @@ fn haze(world_xz: vec2<f32>, wind: vec2<f32>) -> f32 {
     return 0.65 * value_noise(q) + 0.35 * value_noise(q * 2.7 + 5.3);
 }
 
-// A pixel's world position from its depth.
+// A pixel's world position from its depth. `inv_view_proj` maps to offsets from
+// the eye (`rt_look::RtLook`), so no large translation is rounded in f32.
 fn world_at(px: vec2<f32>, dims: vec2<f32>, z: f32) -> vec3<f32> {
     let ndc = vec4<f32>(px.x / dims.x * 2.0 - 1.0, 1.0 - px.y / dims.y * 2.0, z, 1.0);
     let w = p.inv_view_proj * ndc;
-    return w.xyz / w.w;
+    return p.eye + w.xyz / w.w;
 }
 
 // How much of the fog's colour a pixel gets, and the colour: the sky's, with
@@ -323,6 +335,10 @@ fn ambient_occlusion(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
         return 0.0;
     }
     let top = vec2<i32>(dims) - vec2<i32>(1);
+    // Steep faces (normal near horizontal) need a wider angle threshold, or
+    // depth noise along the face darkens it into lines.
+    let steep = 1.0 - smoothstep(0.35, 0.75, abs(n.y));
+    let bias = AO_BIAS + AO_STEEP_BIAS * steep;
     // camera::projection has vertical half-angle tangent 0.6 (1 / 1.2 ≈ 0.8333).
     let r_px = clamp(AO_RADIUS / max(dist, 16.0) * (dims.y * 0.833333), 3.0, 28.0);
     let rot = ign(px) * TWO_PI;
@@ -346,7 +362,7 @@ fn ambient_occlusion(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
         let n_dot_v = dot(n, v / v_len);
         // Smooth angle threshold suppresses shallow terrain quad seams and
         // camera-move jitter while still grounding vertical contact corners.
-        let angle_occ = smoothstep(AO_BIAS, 1.0, n_dot_v);
+        let angle_occ = smoothstep(bias, 1.0, n_dot_v);
         let range_w = 1.0 - smoothstep(AO_RADIUS * 0.35, AO_RADIUS * 1.8, v_len);
         occ += angle_occ * range_w;
     }
@@ -399,10 +415,21 @@ fn contact_shadow(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
     // suppress distant terrain self-occlusion dashes.
     let n = surface_normal(world, spx0, dims, dist);
     let view_dir = (p.eye - world) / max(dist, 1.0e-4);
-    let ndotv = select(0.0, max(dot(n, view_dir), 0.0), dot(n, n) >= 0.5);
+    let valid = dot(n, n) >= 0.5;
+    let ndotv = select(0.0, max(dot(n, view_dir), 0.0), valid);
     let grazing = 1.0 - smoothstep(0.08, 0.35, ndotv);
-    let jitter = hash(px + 0.5);
-    let slack = 6.0 + dist * 0.015 + grazing * CONTACT_SLOPE_BIAS;
+    // A surface turned from the light is in its own shade, which the cascades
+    // already hold: the march fades out as the light reaches it. Without a
+    // normal the surface counts as lit.
+    let ndl = select(1.0, dot(n, p.to_light), valid);
+    let lit = smoothstep(0.0, 0.2, ndl);
+    if lit <= 0.0 {
+        return 0.0;
+    }
+    let light_graze = 1.0 - smoothstep(0.05, 0.4, ndl);
+    // Interleaved gradient noise: a steadier step offset than a per-pixel hash.
+    let jitter = ign(px);
+    let slack = 6.0 + dist * 0.015 + grazing * CONTACT_SLOPE_BIAS + light_graze * CONTACT_LIGHT_SLACK;
     let thick = CONTACT_THICK + grazing * CONTACT_SLOPE_THICK;
     var hit = 0.0;
     for (var k = 0; k < steps; k++) {
@@ -416,9 +443,15 @@ fn contact_shadow(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
         if any(uv < vec2<f32>(0.0)) || any(uv >= vec2<f32>(1.0)) {
             continue;
         }
+        // Rays fade toward the screen edges rather than cutting off at them.
+        let edge_w = smoothstep(0.0, CONTACT_EDGE, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)));
         let spx = vec2<i32>(uv * dims);
         let d = textureLoad(depth, spx, 0).r;
         if d >= 0.99999 {
+            continue;
+        }
+        // Cut-out foliage (scene alpha 0) is too thin to shade the ground.
+        if textureLoad(scene, spx, 0).a < 0.5 {
             continue;
         }
         let seen = world_at(vec2<f32>(spx) + 0.5, dims, d);
@@ -427,10 +460,12 @@ fn contact_shadow(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
             // An occluder's own edge is as unreliable as the pixel's.
             let r = length(seen - p.eye);
             let solid = 1.0 - smoothstep(edge, 2.0 * edge, depth_step(spx, dims, r));
-            hit = max(hit, (1.0 - t) * solid);
+            // Held weapons and the local legs sit at the near plane: not the scene.
+            let near_w = smoothstep(OCCLUDER_NEAR, 2.0 * OCCLUDER_NEAR, r);
+            hit = max(hit, (1.0 - t) * solid * edge_w * near_w);
         }
     }
-    return hit * fade * own;
+    return hit * fade * own * lit;
 }
 
 // Rain: thin slanted streaks falling in screen space, over a slightly
@@ -546,7 +581,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let z = textureLoad(depth, px, 0).r;
     // How much fog lies over this pixel, for the rays.
     var fog_share = 0.0;
-    if z < 0.99999 && (p.cfg.w > 0.5 || p.cfg.x > 0.5) {
+    // Cut-out foliage (alpha 0, model.wgsl) takes no screen-space occlusion or
+    // sharpening: its depth is thin leaves, not a surface.
+    let cutout = raw_c.a < 0.5;
+    if z < 0.99999 && !cutout && (p.cfg.w > 0.5 || p.cfg.x > 0.5) {
         let world = world_at(pos.xy, dims0, z);
         let fog_atten = shadow_fog_atten(world, length(world - p.eye));
         if fog_atten > 0.0 {
@@ -596,7 +634,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         c = vec4<f32>(c.rgb + TINT * (ray_mag * glare_atten), c.a);
     }
     let mapped = tone_map(c.rgb);
-    let sharpened = apply_cas(mapped, raw_c.rgb, px, dims0, z);
+    var sharpened = clamp(mapped, vec3<f32>(0.0), vec3<f32>(1.0));
+    if !cutout {
+        sharpened = apply_cas(mapped, raw_c.rgb, px, dims0, z);
+    }
     // Tiny ±0.5/255 IGN dither to eliminate 8-bit banding in sky/sun gradients,
     // at the tiers that tone map.
     let out_dither = select(0.0, (ign(pos.xy) - 0.5) / 255.0, p.height.z > 0.5);

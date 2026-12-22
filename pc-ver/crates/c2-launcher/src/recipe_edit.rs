@@ -277,6 +277,12 @@ impl Editor {
         })
     }
 
+    /// The game Play builds on: the game and its overlays, those the recipe
+    /// pins included.
+    pub(crate) fn play_bases(&self) -> Vec<PathBuf> {
+        instance::bases(&self.recipe, &self.draft.game_dirs(), &self.draft.folders)
+    }
+
     /// The settings as the launcher writes them, taken as the saved ones
     /// (so opening an instance is not a change).
     pub fn settle_settings(&mut self, s: c2_mods::recipe::Settings) {

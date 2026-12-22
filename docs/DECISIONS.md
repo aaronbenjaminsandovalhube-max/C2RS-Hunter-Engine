@@ -12381,3 +12381,10 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - **Not rebuilt yet.** An import reads the instance's game and its unpinned overlays, not the overlays its recipe
   pins, while the animals, their menu slots and their prices follow from all of them. Rebuilding an add-on waits for
   that to be settled.
+
+## 2026-12-22 - Imports from APKs: their game, their rebuild and the APK used
+
+- **The game an import reads is the one Play builds on.** An import in the editor reads the instance's game with the
+  overlays its recipe pins (`recipe_edit::instance::bases`), or its unpinned overlays when it pins none. It read the
+  unpinned ones only, so an instance that pins the Modder's Edition was refused, and animals, menu slots and prices
+  could be taken from another game than the one played. With no such overlay the refusal stays.

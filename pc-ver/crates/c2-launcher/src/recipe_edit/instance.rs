@@ -73,7 +73,11 @@ fn root(dir: &Path) -> PathBuf {
 /// The base game Play builds on: `game` (the game, then its overlays), or
 /// the game and the recipe's own overlays when it lists them (those with a
 /// known folder).
-fn bases(r: &Recipe, game: &[PathBuf], folders: &BTreeMap<String, PathBuf>) -> Vec<PathBuf> {
+pub(crate) fn bases(
+    r: &Recipe,
+    game: &[PathBuf],
+    folders: &BTreeMap<String, PathBuf>,
+) -> Vec<PathBuf> {
     match game.first() {
         Some(first) if !r.overlays.is_empty() => std::iter::once(first.clone())
             .chain(

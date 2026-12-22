@@ -93,11 +93,11 @@ impl Launcher {
         }
     }
 
-    /// The game imports are read against: the edited instance's, else the
-    /// launcher's.
+    /// The game imports are read against: the edited instance's as Play
+    /// builds on it, else the launcher's.
     fn import_bases(&self) -> Vec<PathBuf> {
         match &self.ui.recipe_edit {
-            Some(e) => e.draft.game_dirs(),
+            Some(e) => e.play_bases(),
             None => self.game_folders().0,
         }
     }

@@ -111,10 +111,10 @@ downscale fallback); `c2-pc` `model_file` and `net::hunter_figures` (a `.glb` re
 as before), `render::skins`; `c2-cook` `a_large_model_skin_cooks_to_each_profiles_size`. These need a wgpu adapter and
 are `#[ignore]` (`cargo test -p c2-pc --lib -- --include-ignored skin`):
 
-- `render_skin_tests`: three sizes in one frame, plainly, outlined and with RT MODE at each tier; a 256 model
-  unchanged by an HD skin beside it.
-- `render_skin_load_tests`: a generated `.glb` named in `_RES.TXT`, through the hunt's loader and renderer, with RT
-  MODE off and at each tier: bucket, layer and UV orientation.
+- `render_skin_tests`: three sizes in one frame, plainly, outlined and with Overhauled graphics at each tier; a
+  256 model unchanged by an HD skin beside it.
+- `render_skin_load_tests`: a generated `.glb` named in `_RES.TXT`, through the hunt's loader and renderer, with
+  Overhauled graphics off and at each tier: bucket, layer and UV orientation.
 - `render_shadow_map_tests` `hd_skin_cutouts_cast_shadows_by_their_own_texture`: cutout faces of each size in the
   shadow maps.
 

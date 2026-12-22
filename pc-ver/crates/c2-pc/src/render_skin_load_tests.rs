@@ -1,8 +1,9 @@
 //! HD model skins from the file to the screen: a `.glb` named in `_RES.TXT`
 //! beside a 256 model, read by the hunt's own loader and drawn by the hunt's
-//! own renderer, plainly and with RT MODE's cascades and composite. The
-//! models are made here; nothing is read from the game. A box of known size
-//! checks the units on the way: glTF metres, model units, world units, pixels.
+//! own renderer, plainly and with Overhauled graphics' cascades and
+//! composite. The models are made here; nothing is read from the game. A box
+//! of known size checks the units on the way: glTF metres, model units, world
+//! units, pixels.
 //! `cargo test -p c2-pc --lib skin -- --ignored`.
 
 use super::*;
@@ -45,7 +46,7 @@ struct Animals {
     dinos: DinoAssets,
     herd: Herd,
     ship: Ship,
-    /// RT MODE's shadow maps and tier.
+    /// Overhauled graphics' shadow maps and tier.
     rt: Option<(ShadowMap, Tier)>,
 }
 

@@ -12232,8 +12232,8 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   the skin and its UVs. The side is read from the texture length (`texture_side`).
 - **PC and Android renderer.** `ModelRenderer` builds one array per bucket only when a texture is not 256. Layers
   stay the model's index: a map gives each its bucket and layer in it, and every pass that reads the texture (the
-  frame, the cutout faces of RT MODE's shadow maps) splits a batch into runs per bucket. No shader change; with only
-  256 textures the renderer is the single-array one it was. HD buckets always have mips; the 256 array keeps the
+  frame, the cutout faces of Overhauled graphics' shadow maps) splits a batch into runs per bucket. No shader change;
+  with only 256 textures the renderer is the single-array one it was. HD buckets always have mips; the 256 array keeps the
   platform default, also beside an HD skin. A device that cannot take a size is handled by `plan_texture_sides`: past
   `max_texture_dimension_2d` a texture drops to the largest bucket that fits, a bucket past
   `max_texture_array_layers` sends later textures down one, and past the memory budget the last of the largest drop
@@ -12249,13 +12249,16 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - **Why 128 and not 64.** The original's kill range counts 64 world units as a metre (`Game.cpp`, `range`), but its
   bodies are built at about 128: the T-Rex model is 1,557 units long for a `_RES.TXT` length of 12 m (130 a metre),
   the Velociraptor 505 for 4 m (126), and the hunter stands 248 tall. A model follows the bodies. A render test
-  (`render_skin_load_tests.rs`) measures a box of known size in pixels, with RT MODE off and on.
+  (`render_skin_load_tests.rs`) measures a box of known size in pixels, with Overhauled graphics off and on.
 - **What does not.** A `.CAR` has no place for an HD skin, and a glTF model has no animations yet: a character
   other than a hunter figure stands in its rest pose, without its `_RES.TXT` scale. The view weapons, rounds in
   flight, muzzle flash and held weapons are placed by their animations, so they read `.CAR` only. The menus' previews,
   VR, the cooker and the mod tools also read `.CAR` only.
 - **Outlines** over models of different sizes bind each outlined model's own bucket.
 - **Menu relief** stays 256: it makes its own texture.
+- **First-person legs** keep two meshes, `LegParts::plain` and `LegParts::overhauled`
+  (`pc-ver/crates/c2-pc/src/net/hunter_figures.rs`). Each has its own CPU copy of the skin (4 MiB per copy for a
+  1024 skin), and a mesh's GPU texture is made only when it is first drawn.
 - **VR (not native yet).** `c2-vr` has one 256 array and loads no HD skin. Its animal renderer reduces one to 256
   if it is given one, so it would draw instead of being black; native sizes need Vulkan hardware to check.
 - **Cooker.** The cooker reads no `.glb` yet. `model_texture` takes a square picture of any size and cooks it to the

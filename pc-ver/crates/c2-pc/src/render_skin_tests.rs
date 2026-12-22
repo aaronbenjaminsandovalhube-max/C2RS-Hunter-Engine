@@ -125,7 +125,7 @@ fn picture(side: usize, a: [u8; 3], b: [u8; 3]) -> Vec<u8> {
 /// How the frame is drawn, besides the models.
 #[derive(Clone, Copy, Default)]
 struct Look {
-    /// RT MODE's offscreen frame and composite, at this tier.
+    /// Overhauled graphics' offscreen frame and composite, at this tier.
     rt: Option<Tier>,
     /// An outline around the first model (the advanced binoculars).
     outline: bool,

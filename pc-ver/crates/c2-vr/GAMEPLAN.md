@@ -101,7 +101,7 @@ and test save compatibility between modes before sharing saves.
   1 m tall that stay put as you move your head, both eyes agreeing (no
   double image), the balls following the controllers.
 - 2026-10-29, Monado 25.1 (`monado-git`, AUR) with its keyboard-and-mouse
-  "qwerty" headset, RTX 3080 Ti, Linux/Wayland: 896 x 1007 per eye, both
+  "qwerty" headset, a 30-series NVIDIA GPU, Linux/Wayland: 896 x 1007 per eye, both
   controllers tracked, 60.0 fps over 40 s, clean exit; the window showed
   the scene as meant in both eyes. To repeat (SteamVR stays the default
   runtime):

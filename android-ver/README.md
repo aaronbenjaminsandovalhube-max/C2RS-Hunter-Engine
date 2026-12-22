@@ -34,7 +34,7 @@ Parity: the game does not yet match the original mobile version 1:1. The
 remaining differences are mostly visual; gameplay and mod support have been the
 major focus so far.
 
-Status: runs on a Retroid Pocket 5 (Android 13, Adreno 650, Vulkan): menus in the phone layout, and
+Status: runs on an Android device with an Adreno 650 GPU (a common handheld chip; many Android handhelds share the same CPU and GPU; Android 13, Vulkan): menus in the phone layout, and
 hunter registration with the soft keyboard. Hunts are not yet checked on the device.
 
 ## The launcher and the game
@@ -206,7 +206,7 @@ its Over-Under Shotgun is `Shotgun`. Its configured points-only guns are
   go), and the "menu" tab (Restart, Resume, Escape!, all tappable). Options stay
   in the main menu. No jump or crouch buttons yet. Back acts as Escape; the soft keyboard opens for the
   hunter's name.
-- **Controllers** (built-in like the Retroid's, or Bluetooth): the PC's pad
+- **Controllers** (built-in like a handheld's, or Bluetooth): the PC's pad
   layout (`c2-pad`). The on-screen buttons hide as soon as a pad, or a key, is
   used, and come back on the next touch.
 - arm64 only; Android 8.0 (API 26) or later.
@@ -214,7 +214,7 @@ its Over-Under Shotgun is `Shotgun`. Its configured points-only guns are
 ## Performance
 
 The Video options' **Resolution** (Android only, 50-100%) draws fewer pixels and
-lets the phone scale the picture up. On a Retroid Pocket 5 the GPU sets the pace;
+lets the phone scale the picture up. On an Android device with an Adreno 650 GPU (a common handheld chip) the GPU sets the pace;
 see `docs/DECISIONS.md` (Android rendering performance) for what was measured.
 
 - `c2rs.log` gets a line every 5 seconds: frames per second, the game's own time

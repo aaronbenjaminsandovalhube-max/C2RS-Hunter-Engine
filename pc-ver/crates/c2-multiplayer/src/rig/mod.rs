@@ -768,10 +768,11 @@ fn classify_owners(mesh: &Mesh, min_y: f32, height: f32) -> OwnerLayout {
                     *slot = Some((abs_x_share, owner));
                 }
             }
-        } else if crosses_center && y_share >= HEAD_GROUP_MIN_Y_SHARE {
-            if head_best.is_none_or(|(best_n, _)| stats.count > best_n) {
-                head_best = Some((stats.count, c));
-            }
+        } else if crosses_center
+            && y_share >= HEAD_GROUP_MIN_Y_SHARE
+            && head_best.is_none_or(|(best_n, _)| stats.count > best_n)
+        {
+            head_best = Some((stats.count, c));
         }
     }
 

@@ -516,7 +516,8 @@ fn trigger_arm_points_straight_ahead_on_both_facings_and_reordered_owners() {
     use super::clips::HEAD;
     use super::WeaponGrip;
 
-    let cases: &[(f32, &str, i16, i16, i16, i16, i16, i16, i16)] = &[
+    type Case = (f32, &'static str, i16, i16, i16, i16, i16, i16, i16);
+    let cases: &[Case] = &[
         // (toe, label, neg_shoulder, neg_arm, neg_hand, pos_shoulder, pos_arm, pos_hand, head)
         (1.0, "+z standard", 5, 6, 10, 17, 18, 22, 3),
         (-1.0, "-z vanilla", 5, 6, 10, 17, 18, 22, 3),

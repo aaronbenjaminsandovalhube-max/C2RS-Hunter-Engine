@@ -91,7 +91,12 @@ impl RtShading {
             f32::from(u8::from(self.tier.shafts_in_fog())),
             self.tier.ao_samples() as f32,
         ]);
-        w[28..32].copy_from_slice(&[self.fog_floor, self.fog_height, 0.0, 0.0]);
+        w[28..32].copy_from_slice(&[
+            self.fog_floor,
+            self.fog_height,
+            f32::from(u8::from(self.tier.tone_map())),
+            0.0,
+        ]);
         w
     }
 }
@@ -111,7 +116,9 @@ mod tests {
             1.0,
         );
         assert_eq!(low.words()[24..28], [0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(low.words()[30], 0.0, "no tone map at Low");
         let dark = RtShading::new(Tier::High, Mat4::IDENTITY, (Vec3::Y, 0.0), None, 0.0, 1.0);
+        assert_eq!(dark.words()[30], 1.0, "tone map at High");
         assert_eq!(dark.words()[24], 0.0);
         assert!(dark.words()[25] > 1.0 && dark.words()[26] == 1.0);
         assert!(dark.words()[27] > 0.0);

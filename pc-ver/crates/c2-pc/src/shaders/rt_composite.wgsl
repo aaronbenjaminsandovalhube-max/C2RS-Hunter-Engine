@@ -37,7 +37,8 @@ struct Params {
     // x: contact steps, y: fog steps (0 the plain fog, 1 closed form), z:
     // rays grow with the fog, w: SSAO sample count (0 off).
     cfg: vec4<f32>,
-    // x: the height fog's floor (world y), y: its scale height.
+    // x: the height fog's floor (world y), y: its scale height, z: 1 where
+    // the filmic tone map and the output dither run (`rt::Tier::tone_map`).
     height: vec4<f32>,
 }
 
@@ -487,6 +488,12 @@ fn filmic_tonemap(c: vec3<f32>) -> vec3<f32> {
     );
 }
 
+// The filmic tone map, at the tiers that run it (Standard and High); Low keeps
+// the frame's own values.
+fn tone_map(c: vec3<f32>) -> vec3<f32> {
+    return select(c, filmic_tonemap(c), p.height.z > 0.5);
+}
+
 // 5-tap Contrast-Adaptive Sharpening (CAS) residual computed from the bound
 // `scene` texture in filmic-mapped space, then added to the fully composited
 // center pixel. Skipped on sky pixels and across sky silhouettes to avoid
@@ -509,11 +516,11 @@ fn apply_cas(composited: vec3<f32>, raw_c: vec3<f32>, px: vec2<i32>, dims: vec2<
         return clamp(composited, vec3<f32>(0.0), vec3<f32>(1.0));
     }
 
-    let cc = filmic_tonemap(raw_c);
-    let a = filmic_tonemap(textureLoad(scene, p_n, 0).rgb);
-    let b = filmic_tonemap(textureLoad(scene, p_w, 0).rgb);
-    let d = filmic_tonemap(textureLoad(scene, p_e, 0).rgb);
-    let e = filmic_tonemap(textureLoad(scene, p_s, 0).rgb);
+    let cc = tone_map(raw_c);
+    let a = tone_map(textureLoad(scene, p_n, 0).rgb);
+    let b = tone_map(textureLoad(scene, p_w, 0).rgb);
+    let d = tone_map(textureLoad(scene, p_e, 0).rgb);
+    let e = tone_map(textureLoad(scene, p_s, 0).rgb);
 
     let mn = min(min(a, b), min(min(cc, d), e));
     let mx = max(max(a, b), max(max(cc, d), e));
@@ -588,10 +595,11 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         let glare_atten = mix(1.0, 0.45, smoothstep(0.55, 1.0, base_luma));
         c = vec4<f32>(c.rgb + TINT * (ray_mag * glare_atten), c.a);
     }
-    let mapped = filmic_tonemap(c.rgb);
+    let mapped = tone_map(c.rgb);
     let sharpened = apply_cas(mapped, raw_c.rgb, px, dims0, z);
-    // Tiny ±0.5/255 IGN dither to eliminate 8-bit banding in sky/sun gradients.
-    let out_dither = (ign(pos.xy) - 0.5) / 255.0;
+    // Tiny ±0.5/255 IGN dither to eliminate 8-bit banding in sky/sun gradients,
+    // at the tiers that tone map.
+    let out_dither = select(0.0, (ign(pos.xy) - 0.5) / 255.0, p.height.z > 0.5);
     let final_rgb = clamp(sharpened + vec3<f32>(out_dither), vec3<f32>(0.0), vec3<f32>(1.0));
     return vec4<f32>(final_rgb, c.a);
 }

@@ -188,7 +188,12 @@ fn the_fog_tiers_all_lift_the_ground_and_differ_from_each_other() -> anyhow::Res
         "marching the fog left the closed form as it was"
     );
     // No fog, no change: the tiers add nothing of their own to a clear frame.
-    assert_eq!(plain, render_tier(fog_off(), Tier::High)?);
+    // Standard and High share the composite's tone map (`Tier::tone_map`), so
+    // they compare with each other, not with the plain frame.
+    assert_eq!(
+        render_tier(fog_off(), Tier::Standard)?,
+        render_tier(fog_off(), Tier::High)?
+    );
     Ok(())
 }
 

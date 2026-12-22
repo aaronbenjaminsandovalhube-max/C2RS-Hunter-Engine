@@ -12253,6 +12253,10 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   The figures are the exception: `rt::figures_look` gives the other hunters (their shading, blob shadows and
   place in the water's mirror) and the local legs (placement, winding and culling) to Overhauled graphics alone.
   In single player the figures are the local legs, which keep the day cycle requirement.
+- **Tone map and dither at Standard and High.** The composite's filmic tone map and its output dither run only at
+  the Standard and High tiers (`rt::Tier::tone_map`, the composite's `height.z`); Low keeps the frame's own colours.
+  The contact-shadow, fog and sharpening steps keep their tier rules. The tier test compares Standard with High on a
+  clear frame, since both share the tone map.
 - **Rename.** The setting "Water reflections" is "Pretty water", saved as `pretty_water`. `modern_reflections` is read
   when the new key is absent. The default (off) is unchanged.
 - **Check.** 72 `area` views (4 original maps, 3 cameras, 6 option sets by day, dusk and night) against the commit

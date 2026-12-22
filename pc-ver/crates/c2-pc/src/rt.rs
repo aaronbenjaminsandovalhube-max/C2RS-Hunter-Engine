@@ -89,6 +89,12 @@ impl Tier {
         self != Self::Low
     }
 
+    /// The composite's filmic tone map and output dither: Standard and High.
+    /// Low keeps the frame's own colours.
+    pub fn tone_map(self) -> bool {
+        self != Self::Low
+    }
+
     /// The fog's integration: 0 the phase 2 look, 1 height fog in closed
     /// form, otherwise the steps marched through the noise.
     pub fn fog_steps(self) -> u32 {
@@ -215,6 +221,7 @@ mod tests {
         assert_eq!(Tier::Low.contact_steps(), 0);
         assert_eq!(Tier::Low.ao_samples(), 0);
         assert!(!Tier::Low.shafts_in_fog() && Tier::Standard.shafts_in_fog());
+        assert!(!Tier::Low.tone_map() && Tier::Standard.tone_map() && Tier::High.tone_map());
         assert!(Tier::High.pcss().filter_taps > Tier::Standard.pcss().filter_taps);
         assert!(Tier::High.contact_steps() > Tier::Standard.contact_steps());
         assert!(Tier::High.ao_samples() > Tier::Standard.ao_samples());

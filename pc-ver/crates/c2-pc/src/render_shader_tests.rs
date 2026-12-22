@@ -7,8 +7,8 @@ use super::shadow::SHADOW_WGSL;
 use super::terrain::TERRAIN_WGSL;
 use super::*;
 
-/// Every source `shader()` builds, by label.
-fn world_shaders() -> [(&'static str, String); 6] {
+/// Every source `shader()` builds, and the composite's, by label.
+fn world_shaders() -> [(&'static str, String); 7] {
     [
         ("shadows", shader_source(SHADOW_WGSL)),
         (
@@ -21,6 +21,10 @@ fn world_shaders() -> [(&'static str, String); 6] {
         (
             "particles",
             shader_source(include_str!("shaders/particles.wgsl")),
+        ),
+        (
+            "rt composite",
+            include_str!("shaders/rt_composite.wgsl").into(),
         ),
     ]
 }

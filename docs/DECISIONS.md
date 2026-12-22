@@ -12227,3 +12227,5 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   comparison samples keep the depth binding. One shader serves every backend, with no GL variant. Vulkan frames of
   the shadow test scene are byte-identical before and after.
 - `world_shaders_translate_to_glsl` translates every world shader to GLSL without a GPU.
+- The Overhauled graphics composite reads the frame's depth the same way, so a forced run on GL can build it; the
+  translation test covers its shader too.

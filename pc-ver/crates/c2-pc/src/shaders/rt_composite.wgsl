@@ -42,7 +42,9 @@ struct Params {
 }
 
 @group(0) @binding(0) var scene: texture_2d<f32>;
-@group(0) @binding(1) var depth: texture_depth_2d;
+// The frame's depth, bound as float: GLSL has no `textureLoad` from a depth
+// texture.
+@group(0) @binding(1) var depth: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> p: Params;
 
 const STEPS: i32 = 24;
@@ -227,7 +229,7 @@ fn depth_step(spx: vec2<i32>, dims: vec2<f32>, range: f32) -> f32 {
     for (var k = 0; k < 4; k++) {
         let o = offs[k];
         let n = clamp(spx + o, vec2<i32>(0), top);
-        let d = textureLoad(depth, n, 0);
+        let d = textureLoad(depth, n, 0).r;
         if d >= 0.99999 {
             return 1.0e9;
         }
@@ -244,10 +246,10 @@ fn surface_normal(world: vec3<f32>, spx: vec2<i32>, dims: vec2<f32>, dist: f32) 
     let p_r = clamp(spx + vec2<i32>(1, 0), vec2<i32>(0), top);
     let p_u = clamp(spx + vec2<i32>(0, -1), vec2<i32>(0), top);
     let p_d = clamp(spx + vec2<i32>(0, 1), vec2<i32>(0), top);
-    let z_l = textureLoad(depth, p_l, 0);
-    let z_r = textureLoad(depth, p_r, 0);
-    let z_u = textureLoad(depth, p_u, 0);
-    let z_d = textureLoad(depth, p_d, 0);
+    let z_l = textureLoad(depth, p_l, 0).r;
+    let z_r = textureLoad(depth, p_r, 0).r;
+    let z_u = textureLoad(depth, p_u, 0).r;
+    let z_d = textureLoad(depth, p_d, 0).r;
 
     var dx = vec3<f32>(0.0);
     var has_x = false;
@@ -330,7 +332,7 @@ fn ambient_occlusion(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
         let rad = sqrt(f) * r_px;
         let off = vec2<f32>(cos(angle), sin(angle)) * rad;
         let spx = clamp(vec2<i32>(px + off), vec2<i32>(0), top);
-        let sz = textureLoad(depth, spx, 0);
+        let sz = textureLoad(depth, spx, 0).r;
         if sz >= 0.99999 {
             continue;
         }
@@ -414,7 +416,7 @@ fn contact_shadow(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
             continue;
         }
         let spx = vec2<i32>(uv * dims);
-        let d = textureLoad(depth, spx, 0);
+        let d = textureLoad(depth, spx, 0).r;
         if d >= 0.99999 {
             continue;
         }
@@ -461,7 +463,7 @@ fn light_at(uv: vec2<f32>, dims: vec2<f32>) -> f32 {
         return 0.0;
     }
     let px = vec2<i32>(uv * dims);
-    if textureLoad(depth, px, 0) < 0.99999 {
+    if textureLoad(depth, px, 0).r < 0.99999 {
         return 0.0;
     }
     let c = textureLoad(scene, px, 0).rgb;
@@ -499,10 +501,10 @@ fn apply_cas(composited: vec3<f32>, raw_c: vec3<f32>, px: vec2<i32>, dims: vec2<
     let p_w = clamp(px + vec2<i32>(-1, 0), vec2<i32>(0), top);
     let p_e = clamp(px + vec2<i32>(1, 0), vec2<i32>(0), top);
 
-    let sky_edge = textureLoad(depth, p_n, 0) >= 0.99999
-        || textureLoad(depth, p_s, 0) >= 0.99999
-        || textureLoad(depth, p_w, 0) >= 0.99999
-        || textureLoad(depth, p_e, 0) >= 0.99999;
+    let sky_edge = textureLoad(depth, p_n, 0).r >= 0.99999
+        || textureLoad(depth, p_s, 0).r >= 0.99999
+        || textureLoad(depth, p_w, 0).r >= 0.99999
+        || textureLoad(depth, p_e, 0).r >= 0.99999;
     if sky_edge {
         return clamp(composited, vec3<f32>(0.0), vec3<f32>(1.0));
     }
@@ -534,7 +536,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let raw_c = textureLoad(scene, px, 0);
     var c = raw_c;
     let dims0 = vec2<f32>(textureDimensions(scene));
-    let z = textureLoad(depth, px, 0);
+    let z = textureLoad(depth, px, 0).r;
     // How much fog lies over this pixel, for the rays.
     var fog_share = 0.0;
     if z < 0.99999 && (p.cfg.w > 0.5 || p.cfg.x > 0.5) {

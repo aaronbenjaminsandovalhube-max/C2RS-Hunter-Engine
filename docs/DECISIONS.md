@@ -12310,3 +12310,15 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   before f082796e: at most 242 of 921,600 pixels differ, by at most 9 of 255. Repeated runs of one build differ in
   the same way (up to 89 pixels, 9 of 255); over eight runs of each build in seven views, the closest pair of the
   two builds was identical in five views, 1 and 5 pixels apart by one step in the others.
+
+## 2026-12-22 - Fix missing for APK-built base games (round 1)
+
+- **Assigned APK.** A successful "Build from my APK..." assigns that APK: its path and size are saved with the
+  first-run sources.
+- **Search first.** An APK base whose remembered folder holds no game is looked for in `apk-base/` by the hash in
+  `from-apk.txt`. Folders the player chose are otherwise left as chosen.
+- **Ask, then rebuild.** Nothing is built before approval, and only the APK whose hash the base records is used.
+- **Target.** The folder the instance remembered, only if it is absent or empty; otherwise it is left untouched and a
+  new folder in `apk-base/` is used (the job log says so).
+- **Later.** Add-ons are round 2; the converter-version stamp is added before it. A single file missing inside a
+  game folder is not detected yet.

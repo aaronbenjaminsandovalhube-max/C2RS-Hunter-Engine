@@ -74,7 +74,10 @@ shared) are above the boxes. **Settings** is the only other tab.
   **Weapon hands...** (the instance's weapon hands editor: choose which parts of each gun are the
   hunter's arms; the editor's **Save** keeps the changed guns in the instance, and the instance's Save keeps it) and **Delete**. **Fix missing** looks through the mod and add-on folders set in
   Settings and keeps what it finds. It reports separately what is still missing, no game folder, a
-  base game that can't be checked and one that differs.
+  base game that can't be checked and one that differs. For an
+  instance on a game built from your APK whose folder is gone, it looks among the games already built
+  from APKs, then asks before building it again from the APK you last built from or set in Settings (into
+  the old folder only if that is absent or empty), or for a folder.
 - **+ Other game** (above the boxes) keeps any other game on the home screen, like
   Steam's "Add a Non-Steam Game": the original Carnivores releases, a Modder's Edition `.exe` or
   anything else. Choose its **Program** (a `.exe` on Windows, an executable file on Linux), typed or

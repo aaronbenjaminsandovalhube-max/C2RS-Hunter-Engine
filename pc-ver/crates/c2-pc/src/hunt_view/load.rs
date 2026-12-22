@@ -133,10 +133,11 @@ impl HuntView {
             .and_then(|s| c2_formats::mee::area_of(&s.to_string_lossy()));
         crate::species_play::play_identity(&huntdat, &mut species, area_no);
         #[cfg(feature = "multiplayer")]
-        let mp_figures = session
-            .is_some()
-            .then(|| crate::net::hunter_figures::HunterFigures::load(&huntdat, &res))
-            .flatten();
+        let mp_figures = if session.is_some() {
+            crate::net::hunter_figures::HunterFigures::load(&huntdat, &res)
+        } else {
+            crate::net::hunter_figures::HunterFigures::load_local_legs(&huntdat, &res)
+        };
         let menu = crate::menu::menu_data(&huntdat)?;
         c2_core::game::price_species(&mut species, &menu);
         if setup.survival.is_some() {
@@ -331,6 +332,8 @@ impl HuntView {
             #[cfg(feature = "multiplayer")]
             chat_input: String::new(),
             debug_hud: false,
+            #[cfg(feature = "multiplayer")]
+            debug_rig_gizmo: false,
             perf_step_ms: 0.0,
             perf_net_ms: 0.0,
             perf_draw_ms: 0.0,

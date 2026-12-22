@@ -249,10 +249,18 @@ impl HuntView {
             return;
         }
         let (dinos, hunt, tints) = (&mut self.dinos, &self.hunt, &self.look.tints);
+        #[cfg(feature = "multiplayer")]
+        let (observer, mp_figures) = (self.observer.as_ref(), &mut self.mp_figures);
+        #[cfg(feature = "multiplayer")]
+        let figure_range = crate::net::hunter_figures::figure_range(self.view.radius);
+        #[cfg(feature = "multiplayer")]
+        let sun_pos = self.view.sun_pos();
         let eye = self.view.cam.pos.to_array();
         let max = self.view.radius as f32 * c2_core::CELL;
         self.view
-            .draw_reflection(gpu, screen, &mut |gpu, pass, globals, frustum, _| {
+            .draw_reflection(gpu, screen, &mut |gpu, pass, globals, frustum, area| {
+                #[cfg(not(feature = "multiplayer"))]
+                let _ = area;
                 // The mirrored eye is straight under the camera: the same
                 // reach on the ground plane.
                 let seen = crate::dinos::Seen {
@@ -265,6 +273,31 @@ impl HuntView {
                 // No shadows: they lie on ground the mirror cuts away
                 // or hides under water.
                 dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen, None);
+                #[cfg(feature = "multiplayer")]
+                if let Some((obs, f)) = observer.zip(mp_figures.as_mut()) {
+                    f.set_range(figure_range);
+                    let refs = obs
+                        .hunter()
+                        .map(|h| h.weapon_refs())
+                        .or_else(|| obs.host().map(|h| h.weapon_refs()))
+                        .unwrap_or(&[]);
+                    f.draw(
+                        gpu,
+                        pass,
+                        globals,
+                        obs.remote_hunters(),
+                        refs,
+                        eye,
+                        frustum,
+                        crate::net::hunter_figures::HunterDrawEnv {
+                            area: Some(area),
+                            sun_pos: Some(sun_pos),
+                            blob_shadows: false,
+                            shadow_max: max,
+                            update_state: false,
+                        },
+                    );
+                }
             });
     }
 
@@ -275,10 +308,16 @@ impl HuntView {
             return;
         }
         let (dinos, hunt, tints) = (&mut self.dinos, &self.hunt, &self.look.tints);
+        #[cfg(feature = "multiplayer")]
+        let (observer, mp_figures) = (self.observer.as_ref(), &mut self.mp_figures);
+        #[cfg(feature = "multiplayer")]
+        let figure_range = crate::net::hunter_figures::figure_range(self.view.radius);
         let eye = self.view.cam.pos.to_array();
         let max = self.view.radius as f32 * c2_core::CELL;
         self.view
-            .draw_shadow_maps(gpu, &mut |gpu, pass, globals, frustum, _| {
+            .draw_shadow_maps(gpu, &mut |gpu, pass, globals, frustum, area| {
+                #[cfg(not(feature = "multiplayer"))]
+                let _ = area;
                 let seen = crate::dinos::Seen {
                     eye,
                     max,
@@ -287,6 +326,31 @@ impl HuntView {
                     tints,
                 };
                 dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen, None);
+                #[cfg(feature = "multiplayer")]
+                if let Some((obs, f)) = observer.zip(mp_figures.as_mut()) {
+                    f.set_range(figure_range);
+                    let refs = obs
+                        .hunter()
+                        .map(|h| h.weapon_refs())
+                        .or_else(|| obs.host().map(|h| h.weapon_refs()))
+                        .unwrap_or(&[]);
+                    f.draw(
+                        gpu,
+                        pass,
+                        globals,
+                        obs.remote_hunters(),
+                        refs,
+                        eye,
+                        frustum,
+                        crate::net::hunter_figures::HunterDrawEnv {
+                            area: Some(area),
+                            sun_pos: None,
+                            blob_shadows: false,
+                            shadow_max: max,
+                            update_state: false,
+                        },
+                    );
+                }
             });
     }
 
@@ -295,6 +359,8 @@ impl HuntView {
     fn draw_world(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, aspect: f32) {
         let p = &self.hunt.player;
         let light = self.view.area().weapon_light(p.x, p.z);
+        #[cfg(feature = "multiplayer")]
+        let sun_pos = self.view.sun_pos();
         let (dinos, weapons, hunt, effects) = (
             &mut self.dinos,
             &mut self.weapons,
@@ -304,11 +370,12 @@ impl HuntView {
         #[cfg(feature = "multiplayer")]
         let figure_range = crate::net::hunter_figures::figure_range(self.view.radius);
         #[cfg(feature = "multiplayer")]
-        let (observer, mp_streaks, mp_shots, mp_figures) = (
+        let (observer, mp_streaks, mp_shots, mp_figures, debug_rig_gizmo) = (
             self.observer.as_ref(),
             &mut self.mp_streaks,
             &self.mp_shots,
             &mut self.mp_figures,
+            self.debug_rig_gizmo,
         );
         let (tints, snow_shown) = (&self.look.tints, self.look.snow_shown);
         // A followed creature's camera: no hands, no gauges.
@@ -332,10 +399,14 @@ impl HuntView {
         let view = self.view.cam.view();
         let max = self.view.radius as f32 * c2_core::CELL;
         // The original's `SHADOWS3D`, from the hunter's save.
-        // RT MODE's shadow maps replace them (docs/DECISIONS.md, RT MODE phase 6).
-        let shadows = crate::dinos::blob_shadows(hunt.room.options.shadows != 0, self.view.rt_sky);
-        // The player's own legs, looking down on foot (multiplayer only:
-        // the figure's rig lives there).
+        // RT MODE's shadow maps replace them only when the dynamic day cycle
+        // is actually running them (docs/DECISIONS.md, RT MODE phase 6).
+        let shadows = crate::dinos::blob_shadows(
+            hunt.room.options.shadows != 0,
+            self.view.rt_shadows_active(),
+        );
+        // The player's own legs, looking down on foot in both single player
+        // and multiplayer (when built with the `multiplayer` feature that provides the rig).
         #[cfg(feature = "multiplayer")]
         let legs_shown = first_person
             && hunt.death.is_none()
@@ -362,11 +433,38 @@ impl HuntView {
                     outline: &outline,
                     tints,
                 };
-                let shadows = shadows.then_some(crate::dinos::Shadows {
+                let shadow_opt = shadows.then_some(crate::dinos::Shadows {
                     area,
                     tranq: hunt.opts.tranq,
                 });
-                dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen, shadows);
+                dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen, shadow_opt);
+                #[cfg(feature = "multiplayer")]
+                let drawn_hunters = observer.map_or_else(Vec::new, |obs| {
+                    mp_figures.as_mut().map_or_else(Vec::new, |f| {
+                        f.set_range(figure_range);
+                        let refs = obs
+                            .hunter()
+                            .map(|h| h.weapon_refs())
+                            .or_else(|| obs.host().map(|h| h.weapon_refs()))
+                            .unwrap_or(&[]);
+                        f.draw(
+                            gpu,
+                            pass,
+                            globals,
+                            obs.remote_hunters(),
+                            refs,
+                            eye,
+                            frustum,
+                            crate::net::hunter_figures::HunterDrawEnv {
+                                area: Some(area),
+                                sun_pos: Some(sun_pos),
+                                blob_shadows: shadows,
+                                shadow_max: max,
+                                update_state: true,
+                            },
+                        )
+                    })
+                });
                 effects.draw(gpu, pass, globals, &hunt.effects, snow_shown);
                 weapons.draw_rounds(gpu, pass, globals, hunt);
                 if let Some(g) = gauges.as_mut() {
@@ -392,6 +490,7 @@ impl HuntView {
                                 player: &hunt.player,
                                 feet,
                                 beta: hunt.camera().2,
+                                area: Some(area),
                             },
                         );
                     }
@@ -402,26 +501,22 @@ impl HuntView {
                 #[cfg(feature = "multiplayer")]
                 if let Some(obs) = observer {
                     // Hunters drawn as the model keep no marker.
-                    let drawn = mp_figures.as_mut().map_or_else(Vec::new, |f| {
-                        f.set_range(figure_range);
-                        let refs = obs
-                            .hunter()
-                            .map(|h| h.weapon_refs())
-                            .or_else(|| obs.host().map(|h| h.weapon_refs()))
-                            .unwrap_or(&[]);
-                        f.draw(gpu, pass, globals, obs.remote_hunters(), refs, eye, frustum)
-                    });
-                    let hunter_streaks = if drawn.is_empty() {
+                    let mut hunter_streaks = if drawn_hunters.is_empty() {
                         build_remote_hunter_streaks(obs.remote_hunters())
                     } else {
                         let rest: Vec<_> = obs
                             .remote_hunters()
                             .iter()
-                            .filter(|h| !drawn.contains(&h.player))
+                            .filter(|h| !drawn_hunters.contains(&h.player))
                             .cloned()
                             .collect();
                         build_remote_hunter_streaks(&rest)
                     };
+                    if debug_rig_gizmo {
+                        if let Some(f) = mp_figures.as_ref() {
+                            hunter_streaks.extend(f.debug_gizmo_streaks());
+                        }
+                    }
                     let shot_streaks = build_remote_shot_streaks(mp_shots);
                     if !hunter_streaks.is_empty() || !shot_streaks.is_empty() {
                         let streaks = mp_streaks.get_or_insert_with(|| {
@@ -784,11 +879,20 @@ impl HuntView {
             ) {
                 continue;
             }
-            let head_y = match rh.stance {
-                c2_multiplayer::hnet_proto::types::Stance::Crouch => 135.0,
-                _ => 205.0,
+            let world = if let Some(head) = self
+                .mp_figures
+                .as_ref()
+                .and_then(|f| f.head_world(rh.player))
+            {
+                // Anchor above posed CarBone_3 cranium world position.
+                glam::Vec4::new(head[0], head[1] + 28.0, head[2], 1.0)
+            } else {
+                let head_y = match rh.stance {
+                    c2_multiplayer::hnet_proto::types::Stance::Crouch => 135.0,
+                    _ => 205.0,
+                };
+                glam::Vec4::new(rh.pos[0], rh.pos[1] + head_y, rh.pos[2], 1.0)
             };
-            let world = glam::Vec4::new(rh.pos[0], rh.pos[1] + head_y, rh.pos[2], 1.0);
             let clip = vp * world;
             if clip.w <= 0.1 {
                 continue;

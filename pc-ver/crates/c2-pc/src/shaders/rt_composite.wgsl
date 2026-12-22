@@ -35,7 +35,7 @@ struct Params {
     to_light: vec3<f32>,
     contact: f32,
     // x: contact steps, y: fog steps (0 the plain fog, 1 closed form), z:
-    // rays grow with the fog.
+    // rays grow with the fog, w: SSAO sample count (0 off).
     cfg: vec4<f32>,
     // x: the height fog's floor (world y), y: its scale height.
     height: vec4<f32>,
@@ -45,21 +45,59 @@ struct Params {
 @group(0) @binding(1) var depth: texture_depth_2d;
 @group(0) @binding(2) var<uniform> p: Params;
 
-const STEPS: i32 = 48;
+const STEPS: i32 = 24;
 const DENSITY: f32 = 0.95;
-const DECAY: f32 = 0.97;
-const THRESHOLD: f32 = 0.4;
+// Matches 0.97^48 over 24 steps: 0.97^2 = 0.9409.
+const DECAY: f32 = 0.9409;
+const THRESHOLD: f32 = 0.55;
 const TINT: vec3<f32> = vec3<f32>(1.0, 0.88, 0.62);
+// Soft-knee compression and additive cap for god rays so bright skyboxes keep
+// visible shafts without blowing out to white.
+const RAYS_COMPRESS: f32 = 1.5;
+const RAYS_MAX_ADD: f32 = 0.38;
 
 // How far a contact shadow reaches toward the light, world units, and how
 // thick a hidden surface may be before the ray passes behind it.
 const CONTACT_LEN: f32 = 200.0;
 const CONTACT_THICK: f32 = 90.0;
+// One terrain cell in world units (matches c2_core::CELL).
+const CELL_SIZE: f32 = 256.0;
+// Contact shadows fade out cleanly past ~20-25 cells so distant shallow-angle
+// terrain does not suffer grazing depth-buffer misfires.
+const CONTACT_FADE_NEAR: f32 = 8.0 * CELL_SIZE;
+const CONTACT_FADE_FAR: f32 = 22.0 * CELL_SIZE;
+// Extra depth-bias and thickness tolerance on shallow/grazing slopes.
+const CONTACT_SLOPE_BIAS: f32 = 28.0;
+const CONTACT_SLOPE_THICK: f32 = 75.0;
+
+// Depth-based screen-space ambient occlusion: world-space radius of contact
+// creases (boots, dino feet, rocks, tree bases), cosine bias to ignore shallow
+// terrain-triangle creases, strength multiplier, and darkening cap.
+const AO_RADIUS: f32 = 110.0;
+const AO_BIAS: f32 = 0.40;
+const AO_STRENGTH: f32 = 1.15;
+const AO_MAX: f32 = 0.30;
+const TWO_PI: f32 = 6.2831853;
+const GOLDEN_ANGLE: f32 = 2.3999632;
+
+// Subtle filmic tone mapping (Narkowicz 2015 ACES approximation blended with
+// a soft-shouldered base to preserve SDR midtone/shadow contrast and cloud
+// highlight detail) and 5-tap CAS.
+const FILMIC_STRENGTH: f32 = 0.55;
+const FILMIC_SHOULDER: f32 = 0.70;
+const CAS_SHARPNESS: f32 = 0.25;
+const CAS_MAX_DELTA: f32 = 0.08;
 
 const DUST_RGB: vec3<f32> = vec3<f32>(0.78, 0.64, 0.45);
 
 fn hash(p: vec2<f32>) -> f32 {
     return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453);
+}
+
+// Interleaved gradient noise (Jimenez 2014): low-discrepancy screen-space
+// dither in [0, 1) to hide banding in the shorter god-ray march.
+fn ign(px: vec2<f32>) -> f32 {
+    return fract(52.9829189 * fract(dot(px, vec2<f32>(0.06711056, 0.00583715))));
 }
 
 fn value_noise(p: vec2<f32>) -> f32 {
@@ -93,9 +131,22 @@ fn fog_scatter(dir: vec3<f32>) -> vec3<f32> {
     return min(p.fog_rgb + TINT * (0.15 + 0.85 * lobe) * p.sun_gain * 0.5, vec3<f32>(1.0));
 }
 
+// Soft upper-boundary feather for height fog: modulates the ceiling with
+// subtle low-frequency world-space noise and applies a wide smoothstep falloff
+// so the top of the fog bank dissolves organically when viewed from above.
+fn height_fog_feather(at: vec3<f32>) -> f32 {
+    let scale = max(p.height.y, 1.0);
+    let q = (at.xz + vec2<f32>(120.0, 45.0) * p.time) / max(p.reach * 0.65, 512.0);
+    let n = 0.65 * value_noise(q) + 0.35 * value_noise(q * 2.13 + vec2<f32>(11.7, 3.1));
+    let top = p.height.x + scale * (2.6 + (n * 2.0 - 1.0) * 0.85);
+    let fade_w = scale * 2.0;
+    return 1.0 - smoothstep(top - fade_w * 0.5, top + fade_w * 0.5, at.y);
+}
+
 // The fog's thickness at `at`: the drifting noise, thinning with height.
 fn fog_sigma(at: vec3<f32>) -> f32 {
-    let up = exp(clamp(-(at.y - p.height.x) / p.height.y, -6.0, 0.0));
+    let scale = max(p.height.y, 1.0);
+    let up = exp(clamp(-(at.y - p.height.x) / scale, -6.0, 0.0)) * height_fog_feather(at);
     return p.fog * (0.35 + 1.1 * haze(at.xz, vec2<f32>(380.0, 140.0))) * up / max(p.reach * 0.35, 1.0);
 }
 
@@ -107,15 +158,18 @@ fn fog_over(c: vec3<f32>, dir: vec3<f32>, dist: f32, world: vec3<f32>, px: vec2<
     let steps = i32(p.cfg.y);
     var k: f32;
     if steps <= 1 {
-        let a = dir.y / p.height.y;
-        let base = exp(clamp(-(p.eye.y - p.height.x) / p.height.y, -6.0, 0.0));
+        let scale = max(p.height.y, 1.0);
+        let a = dir.y / scale;
+        let base = exp(clamp(-(p.eye.y - p.height.x) / scale, -6.0, 0.0));
         var along = dist;
         if abs(a) > 1.0e-5 {
             // Never thicker than level fog: the water draws no depth, so a ray
             // may end on the lake bed far below the floor.
             along = min((1.0 - exp(-a * dist)) / a, dist);
         }
-        let tau = p.fog * (0.35 + 1.1 * haze(world.xz, vec2<f32>(380.0, 140.0))) * base * along / max(p.reach * 0.35, 1.0);
+        let above = smoothstep(p.height.x, p.height.x + scale, p.eye.y);
+        let top_fade = mix(1.0, height_fog_feather(world), above);
+        let tau = p.fog * (0.35 + 1.1 * haze(world.xz, vec2<f32>(380.0, 140.0))) * base * along * top_fade / max(p.reach * 0.35, 1.0);
         k = 1.0 - exp(-tau);
     } else {
         let dt = dist / f32(steps);
@@ -151,6 +205,7 @@ fn weathered(c: vec3<f32>, px: vec2<f32>, dims: vec2<f32>, z: f32) -> vec4<f32> 
         } else {
             let k = clamp(p.fog * near * (0.35 + 1.1 * haze(world.xz, vec2<f32>(380.0, 140.0))), 0.0, 0.9);
             out = mix(out, p.fog_rgb, k);
+            share = k;
         }
     }
     if p.dust > 0.0 {
@@ -181,26 +236,171 @@ fn depth_step(spx: vec2<i32>, dims: vec2<f32>, range: f32) -> f32 {
     return widest;
 }
 
+// Reconstruct a view-facing world-space surface normal from depth using the
+// closest neighbor on each axis to avoid bleeding across silhouettes.
+fn surface_normal(world: vec3<f32>, spx: vec2<i32>, dims: vec2<f32>, dist: f32) -> vec3<f32> {
+    let top = vec2<i32>(dims) - vec2<i32>(1);
+    let p_l = clamp(spx + vec2<i32>(-1, 0), vec2<i32>(0), top);
+    let p_r = clamp(spx + vec2<i32>(1, 0), vec2<i32>(0), top);
+    let p_u = clamp(spx + vec2<i32>(0, -1), vec2<i32>(0), top);
+    let p_d = clamp(spx + vec2<i32>(0, 1), vec2<i32>(0), top);
+    let z_l = textureLoad(depth, p_l, 0);
+    let z_r = textureLoad(depth, p_r, 0);
+    let z_u = textureLoad(depth, p_u, 0);
+    let z_d = textureLoad(depth, p_d, 0);
+
+    var dx = vec3<f32>(0.0);
+    var has_x = false;
+    let w_l = world_at(vec2<f32>(p_l) + 0.5, dims, z_l);
+    let w_r = world_at(vec2<f32>(p_r) + 0.5, dims, z_r);
+    let dl_ok = z_l < 0.99999;
+    let dr_ok = z_r < 0.99999;
+    if dl_ok && dr_ok {
+        let dl = abs(length(w_l - p.eye) - dist);
+        let dr = abs(length(w_r - p.eye) - dist);
+        dx = select(w_r - world, world - w_l, dl < dr);
+        has_x = true;
+    } else if dr_ok {
+        dx = w_r - world;
+        has_x = true;
+    } else if dl_ok {
+        dx = world - w_l;
+        has_x = true;
+    }
+
+    var dy = vec3<f32>(0.0);
+    var has_y = false;
+    let w_u = world_at(vec2<f32>(p_u) + 0.5, dims, z_u);
+    let w_d = world_at(vec2<f32>(p_d) + 0.5, dims, z_d);
+    let du_ok = z_u < 0.99999;
+    let dd_ok = z_d < 0.99999;
+    if du_ok && dd_ok {
+        let du = abs(length(w_u - p.eye) - dist);
+        let dd = abs(length(w_d - p.eye) - dist);
+        dy = select(w_d - world, world - w_u, du < dd);
+        has_y = true;
+    } else if dd_ok {
+        dy = w_d - world;
+        has_y = true;
+    } else if du_ok {
+        dy = world - w_u;
+        has_y = true;
+    }
+
+    if !has_x || !has_y {
+        return vec3<f32>(0.0);
+    }
+    let raw = cross(dy, dx);
+    let len = length(raw);
+    if len < 1.0e-5 {
+        return vec3<f32>(0.0);
+    }
+    var n = raw / len;
+    if dot(n, p.eye - world) < 0.0 {
+        n = -n;
+    }
+    return n;
+}
+
+// Lightweight depth-based SSAO (0..AO_MAX) using a golden-angle disc rotated
+// by IGN dithering. Darkens contact creases regardless of direct sun light,
+// with smooth distance range falloff to prevent halos across silhouettes.
+fn ambient_occlusion(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
+    let samples = i32(p.cfg.w);
+    if samples <= 0 {
+        return 0.0;
+    }
+    let dist = length(world - p.eye);
+    let fade = 1.0 - smoothstep(0.08 * p.reach, 0.30 * p.reach, dist);
+    if fade <= 0.0 {
+        return 0.0;
+    }
+    let n = surface_normal(world, vec2<i32>(px), dims, dist);
+    if dot(n, n) < 0.5 {
+        return 0.0;
+    }
+    let top = vec2<i32>(dims) - vec2<i32>(1);
+    // camera::projection has vertical half-angle tangent 0.6 (1 / 1.2 ≈ 0.8333).
+    let r_px = clamp(AO_RADIUS / max(dist, 16.0) * (dims.y * 0.833333), 3.0, 28.0);
+    let rot = ign(px) * TWO_PI;
+    var occ = 0.0;
+    for (var i = 0; i < samples; i++) {
+        let f = (f32(i) + 0.5) / f32(samples);
+        let angle = rot + f32(i) * GOLDEN_ANGLE;
+        let rad = sqrt(f) * r_px;
+        let off = vec2<f32>(cos(angle), sin(angle)) * rad;
+        let spx = clamp(vec2<i32>(px + off), vec2<i32>(0), top);
+        let sz = textureLoad(depth, spx, 0);
+        if sz >= 0.99999 {
+            continue;
+        }
+        let sw = world_at(vec2<f32>(spx) + 0.5, dims, sz);
+        let v = sw - world;
+        let v_len = length(v);
+        if v_len < 1.0e-3 {
+            continue;
+        }
+        let n_dot_v = dot(n, v / v_len);
+        // Smooth angle threshold suppresses shallow terrain quad seams and
+        // camera-move jitter while still grounding vertical contact corners.
+        let angle_occ = smoothstep(AO_BIAS, 1.0, n_dot_v);
+        let range_w = 1.0 - smoothstep(AO_RADIUS * 0.35, AO_RADIUS * 1.8, v_len);
+        occ += angle_occ * range_w;
+    }
+    return clamp((occ / f32(samples)) * AO_STRENGTH, 0.0, AO_MAX) * fade;
+}
+
+// Attenuation multiplier [0, 1] for screen-space shadows (SSAO and contact
+// shadows) so they do not punch dark dashes through thick fog or baked
+// distance haze (including fog-zone maps where `p.fog` is scaled down).
+fn shadow_fog_atten(world: vec3<f32>, dist: f32) -> f32 {
+    let fog_len = max(p.reach * 0.35, 1.0);
+    let near = 1.0 - exp(-dist / fog_len);
+    var thick = 0.0;
+    if p.fog > 0.0 {
+        let up = exp(clamp(-(world.y - p.height.x) / max(p.height.y, 1.0), -6.0, 0.0));
+        // Weight above raw `p.fog` because fog-zone maps scale `p.fog` down
+        // while terrain/models already have heavy fog baked in before this pass.
+        thick = max(thick, clamp(p.fog * 2.0 * near * up, 0.0, 1.0));
+    }
+    if p.dust > 0.0 {
+        thick = max(thick, clamp(p.dust * 1.5 * near, 0.0, 1.0));
+    }
+    let dist_fog = smoothstep(0.15 * p.reach, 0.50 * p.reach, dist);
+    let combined = max(thick, dist_fog);
+    return 1.0 - smoothstep(0.15, 0.70, combined);
+}
+
 // How much of the sun's (or the moon's) light a short march from `world`
 // toward it finds hidden behind what the frame shows: small things the
 // cascades miss. 0..1, fading with distance from the eye.
 fn contact_shadow(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
     let steps = i32(p.cfg.x);
     let dist = length(world - p.eye);
-    let fade = 1.0 - smoothstep(0.1 * p.reach, 0.35 * p.reach, dist);
+    let fade_near = min(0.1 * p.reach, CONTACT_FADE_NEAR);
+    let fade_far = min(0.35 * p.reach, CONTACT_FADE_FAR);
+    let fade = 1.0 - smoothstep(fade_near, max(fade_far, fade_near + 1.0), dist);
     if fade <= 0.0 {
         return 0.0;
     }
-    let jitter = hash(px + 0.5);
-    let slack = 6.0 + dist * 0.012;
     // Along a silhouette (a bank, a bed's edge seen through the water, which
     // writes no depth) the march reads the wrong surface and the result
     // flickers as the view moves: fade it out over a depth jump.
+    let spx0 = vec2<i32>(px);
     let edge = 0.02 * dist + 24.0;
-    let own = 1.0 - smoothstep(edge, 2.0 * edge, depth_step(vec2<i32>(px), dims, dist));
+    let own = 1.0 - smoothstep(edge, 2.0 * edge, depth_step(spx0, dims, dist));
     if own <= 0.0 {
         return 0.0;
     }
+    // Increase depth-bias and thickness tolerance on shallow/grazing slopes to
+    // suppress distant terrain self-occlusion dashes.
+    let n = surface_normal(world, spx0, dims, dist);
+    let view_dir = (p.eye - world) / max(dist, 1.0e-4);
+    let ndotv = select(0.0, max(dot(n, view_dir), 0.0), dot(n, n) >= 0.5);
+    let grazing = 1.0 - smoothstep(0.08, 0.35, ndotv);
+    let jitter = hash(px + 0.5);
+    let slack = 6.0 + dist * 0.015 + grazing * CONTACT_SLOPE_BIAS;
+    let thick = CONTACT_THICK + grazing * CONTACT_SLOPE_THICK;
     var hit = 0.0;
     for (var k = 0; k < steps; k++) {
         let t = (f32(k) + 0.25 + 0.5 * jitter) / f32(steps);
@@ -220,7 +420,7 @@ fn contact_shadow(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
         }
         let seen = world_at(vec2<f32>(spx) + 0.5, dims, d);
         let behind = length(at - p.eye) - length(seen - p.eye);
-        if behind > slack && behind < slack + CONTACT_THICK {
+        if behind > slack && behind < slack + thick {
             // An occluder's own edge is as unreliable as the pixel's.
             let r = length(seen - p.eye);
             let solid = 1.0 - smoothstep(edge, 2.0 * edge, depth_step(spx, dims, r));
@@ -269,17 +469,87 @@ fn light_at(uv: vec2<f32>, dims: vec2<f32>) -> f32 {
     return max(luma - THRESHOLD, 0.0) / (1.0 - THRESHOLD);
 }
 
+// Narkowicz 2015 ACES filmic approximation, blended with a C1-continuous
+// soft-shouldered base so highlights roll off smoothly and bright clouds
+// retain detail without crushing shadows or washing out the palette.
+fn filmic_tonemap(c: vec3<f32>) -> vec3<f32> {
+    let x = max(c, vec3<f32>(0.0));
+    let mapped = (x * (2.51 * x + 0.03)) / max(x * (2.43 * x + 0.59) + 0.14, vec3<f32>(1.0e-5));
+    let over = max(x - vec3<f32>(FILMIC_SHOULDER), vec3<f32>(0.0));
+    let room = 1.0 - FILMIC_SHOULDER;
+    let soft_base = min(x, vec3<f32>(FILMIC_SHOULDER)) + over / (vec3<f32>(1.0) + over / room);
+    return mix(
+        clamp(soft_base, vec3<f32>(0.0), vec3<f32>(1.0)),
+        clamp(mapped, vec3<f32>(0.0), vec3<f32>(1.0)),
+        FILMIC_STRENGTH,
+    );
+}
+
+// 5-tap Contrast-Adaptive Sharpening (CAS) residual computed from the bound
+// `scene` texture in filmic-mapped space, then added to the fully composited
+// center pixel. Skipped on sky pixels and across sky silhouettes to avoid
+// sharpening sky gradients or introducing edge halos.
+fn apply_cas(composited: vec3<f32>, raw_c: vec3<f32>, px: vec2<i32>, dims: vec2<f32>, z: f32) -> vec3<f32> {
+    if z >= 0.99999 {
+        return clamp(composited, vec3<f32>(0.0), vec3<f32>(1.0));
+    }
+    let top = max(vec2<i32>(dims) - vec2<i32>(1), vec2<i32>(0));
+    let p_n = clamp(px + vec2<i32>(0, -1), vec2<i32>(0), top);
+    let p_s = clamp(px + vec2<i32>(0, 1), vec2<i32>(0), top);
+    let p_w = clamp(px + vec2<i32>(-1, 0), vec2<i32>(0), top);
+    let p_e = clamp(px + vec2<i32>(1, 0), vec2<i32>(0), top);
+
+    let sky_edge = textureLoad(depth, p_n, 0) >= 0.99999
+        || textureLoad(depth, p_s, 0) >= 0.99999
+        || textureLoad(depth, p_w, 0) >= 0.99999
+        || textureLoad(depth, p_e, 0) >= 0.99999;
+    if sky_edge {
+        return clamp(composited, vec3<f32>(0.0), vec3<f32>(1.0));
+    }
+
+    let cc = filmic_tonemap(raw_c);
+    let a = filmic_tonemap(textureLoad(scene, p_n, 0).rgb);
+    let b = filmic_tonemap(textureLoad(scene, p_w, 0).rgb);
+    let d = filmic_tonemap(textureLoad(scene, p_e, 0).rgb);
+    let e = filmic_tonemap(textureLoad(scene, p_s, 0).rgb);
+
+    let mn = min(min(a, b), min(min(cc, d), e));
+    let mx = max(max(a, b), max(max(cc, d), e));
+    let amp = sqrt(clamp(min(mn, vec3<f32>(1.0) - mx) / max(mx, vec3<f32>(1.0e-5)), vec3<f32>(0.0), vec3<f32>(1.0)));
+
+    let peak = -1.0 / mix(8.0, 5.0, clamp(CAS_SHARPNESS, 0.0, 1.0));
+    let w = amp * peak;
+    let denom = max(vec3<f32>(1.0) + 4.0 * w, vec3<f32>(1.0e-5));
+    let delta = clamp(
+        (w * (a + b + d + e - 4.0 * cc)) / denom,
+        vec3<f32>(-CAS_MAX_DELTA),
+        vec3<f32>(CAS_MAX_DELTA),
+    );
+    return clamp(composited + delta, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let px = vec2<i32>(pos.xy);
-    var c = textureLoad(scene, px, 0);
+    let raw_c = textureLoad(scene, px, 0);
+    var c = raw_c;
     let dims0 = vec2<f32>(textureDimensions(scene));
     let z = textureLoad(depth, px, 0);
     // How much fog lies over this pixel, for the rays.
     var fog_share = 0.0;
-    if p.cfg.x > 0.5 && z < 0.99999 {
-        let k = contact_shadow(world_at(pos.xy, dims0, z), pos.xy, dims0);
-        c = vec4<f32>(c.rgb * (1.0 - p.contact * k), c.a);
+    if z < 0.99999 && (p.cfg.w > 0.5 || p.cfg.x > 0.5) {
+        let world = world_at(pos.xy, dims0, z);
+        let fog_atten = shadow_fog_atten(world, length(world - p.eye));
+        if fog_atten > 0.0 {
+            if p.cfg.w > 0.5 {
+                let ao = ambient_occlusion(world, pos.xy, dims0) * fog_atten;
+                c = vec4<f32>(c.rgb * (1.0 - ao), c.a);
+            }
+            if p.cfg.x > 0.5 {
+                let k = contact_shadow(world, pos.xy, dims0) * fog_atten;
+                c = vec4<f32>(c.rgb * (1.0 - p.contact * k), c.a);
+            }
+        }
     }
     if p.fog > 0.0 || p.dust > 0.0 {
         let w = weathered(c.rgb, pos.xy, dims0, z);
@@ -292,22 +562,34 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     if p.strength > 0.0 {
         let dims = vec2<f32>(textureDimensions(scene));
         let uv = pos.xy / dims;
+        let dither = ign(pos.xy);
         let step = (p.sun - uv) * (DENSITY / f32(STEPS));
-        var at = uv;
-        var weight = 1.0;
+        var at = uv + step * dither;
+        var weight = pow(DECAY, dither);
         var sum = 0.0;
         for (var i = 0; i < STEPS; i++) {
-            at += step;
             sum += light_at(at, dims) * weight;
+            at += step;
             weight *= DECAY;
         }
         // The rays read stronger where the fog lies thick, and the sky's own
         // haze counts for it at the far end.
         var gain = 1.0;
         if p.cfg.z > 0.5 {
-            gain = 0.75 + 1.6 * max(fog_share, select(0.0, 0.2 + 0.6 * p.fog, z >= 0.99999));
+            gain = 0.75 + 1.2 * max(fog_share, select(0.0, 0.2 + 0.6 * p.fog, z >= 0.99999));
         }
-        c = vec4<f32>(c.rgb + TINT * (sum / f32(STEPS)) * p.strength * gain, c.a);
+        // Soft-knee compression with an additive cap and bright-sky attenuation
+        // so shafts stay visible without blowing bright skyboxes out to white.
+        let raw_rays = (sum / f32(STEPS)) * p.strength * gain;
+        let ray_mag = min(raw_rays / (1.0 + raw_rays * RAYS_COMPRESS), RAYS_MAX_ADD);
+        let base_luma = dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114));
+        let glare_atten = mix(1.0, 0.45, smoothstep(0.55, 1.0, base_luma));
+        c = vec4<f32>(c.rgb + TINT * (ray_mag * glare_atten), c.a);
     }
-    return c;
+    let mapped = filmic_tonemap(c.rgb);
+    let sharpened = apply_cas(mapped, raw_c.rgb, px, dims0, z);
+    // Tiny ±0.5/255 IGN dither to eliminate 8-bit banding in sky/sun gradients.
+    let out_dither = (ign(pos.xy) - 0.5) / 255.0;
+    let final_rgb = clamp(sharpened + vec3<f32>(out_dither), vec3<f32>(0.0), vec3<f32>(1.0));
+    return vec4<f32>(final_rgb, c.a);
 }

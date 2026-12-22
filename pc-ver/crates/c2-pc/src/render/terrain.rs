@@ -217,17 +217,32 @@ pub(super) const TERRAIN_WGSL: &str = concat!(
     include_str!("../shaders/terrain.wgsl")
 );
 
+struct ShadowSlot {
+    params: wgpu::Buffer,
+    group: wgpu::BindGroup,
+    instances: wgpu::Buffer,
+    capacity: usize,
+    ground_chunks: u32,
+}
+
 pub struct TerrainRenderer {
     ground: wgpu::RenderPipeline,
+    shadow_ground: wgpu::RenderPipeline,
     water: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
     group: wgpu::BindGroup,
     params: wgpu::Buffer,
+    cells_view: wgpu::TextureView,
+    tex_view: wgpu::TextureView,
+    sampler: wgpu::Sampler,
+    sky_map_view: wgpu::TextureView,
     blocks: Blocks,
     /// Visible chunks (x, y, level, 0): the ground's, then the water's.
     chunks: Vec<[i32; 4]>,
     ground_chunks: u32,
     instances: wgpu::Buffer,
     capacity: usize,
+    shadow: Option<Box<[ShadowSlot; shadow_map::CASCADES]>>,
     /// The mirror the water's shader reads (PC option `modern_reflections`).
     pub reflection: Reflection,
     /// The RSC's waters as uploaded (`water_at` in terrain.wgsl), and the
@@ -323,36 +338,9 @@ impl TerrainRenderer {
                     data_entry(5, DataKind::Uint, wgpu::ShaderStages::VERTEX),
                 ],
             });
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("terrain"),
-            layout: &layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&cells),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&waters),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: params.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::TextureView(&sky_map),
-                },
-            ],
-        });
+        let group = Self::make_group(
+            gpu, &layout, &cells, &waters, &params, &view, &sampler, &sky_map,
+        );
         let pl = pipeline_layout(gpu, "terrain", &[&globals.layout, &layout]);
         let module = shader(gpu, "terrain", TERRAIN_WGSL);
         let buffers = [Some(wgpu::VertexBufferLayout {
@@ -370,6 +358,16 @@ impl TerrainRenderer {
             blend,
         };
         let ground = pipeline(gpu, desc("ground", "vs_ground", "fs_ground", Blend::Opaque));
+        let shadow_ground = shadow_pipeline_with_cull(
+            gpu,
+            "ground shadow",
+            &module,
+            &pl,
+            "vs_ground",
+            None,
+            &buffers,
+            None,
+        );
         let reflection = Reflection::new(gpu);
         let water_pl = pipeline_layout(
             gpu,
@@ -386,18 +384,68 @@ impl TerrainRenderer {
         let capacity = 1024;
         Self {
             ground,
+            shadow_ground,
             water,
+            layout,
             group,
             params,
+            cells_view: cells,
+            tex_view: view,
+            sampler,
+            sky_map_view: sky_map,
             blocks: Blocks::new(area),
             chunks: Vec::new(),
             ground_chunks: 0,
             instances: Self::instance_buffer(gpu, capacity),
             capacity,
+            shadow: None,
             reflection,
             waters: own_waters,
             waters_view: waters,
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn make_group(
+        gpu: &Gpu,
+        layout: &wgpu::BindGroupLayout,
+        cells: &wgpu::TextureView,
+        waters: &wgpu::TextureView,
+        params: &wgpu::Buffer,
+        tex: &wgpu::TextureView,
+        sampler: &wgpu::Sampler,
+        sky_map: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("terrain"),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(cells),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(waters),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: params.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(tex),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(sky_map),
+                },
+            ],
+        })
     }
 
     /// Script mods' waters: per RSC water, `None` as the map has it, or a
@@ -445,17 +493,14 @@ impl TerrainRenderer {
     /// Only the chunks of it that `frustum` may see are drawn. `waves`:
     /// open water sways (`shaders/terrain.wgsl: wave_offset`).
     #[allow(clippy::too_many_arguments)]
-    pub fn set_window(
-        &mut self,
-        gpu: &Gpu,
+    fn window_params(
         center: (i32, i32),
         radius: u32,
         lod: bool,
         layers: u32,
         time_ms: u32,
         waves: bool,
-        frustum: &Frustum,
-    ) {
+    ) -> ((u32, (i32, i32), u32), TerrainParams) {
         let eye = center;
         let (half, center, levels) = window(eye, radius, lod);
         let p = TerrainParams {
@@ -471,6 +516,24 @@ impl TerrainRenderer {
             waves: u32::from(waves),
             pad: 0,
         };
+        ((half, center, levels), p)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_window(
+        &mut self,
+        gpu: &Gpu,
+        center: (i32, i32),
+        radius: u32,
+        lod: bool,
+        layers: u32,
+        time_ms: u32,
+        waves: bool,
+        frustum: &Frustum,
+    ) {
+        let eye = center;
+        let ((half, center, levels), p) =
+            Self::window_params(eye, radius, lod, layers, time_ms, waves);
         gpu.queue
             .write_buffer(&self.params, 0, bytemuck::bytes_of(&p));
         self.cull(center, half as i32, levels, (eye, radius as i32), frustum);
@@ -481,6 +544,71 @@ impl TerrainRenderer {
         if !self.chunks.is_empty() {
             gpu.queue
                 .write_buffer(&self.instances, 0, bytemuck::cast_slice(&self.chunks));
+        }
+    }
+
+    /// Sets the window for shadow cascade `slot` into its own buffers so all
+    /// cascades can be recorded into a single command encoder and submission.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_shadow_window(
+        &mut self,
+        gpu: &Gpu,
+        slot: usize,
+        center: (i32, i32),
+        radius: u32,
+        lod: bool,
+        layers: u32,
+        time_ms: u32,
+        waves: bool,
+        frustum: &Frustum,
+    ) {
+        let eye = center;
+        let ((half, center, levels), p) =
+            Self::window_params(eye, radius, lod, layers, time_ms, waves);
+        self.cull(center, half as i32, levels, (eye, radius as i32), frustum);
+        let slots = self.shadow.get_or_insert_with(|| {
+            let init = 1024;
+            Box::new(std::array::from_fn(|_| {
+                let params = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("terrain shadow params"),
+                    size: std::mem::size_of::<TerrainParams>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                let group = Self::make_group(
+                    gpu,
+                    &self.layout,
+                    &self.cells_view,
+                    &self.waters_view,
+                    &params,
+                    &self.tex_view,
+                    &self.sampler,
+                    &self.sky_map_view,
+                );
+                ShadowSlot {
+                    params,
+                    group,
+                    instances: Self::instance_buffer(gpu, init),
+                    capacity: init,
+                    ground_chunks: 0,
+                }
+            }))
+        });
+        let s = &mut slots[slot];
+        gpu.queue
+            .write_buffer(&s.params, 0, bytemuck::bytes_of(&p));
+        let count = self.ground_chunks as usize;
+        if count > s.capacity {
+            s.capacity = count.next_power_of_two();
+            s.instances = Self::instance_buffer(gpu, s.capacity);
+        }
+        s.ground_chunks = self.ground_chunks;
+        if count > 0 {
+            gpu.queue.write_buffer(
+                &s.instances,
+                0,
+                bytemuck::cast_slice(&self.chunks[..count]),
+            );
         }
     }
 
@@ -516,6 +644,18 @@ impl TerrainRenderer {
 
     pub fn draw_ground(&self, pass: &mut wgpu::RenderPass<'_>, globals: &Globals) {
         if ground_probe() == GroundProbe::Skipped {
+            return;
+        }
+        if let (Some(slot), Some(slots)) = (globals.casting_cascade(), &self.shadow) {
+            let s = &slots[slot];
+            if s.ground_chunks == 0 {
+                return;
+            }
+            pass.set_pipeline(&self.shadow_ground);
+            pass.set_bind_group(0, globals.group(), &[]);
+            pass.set_bind_group(1, &s.group, &[]);
+            pass.set_vertex_buffer(0, s.instances.slice(..));
+            pass.draw(0..CHUNK_VERTICES, 0..s.ground_chunks);
             return;
         }
         self.draw(pass, globals, &self.ground, 0..self.ground_chunks);

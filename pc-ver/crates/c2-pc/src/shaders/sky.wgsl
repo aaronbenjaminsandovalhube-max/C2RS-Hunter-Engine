@@ -66,10 +66,10 @@ fn sky_glow(direction: vec3<f32>, clear: f32) -> vec3<f32> {
     let day = 1.0 - g.daylight.z;
     // A warm band along the horizon, by day only.
     let up = max(direction.y, 0.0);
-    let horizon = vec3<f32>(1.0, 0.85, 0.6) * exp(-up * up * 20.0) * 0.15 * clear * day;
+    let horizon = vec3<f32>(1.0, 0.85, 0.6) * exp(-up * up * 20.0) * 0.11 * clear * day;
     let through = 1.0 - (1.0 - clear) * 0.5;
     let sun = halo(direction, g.sun.xyz, 0.089, vec3<f32>(1.0, 0.95, 0.8), vec3<f32>(0.9, 0.85, 1.0))
-        * 0.18 * day;
+        * 0.12 * day;
     let moon = halo(direction, g.moon.xyz, 0.122, vec3<f32>(0.85, 0.90, 1.0), vec3<f32>(0.72, 0.80, 1.0))
         * 0.10 * g.daylight.z;
     return horizon + (sun + moon) * through;
@@ -100,7 +100,12 @@ fn fs_sky(i: SkyOut) -> @location(0) vec4<f32> {
     if (g.sun.w > 0.5) {
         // The zenith a little darker than the horizon (1 to 0.92), then the
         // glow: light, like the stars, so the night's dimming leaves it.
-        sky = sky * (1.0 - 0.08 * max(direction.y, 0.0)) + grade_texel(sky_glow(direction, a));
+        // Attenuate additive glow over already-bright skyboxes so looking
+        // toward the sun does not wash out into clipping white.
+        let sky_dim = sky * (1.0 - 0.08 * max(direction.y, 0.0));
+        let sky_luma = dot(sky_dim, vec3<f32>(0.299, 0.587, 0.114));
+        let glow_atten = mix(1.0, 0.30, smoothstep(0.45, 0.95, sky_luma));
+        sky = sky_dim + grade_texel(sky_glow(direction, a)) * glow_atten;
     }
     if (look_on()) {
         // A script's sky plane, and its clouds over the whole sky in the

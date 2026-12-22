@@ -46,6 +46,34 @@ fn fog_zone_at(x: f32, z: f32) -> u32 {
     return select(0u, zone, fog_zones.shape[zone].z > 0.5);
 }
 
+// Subtle low-frequency world-space noise used to break up the otherwise flat
+// horizontal top plane of a fog zone when viewed from above.
+const FOG_TOP_NOISE_SCALE: f32 = 1.0 / 1024.0;
+const FOG_TOP_NOISE_AMP: f32 = 96.0;
+const FOG_TOP_FEATHER: f32 = 256.0;
+
+fn fog_zone_hash(p: vec2<f32>) -> f32 {
+    return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453);
+}
+
+fn fog_zone_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(fog_zone_hash(i), fog_zone_hash(i + vec2<f32>(1.0, 0.0)), u.x),
+        mix(fog_zone_hash(i + vec2<f32>(0.0, 1.0)), fog_zone_hash(i + vec2<f32>(1.0, 1.0)), u.x),
+        u.y,
+    );
+}
+
+// Two octaves of low-frequency noise in [-1, 1] over world XZ.
+fn fog_zone_top_offset(xz: vec2<f32>) -> f32 {
+    let q = xz * FOG_TOP_NOISE_SCALE;
+    let n = 0.65 * fog_zone_noise(q) + 0.35 * fog_zone_noise(q * 2.13 + vec2<f32>(17.3, 9.2));
+    return (n * 2.0 - 1.0) * FOG_TOP_NOISE_AMP;
+}
+
 // The zone fog between the camera and `p`: how much of it (a, 0..1) and its
 // colour (green only at night, Resources.cpp: `fogRGB &= 0x00FF00` with
 // OptDayNight 2) times that, so it interpolates between vertices.
@@ -71,12 +99,16 @@ fn zone_fog(p: vec3<f32>) -> vec4<f32> {
     let c = fog_zones.colour[zone];
     let s = fog_zones.shape[zone];
     let eye = g.cam_pos.xyz;
+    // Modulate the fog top with subtle low-frequency world-space noise (skip
+    // when underwater so the original's flat water plane is unchanged).
+    let point_top = select(c.w + fog_zone_top_offset(p.xz), c.w, under);
+    let eye_top = select(c.w + fog_zone_top_offset(eye.xz), c.w, under);
     var d = distance(p, eye);
-    var fla = (c.w - p.y) / 64.0;
+    var fla = (point_top - p.y) / 64.0;
     if (!point_in) {
         fla = min(fla, 0.0);
     }
-    var flb = (c.w - eye.y) / 64.0;
+    var flb = (eye_top - eye.y) / 64.0;
     if (!camera_in) {
         flb = min(flb, 0.0);
     }
@@ -95,7 +127,15 @@ fn zone_fog(p: vec3<f32>) -> vec4<f32> {
     let fl = (fla + flb) * (d + t * 0.5) / t;
     // The water's colour is set each frame and stays as it is.
     let rgb = select(mix(c.rgb, vec3<f32>(0.0, c.g, 0.0), g.misc.x), c.rgb, under);
-    let a = clamp(min(fl, s.y) / 255.0, 0.0, 1.0);
+    var a = clamp(min(fl, s.y) / 255.0, 0.0, 1.0);
+    // Feather the upper vertical boundary when looking down from above the fog
+    // top so ridges do not see a razor-sharp horizontal lid. Inside the fog
+    // looking up at peaks (`above` -> 0), keep the full intervening fog.
+    if (!under) {
+        let above = smoothstep(eye_top - 128.0, eye_top + 64.0, eye.y);
+        let top_feather = smoothstep(0.0, FOG_TOP_FEATHER, point_top - p.y);
+        a *= mix(1.0, top_feather, above);
+    }
     return vec4<f32>(rgb * a, a);
 }
 

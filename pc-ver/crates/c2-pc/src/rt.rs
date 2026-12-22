@@ -75,6 +75,15 @@ impl Tier {
         }
     }
 
+    /// Sample directions for screen-space ambient occlusion: none at Low.
+    pub fn ao_samples(self) -> u32 {
+        match self {
+            Self::Low => 0,
+            Self::Standard => 8,
+            Self::High => 16,
+        }
+    }
+
     /// Whether the god rays grow with the fog's density.
     pub fn shafts_in_fog(self) -> bool {
         self != Self::Low
@@ -139,9 +148,11 @@ mod tests {
         assert_eq!(Tier::from_setting(9), Tier::Standard);
         assert_eq!(Tier::Low.pcss(), Pcss::default());
         assert_eq!(Tier::Low.contact_steps(), 0);
+        assert_eq!(Tier::Low.ao_samples(), 0);
         assert!(!Tier::Low.shafts_in_fog() && Tier::Standard.shafts_in_fog());
         assert!(Tier::High.pcss().filter_taps > Tier::Standard.pcss().filter_taps);
         assert!(Tier::High.contact_steps() > Tier::Standard.contact_steps());
+        assert!(Tier::High.ao_samples() > Tier::Standard.ao_samples());
         assert!(Tier::High.fog_steps() > Tier::Standard.fog_steps());
     }
 

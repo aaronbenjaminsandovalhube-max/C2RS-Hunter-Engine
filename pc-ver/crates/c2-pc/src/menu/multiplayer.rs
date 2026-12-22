@@ -254,13 +254,12 @@ impl Menu {
         let mut entries = Vec::new();
         let mut species_ids = Vec::new();
         let mut species_rules = BTreeMap::new();
-        for (i, dino) in res.characters.iter().enumerate() {
-            let raw_name = dino.name.as_deref().unwrap_or("creature");
-            let id_str = content_id_str(ns, raw_name, &format!("species_{i}"));
+        let id_pairs = species_content_ids(ns, &res.characters);
+        for (dino, (id_str, base_id)) in res.characters.iter().zip(id_pairs) {
             let content_id = ContentId::new(&id_str).context("invalid species content id")?;
             let species_ref = Ref(entries.len() as u16);
-            species_ids.push(id_str.clone());
-            if let Some(score) = base_species(&game_id, &id_str) {
+            species_ids.push(id_str);
+            if let Some(score) = base_species(&game_id, &base_id) {
                 species_rules.insert(
                     species_ref,
                     SpeciesRules {
@@ -1405,6 +1404,81 @@ fn content_id_str(ns: &str, raw: &str, fallback: &str) -> String {
     format!("{ns}:{slug}")
 }
 
+/// Builds a `(unique_id, base_id)` pair for each `_RES.TXT` character slot.
+///
+/// Alt-skin variants often share the same display name as the default skin.
+/// Assigning each duplicate a deterministic unique id (using its `.CAR` file
+/// stem, or a numeric suffix on further collisions) prevents host and client
+/// from collapsing alt-skins to the first matching `ctype`, while keeping
+/// `base_id` intact for score-rule lookup.
+pub(crate) fn species_content_ids(
+    ns: &str,
+    characters: &[c2_formats::res_txt::CharacterDef],
+) -> Vec<(String, String)> {
+    const MAX_ID_LEN: usize = 60;
+    let mut used = std::collections::BTreeSet::new();
+    let mut out = Vec::with_capacity(characters.len());
+    let truncate_for = |base: &str, suffix_len: usize| -> String {
+        let max_base = MAX_ID_LEN.saturating_sub(suffix_len);
+        if base.len() <= max_base {
+            base.to_owned()
+        } else {
+            base[..max_base].trim_end_matches(['_', '-', '.']).to_owned()
+        }
+    };
+    for (i, dino) in characters.iter().enumerate() {
+        let raw_name = dino.name.as_deref().unwrap_or("creature");
+        let base_id = content_id_str(ns, raw_name, &format!("species_{i}"));
+        let unique = if used.insert(base_id.clone()) {
+            base_id.clone()
+        } else {
+            let stem = dino
+                .file
+                .as_deref()
+                .and_then(|f| {
+                    let tail = f.rsplit(['/', '\\']).next().unwrap_or(f);
+                    let no_ext = tail.rsplit_once('.').map_or(tail, |(s, _)| s);
+                    let clean: String = no_ext
+                        .chars()
+                        .map(|c| {
+                            let l = c.to_ascii_lowercase();
+                            if l.is_ascii_alphanumeric() || l == '_' || l == '-' {
+                                l
+                            } else {
+                                '_'
+                            }
+                        })
+                        .collect();
+                    let trimmed = clean.trim_matches(['_', '-']);
+                    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+                });
+            let mut chosen = None;
+            if let Some(stem) = stem {
+                let suffix = format!(".{stem}");
+                let cand = format!("{}{suffix}", truncate_for(&base_id, suffix.len()));
+                if used.insert(cand.clone()) {
+                    chosen = Some(cand);
+                }
+            }
+            if let Some(c) = chosen {
+                c
+            } else {
+                let mut n = 2u32;
+                loop {
+                    let suffix = format!("_{n}");
+                    let cand = format!("{}{suffix}", truncate_for(&base_id, suffix.len()));
+                    if used.insert(cand.clone()) {
+                        break cand;
+                    }
+                    n = n.saturating_add(1);
+                }
+            }
+        };
+        out.push((unique, base_id));
+    }
+    out
+}
+
 fn session_can_play(session: &Option<ObserverSession>) -> bool {
     session
         .as_ref()
@@ -1512,5 +1586,32 @@ mod loadout_tests {
         let refs: Vec<u16> = (0..700).map(|i| i + 5).collect();
         let m = loadout_mask(&refs, [5, 205, 605, 9999].into_iter());
         assert_eq!(m.iter().collect::<Vec<_>>(), [0, 200, 600]);
+    }
+
+    #[test]
+    fn species_content_ids_disambiguate_alt_skins() {
+        let mk = |name: &str, file: Option<&str>| c2_formats::res_txt::CharacterDef {
+            name: Some(name.to_owned()),
+            file: file.map(str::to_owned),
+            ..Default::default()
+        };
+        let chars = vec![
+            mk("Velociraptor", Some("VELO1.CAR")),
+            mk("Velociraptor", Some("MODELS\\VELO2.CAR")),
+            mk("Velociraptor", Some("VELO2.CAR")),
+            mk("Velociraptor", None),
+        ];
+        let pairs = species_content_ids("c2", &chars);
+        assert_eq!(pairs.len(), 4);
+        assert_eq!(pairs[0], ("c2:velociraptor".to_owned(), "c2:velociraptor".to_owned()));
+        assert_eq!(pairs[1], ("c2:velociraptor.velo2".to_owned(), "c2:velociraptor".to_owned()));
+        assert_eq!(pairs[2], ("c2:velociraptor_2".to_owned(), "c2:velociraptor".to_owned()));
+        assert_eq!(pairs[3], ("c2:velociraptor_3".to_owned(), "c2:velociraptor".to_owned()));
+        // Every generated id must be a valid ContentId and unique.
+        let mut seen = std::collections::BTreeSet::new();
+        for (unique, _) in &pairs {
+            assert!(ContentId::new(unique).is_some(), "invalid ContentId: {unique}");
+            assert!(seen.insert(unique.clone()), "duplicate ContentId: {unique}");
+        }
     }
 }

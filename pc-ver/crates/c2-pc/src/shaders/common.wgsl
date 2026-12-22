@@ -66,6 +66,80 @@ struct Shadow {
 @group(0) @binding(3) var<uniform> shadow: Shadow;
 @group(0) @binding(4) var shadow_map: texture_depth_2d_array;
 @group(0) @binding(5) var shadow_cmp: sampler_comparison;
+// Procedural 256x256 seamless grayscale micro-detail noise (generated on CPU at startup).
+@group(0) @binding(6) var detail_tex: texture_2d<f32>;
+@group(0) @binding(7) var detail_samp: sampler;
+
+// Distance fade for micro-detail texturing: full up to ~3m (200 world units),
+// smoothly faded out by 15m (960 world units) to prevent distant shimmer.
+const DETAIL_FADE_NEAR: f32 = 200.0;
+const DETAIL_FADE_FAR: f32 = 960.0;
+const DETAIL_TEXEL: f32 = 1.0 / 256.0;
+// Grazing-angle fade (dot(N, V)): prevents distant/sloped terrain crawling.
+const DETAIL_ANGLE_LO: f32 = 0.15;
+const DETAIL_ANGLE_HI: f32 = 0.50;
+
+struct DetailMod {
+    rgb: vec3<f32>,
+    light: f32,
+};
+
+// Samples the tiled seamless noise texture and uses its screen-space gradient
+// to gently perturb the surface normal toward the sun before `surface_light()`.
+// Note: `textureSample`, `dpdx`, and `dpdy` are called unconditionally so this
+// helper remains valid in WGSL uniform control flow on all backends.
+fn apply_detail(rgb: vec3<f32>, light: f32, world: vec3<f32>, uv: vec2<f32>, dist: f32) -> DetailMod {
+    let d0 = textureSample(detail_tex, detail_samp, uv).r;
+    let dx = textureSample(detail_tex, detail_samp, uv + vec2<f32>(DETAIL_TEXEL, 0.0)).r - d0;
+    let dy = textureSample(detail_tex, detail_samp, uv + vec2<f32>(0.0, DETAIL_TEXEL)).r - d0;
+    let dp1 = dpdx(world);
+    let dp2 = dpdy(world);
+    let duv1 = dpdx(uv);
+    let duv2 = dpdy(uv);
+
+    let fade = 1.0 - smoothstep(DETAIL_FADE_NEAR, DETAIL_FADE_FAR, dist);
+    var grain = 1.0;
+    var light_mod = 1.0;
+    if (fade > 0.001) {
+        var n = cross(dp1, dp2);
+        let n_len = length(n);
+        if (n_len > 1e-6) {
+            n = n / n_len;
+            let view_vec = g.cam_pos.xyz - world;
+            if (dot(n, view_vec) < 0.0) {
+                n = -n;
+            }
+            let view_len = length(view_vec);
+            let ndotv = select(0.0, max(dot(n, view_vec / view_len), 0.0), view_len > 1e-5);
+            let eff_fade = fade * smoothstep(DETAIL_ANGLE_LO, DETAIL_ANGLE_HI, ndotv);
+            // Subtle albedo micro-variation centered at 1.0 (+/- ~6% at full strength).
+            grain = 1.0 + (d0 - 0.5) * 0.12 * eff_fade;
+            if (eff_fade > 0.001) {
+                let det = duv1.x * duv2.y - duv1.y * duv2.x;
+                if (abs(det) > 1e-8) {
+                    let inv_det = 1.0 / det;
+                    let t = (dp1 * duv2.y - dp2 * duv1.y) * inv_det;
+                    let b = (dp2 * duv1.x - dp1 * duv2.x) * inv_det;
+                    let tl = length(t);
+                    let bl = length(b);
+                    if (tl > 1e-6 && bl > 1e-6) {
+                        let tu = t / tl;
+                        let bu = b / bl;
+                        let n_pert = normalize(n + (tu * dx + bu * dy) * (1.6 * eff_fade));
+                        let sun_len = length(g.sun.xyz);
+                        if (sun_len > 1e-4) {
+                            let sun_dir = g.sun.xyz / sun_len;
+                            let delta = dot(n_pert, sun_dir) - dot(n, sun_dir);
+                            light_mod = clamp(1.0 + delta * 0.30, 0.90, 1.10);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return DetailMod(clamp(rgb * grain, vec3<f32>(0.0), vec3<f32>(1.0)), light * light_mod);
+}
 
 // Point `k` of `n` on a unit disc (a sunflower spiral turned by `rot`).
 fn disc(k: i32, n: i32, rot: f32) -> vec2<f32> {
@@ -109,7 +183,9 @@ fn soft_lit(world: vec3<f32>, uv: vec2<f32>, z: f32, i: i32) -> f32 {
 
 // How much of the sun's (or the moon's) light reaches `world`, 1 lit down to
 // `1 - strength` in the shadow, from the first cascade that holds the point.
-fn shadow_light(world: vec3<f32>) -> f32 {
+// `ndotl` is the clamped dot product between the surface normal and the light
+// direction, used for slope-scaled depth bias to suppress shadow striping.
+fn shadow_light(world: vec3<f32>, ndotl: f32) -> f32 {
     let strength = shadow.params.x;
     if (strength <= 0.0) {
         return 1.0;
@@ -123,7 +199,9 @@ fn shadow_light(world: vec3<f32>) -> f32 {
         if (any(uv < vec2<f32>(edge)) || any(uv > vec2<f32>(1.0 - edge)) || c.z < 0.0 || c.z > 1.0) {
             continue;
         }
-        let z = c.z - shadow.bias[i];
+        let min_bias = shadow.bias[i] * 0.5;
+        let slope_bias = shadow.bias[i] * 2.0;
+        let z = c.z - max(min_bias, slope_bias * (1.0 - ndotl));
         var lit = 0.0;
         if (shadow.pcss.y > 0.5) {
             lit = soft_lit(world, uv, z, i);
@@ -176,6 +254,20 @@ fn texel(c: vec3<f32>) -> vec3<f32> {
 // A camera-mounted light: broad 20-cell (80m) or narrow 40-cell (160m) beam.
 // Depth testing still occludes geometry; no additional shadow-map pass.
 fn surface_light(c: vec3<f32>, light: f32, world: vec3<f32>) -> vec3<f32> {
+    // Screen-space derivatives must be evaluated in uniform control flow.
+    let dp1 = dpdx(world);
+    let dp2 = dpdy(world);
+    var ndotl = 1.0;
+    var n = cross(dp1, dp2);
+    let n_len = length(n);
+    if (n_len > 1e-6) {
+        n = n / n_len;
+        let view_vec = g.cam_pos.xyz - world;
+        if (dot(n, view_vec) < 0.0) {
+            n = -n;
+        }
+        ndotl = clamp(dot(n, shadow.dir.xyz), 0.0, 1.0);
+    }
     let offset = world - g.cam_pos.xyz;
     let dist = length(offset);
     let facing = dot(offset / max(dist, 0.001), g.torch.xyz);
@@ -183,7 +275,7 @@ fn surface_light(c: vec3<f32>, light: f32, world: vec3<f32>) -> vec3<f32> {
     let cone = smoothstep(select(0.88, 0.97, narrow), select(0.98, 0.995, narrow), facing);
     let falloff = 1.0 - smoothstep(select(1024.0, 2048.0, narrow), select(5120.0, 10240.0, narrow), dist);
     let beam = min(g.torch.w, 1.0) * cone * falloff;
-    let lit = grade_texel(c) * max(light * shadow_light(world) * g.misc.w, beam);
+    let lit = grade_texel(c) * max(light * shadow_light(world, ndotl) * g.misc.w, beam);
     if (look_on()) {
         // A script's sun on everything lit.
         return lit * g.lit.xyz;

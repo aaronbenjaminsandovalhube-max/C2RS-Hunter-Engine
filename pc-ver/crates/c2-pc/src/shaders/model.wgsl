@@ -189,19 +189,30 @@ fn dithered_out(i: VOut) -> bool {
 @fragment
 fn fs_opaque(i: VOut) -> @location(0) vec4<f32> {
     let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
+    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist);
     if (dithered_out(i)) {
         discard;
     }
-    return vec4<f32>(fogged(zone_fogged(surface_light(c.rgb, i.light, i.world), i.zone), i.dist), 1.0);
+    return vec4<f32>(fogged(zone_fogged(surface_light(d.rgb, d.light, i.world), i.zone), i.dist), 1.0);
 }
 
 @fragment
 fn fs_cutout(i: VOut) -> @location(0) vec4<f32> {
     let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
+    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist);
     if (c.a < 0.5 || dithered_out(i)) {
         discard;
     }
-    return vec4<f32>(fogged(zone_fogged(surface_light(c.rgb, i.light, i.world), i.zone), i.dist), 1.0);
+    return vec4<f32>(fogged(zone_fogged(surface_light(d.rgb, d.light, i.world), i.zone), i.dist), 1.0);
+}
+
+// Depth-only shadow pass for cutout faces: preserves alpha testing without a
+// colour attachment.
+@fragment
+fn fs_shadow_cutout(i: VOut) {
+    if (textureSample(tex, samp, i.uv, i.layer).a < 0.5) {
+        discard;
+    }
 }
 
 // sfTransparent faces: blended at the original's Direct3D alpha, 0x70 in
@@ -210,10 +221,11 @@ fn fs_cutout(i: VOut) -> @location(0) vec4<f32> {
 @fragment
 fn fs_blend(i: VOut) -> @location(0) vec4<f32> {
     let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
+    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist);
     if (dithered_out(i)) {
         discard;
     }
-    return vec4<f32>(fogged(zone_fogged(surface_light(c.rgb, i.light, i.world), i.zone), i.dist), c.a * (112.0 / 255.0));
+    return vec4<f32>(fogged(zone_fogged(surface_light(d.rgb, d.light, i.world), i.zone), i.dist), c.a * (112.0 / 255.0));
 }
 
 // Water rings (`RenderWCircles`): added on top (`D3DBLEND_ONE`); the fade is

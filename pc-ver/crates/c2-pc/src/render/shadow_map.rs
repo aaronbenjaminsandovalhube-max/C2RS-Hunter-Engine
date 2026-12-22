@@ -9,7 +9,7 @@
 use super::Globals;
 use crate::gpu::{Gpu, DEPTH_FORMAT};
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec3, Vec4};
 
 /// Cascades, and texels per side of each.
 pub const CASCADES: usize = 3;
@@ -90,30 +90,43 @@ pub fn cascades(eye: Vec3, forward: Vec3, far: f32, to_light: Vec3) -> [Cascade;
     let view = glam::camera::rh::view::look_to_mat4(Vec3::ZERO, -to_light, up);
     RADII.map(|share| {
         let radius = (far * share).max(MIN_RADIUS);
+        let r = f64::from(radius);
         let centre = view.transform_point3(eye + ahead * radius * 0.55);
         let texel = 2.0 * radius / SIZE as f32;
-        let snapped = Vec3::new(
-            (centre.x / texel).round() * texel,
-            (centre.y / texel).round() * texel,
-            centre.z,
-        );
+        let texel_d = 2.0 * r / f64::from(SIZE);
+        // Snap X, Y, and Z in light space to whole shadow-map texel increments
+        // using f64 so large world coordinates do not introduce projection
+        // cancellation or depth-slice crawling when the camera moves.
+        let snapped_x = (f64::from(centre.x) / texel_d).round() * texel_d;
+        let snapped_y = (f64::from(centre.y) / texel_d).round() * texel_d;
+        let snapped_z = (f64::from(centre.z) / texel_d).round() * texel_d;
         // Light space looks down -z: what is nearer the light is larger z.
-        let near = -(snapped.z + radius + REACH);
-        let far_z = -(snapped.z - radius);
-        let proj = glam::camera::rh::proj::directx::orthographic(
-            snapped.x - radius,
-            snapped.x + radius,
-            snapped.y - radius,
-            snapped.y + radius,
-            near,
-            far_z,
+        let near = -(snapped_z + r + f64::from(REACH));
+        let far_z = -(snapped_z - r);
+        let range_d = far_z - near;
+        let inv_r = 1.0 / r;
+        let inv_range = 1.0 / range_d;
+        // Equivalent to right-handed DirectX orthographic(snapped.x - r,
+        // snapped.x + r, snapped.y - r, snapped.y + r, near, far_z), built
+        // directly from the snapped center to avoid (right - left) cancellation.
+        let proj = Mat4::from_cols(
+            Vec4::new(inv_r as f32, 0.0, 0.0, 0.0),
+            Vec4::new(0.0, inv_r as f32, 0.0, 0.0),
+            Vec4::new(0.0, 0.0, (-inv_range) as f32, 0.0),
+            Vec4::new(
+                (-snapped_x * inv_r) as f32,
+                (-snapped_y * inv_r) as f32,
+                (-near * inv_range) as f32,
+                1.0,
+            ),
         );
+        let range = range_d as f32;
         Cascade {
             view,
             proj,
-            bias: (texel * 2.5 + 1.0) / (far_z - near),
+            bias: (texel * 2.5 + 1.0) / range,
             push: texel * 1.5,
-            range: far_z - near,
+            range,
             texel,
         }
     })
@@ -204,12 +217,9 @@ fn comparison_sampler(gpu: &Gpu) -> wgpu::Sampler {
 /// The cascades' depth maps and what draws into them.
 pub struct ShadowMap {
     layers: Vec<wgpu::TextureView>,
-    /// The colour target every cascade's pass needs (the area's pipelines
-    /// write colour); never read.
-    colour: wgpu::TextureView,
     params: wgpu::Buffer,
-    /// Shared with the globals: set while a cascade is drawn.
-    casting: std::rc::Rc<std::cell::Cell<bool>>,
+    /// Shared with the globals: holds the cascade index while one is drawn.
+    casting: std::rc::Rc<std::cell::Cell<Option<usize>>>,
     _texture: wgpu::Texture,
 }
 
@@ -233,24 +243,6 @@ impl ShadowMap {
                 })
             })
             .collect();
-        let colour = gpu
-            .device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("shadow colour"),
-                size: wgpu::Extent3d {
-                    width: SIZE,
-                    height: SIZE,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: gpu.color_format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            })
-            .create_view(&Default::default());
         let params = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("shadow"),
             size: std::mem::size_of::<ShadowData>() as u64,
@@ -261,7 +253,6 @@ impl ShadowMap {
         globals.attach_shadow(gpu, &params, &sample_view(&texture), &sampler);
         Self {
             layers,
-            colour,
             params,
             casting: globals.casting.clone(),
             _texture: texture,
@@ -275,8 +266,8 @@ impl ShadowMap {
     }
 
     /// Draws the cascades for `light` around the camera and turns the
-    /// shadows on for the frame. Each cascade is its own pass and
-    /// submission (the shared buffers are written anew for each).
+    /// shadows on for the frame. All cascades are batched into a single
+    /// depth-only command encoder and queue submission.
     pub fn light(
         &self,
         gpu: &Gpu,
@@ -304,46 +295,39 @@ impl ShadowMap {
             data.range[i] = c.range;
             data.texel[i] = c.texel;
         }
-        self.casting.set(true);
-        for (c, layer) in set.iter().zip(&self.layers) {
-            let mut enc = gpu.device.create_command_encoder(&Default::default());
-            {
-                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("shadow map"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &self.colour,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Discard,
-                        },
-                    })],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: layer,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
-                            store: wgpu::StoreOp::Store,
-                        }),
-                        stencil_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(0),
-                            store: wgpu::StoreOp::Discard,
-                        }),
+        let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("shadow cascades"),
+        });
+        for (i, (c, layer)) in set.iter().zip(&self.layers).enumerate() {
+            self.casting.set(Some(i));
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("shadow map"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: layer,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
                     }),
-                    ..Default::default()
-                });
-                draw(gpu, &mut pass, c.view, c.proj);
-            }
-            gpu.queue.submit([enc.finish()]);
+                    stencil_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                }),
+                ..Default::default()
+            });
+            draw(gpu, &mut pass, c.view, c.proj);
         }
-        self.casting.set(false);
+        self.casting.set(None);
+        gpu.queue.submit([enc.finish()]);
         gpu.queue
             .write_buffer(&self.params, 0, bytemuck::bytes_of(&data));
     }
 }
 
 impl Globals {
-    /// Binds RT MODE's shadow maps for the frame's passes.
+    /// Binds RT MODE's shadow maps for the frame's passes and prepares
+    /// per-cascade uniform buffers so all cascades can share one submission.
     fn attach_shadow(
         &mut self,
         gpu: &Gpu,
@@ -359,7 +343,36 @@ impl Globals {
             [params],
             map,
             sampler,
+            &self.detail_view,
+            &self.detail_sampler,
         ));
+        if self.cascade.is_none() {
+            let off = Off::new(gpu);
+            let buf_size = (std::mem::size_of::<super::GlobalsData>()
+                + std::mem::size_of::<super::LookGlobals>()) as u64;
+            let bufs: [wgpu::Buffer; CASCADES] = std::array::from_fn(|_| {
+                gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("shadow cascade globals"),
+                    size: buf_size,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
+            });
+            let groups: [wgpu::BindGroup; CASCADES] = std::array::from_fn(|i| {
+                Self::make_group(
+                    gpu,
+                    &self.layout,
+                    [&bufs[i], &self.zones],
+                    &self.cells,
+                    [&off.params],
+                    &off.view,
+                    &off.sampler,
+                    &self.detail_view,
+                    &self.detail_sampler,
+                )
+            });
+            self.cascade = Some((bufs, groups));
+        }
     }
 }
 
@@ -404,12 +417,12 @@ mod tests {
             18_944.0,
             to_light,
         );
-        // Moving less than a texel leaves the near cascade's picture on the
-        // map as it is (its depth shifts a little, which does not shimmer).
+        // Moving less than a texel leaves the near cascade's entire
+        // view-projection (including depth offset) unchanged.
         let (a, b) = (
             (a[0].proj * a[0].view).to_cols_array(),
             (b[0].proj * b[0].view).to_cols_array(),
         );
-        assert_eq!(a[..14], b[..14]);
+        assert_eq!(a, b);
     }
 }

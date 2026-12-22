@@ -16,24 +16,28 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use c2_core::area::Area;
 use c2_core::game::{weapon_anim, WeaponInfo};
 use c2_core::model::{pose_car, PreparedModel};
 use c2_formats::hands::{Grip, Hands};
 use c2_formats::res_txt::WeaponDef;
-use c2_multiplayer::hnet_proto::types::{Ref, WeaponState};
-use c2_multiplayer::rig::Hand;
+use c2_multiplayer::hnet_proto::figure::FigureClip;
+use c2_multiplayer::hnet_proto::types::{Life, Ref, WeaponState};
+use c2_multiplayer::rig::{hand_basis, Hand};
 use glam::Vec3;
 
 use crate::area_view::find_file;
 use crate::gpu::Gpu;
-use crate::render::{Globals, GpuModel, Instance, ModelRenderer};
+use crate::render::{Globals, GpuModel, Instance, ModelRenderer, ShadowRenderer};
 
-/// Object light, as the characters'.
-const LIGHT: f32 = 210.0 / 255.0;
 /// The gun a scoped weapon's hunter holds instead: the game's rifle, a
 /// plain gun file. Used for every scoped weapon until a per-weapon stand-in
 /// is needed.
 const SCOPED_STAND_IN: &str = "rifle.car";
+
+/// Default hunter height in C2RS units (`200 * 1.2402 m`), used when no
+/// hunter rig height is provided (e.g. unit tests).
+const DEFAULT_HUNTER_HEIGHT: f32 = 248.04;
 
 /// A weapon's ready-pose model.
 struct HeldModel {
@@ -42,6 +46,8 @@ struct HeldModel {
     pose: Vec<[f32; 3]>,
     /// Where it sits in the hand.
     grip: Grip,
+    /// Size/grip class of the weapon (one-handed sidearm vs. two-handed).
+    class: c2_core::hands::WeaponClass,
 }
 
 /// One GPU model per hunter, with the weapon it was made for.
@@ -53,14 +59,31 @@ pub struct HeldWeapons {
     scratch: Vec<[f32; 3]>,
 }
 
+/// Optional ground-shadow target for classic blob shadows of held weapons.
+pub struct BlobShadowTarget<'a> {
+    pub shadows: &'a mut ShadowRenderer,
+    pub area: &'a Area,
+    pub eye: [f32; 3],
+    pub shadow_max: f32,
+    pub sun_k: f32,
+}
+
 impl HeldWeapons {
     /// Reads every weapon model `defs` names from `huntdat`, without the
-    /// hunter's hands; `None` when none loads.
-    pub fn load(huntdat: &Path, defs: &[WeaponDef]) -> Option<Self> {
+    /// hunter's hands, normalizing barrel-axis scale against `hunter_height`;
+    /// `None` when none loads.
+    pub fn load(huntdat: &Path, defs: &[WeaponDef], hunter_height: f32) -> Option<Self> {
         let dir = find_file(huntdat, "WEAPONS").unwrap_or_else(|| huntdat.join("WEAPONS"));
         let hands = crate::menu::read_hands(huntdat);
-        let models: Vec<Option<HeldModel>> =
-            defs.iter().map(|d| held_model(&dir, d, &hands)).collect();
+        let h = if hunter_height.is_finite() && hunter_height > 1.0 {
+            hunter_height
+        } else {
+            DEFAULT_HUNTER_HEIGHT
+        };
+        let models: Vec<Option<HeldModel>> = defs
+            .iter()
+            .map(|d| held_model(&dir, d, &hands, h))
+            .collect();
         models.iter().any(Option::is_some).then(|| Self {
             models,
             gpu: None,
@@ -68,8 +91,17 @@ impl HeldWeapons {
         })
     }
 
+    /// Weapon class for slot `idx`, if loaded.
+    pub fn weapon_class(&self, idx: usize) -> Option<c2_core::hands::WeaponClass> {
+        self.models.get(idx).and_then(|m| m.as_ref().map(|m| m.class))
+    }
+
     /// Draws each hunter's weapon at its hand: `hands` is the hunters drawn
-    /// as the figure, with the offset, heading and hand of each.
+    /// as the figure, with the offset, heading, light and hand of each.
+    /// When `sun_pos` is `Some`, applies per-vertex directional sun shading.
+    /// When `blob_shadows` is `Some`, appends posed weapon shadows to the
+    /// shared [`ShadowRenderer`].
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
         gpu: &Gpu,
@@ -77,6 +109,8 @@ impl HeldWeapons {
         globals: &Globals,
         refs: &[Ref],
         hands: &[HeldAt],
+        sun_pos: Option<[f32; 3]>,
+        mut blob_shadows: Option<BlobShadowTarget<'_>>,
     ) {
         let parts = self.gpu.get_or_insert_with(|| {
             let blank = vec![0u8; 256 * 256 * 4];
@@ -114,14 +148,50 @@ impl HeldWeapons {
                     }
                 }
             };
-            model.1.set_pose(gpu, &self.scratch);
+            if let Some(sun) = sun_pos {
+                let vlights = super::hunter_figures::posed_vertex_lights(
+                    &self.scratch,
+                    &m.prepared.faces,
+                    h.turns,
+                    sun,
+                );
+                model.1.set_lighting(gpu, vlights, &self.scratch);
+            } else {
+                model.1.set_pose(gpu, &self.scratch);
+            }
+            if let Some(ref mut target) = blob_shadows {
+                if c2_core::dino::shadow::in_range(target.eye, h.offset, target.shadow_max) {
+                    let first_texel = m
+                        .prepared
+                        .texture_rgba
+                        .first_chunk::<3>()
+                        .copied()
+                        .unwrap_or_default();
+                    let area = target.area;
+                    let flat = self.scratch.iter().map(|&v| {
+                        super::hunter_figures::project_blob_shadow_vertex(
+                            v,
+                            h.offset,
+                            h.turns,
+                            target.sun_k,
+                            |x, z| area.land_height(x, z),
+                        )
+                    });
+                    target.shadows.add(
+                        &model.1,
+                        flat,
+                        first_texel,
+                        c2_core::dino::shadow::HUNTER_ALPHA,
+                    );
+                }
+            }
             insts.push((
                 h.player,
                 [Instance {
                     dither: 0.0,
                     offset: h.offset,
                     turns: h.turns,
-                    light: LIGHT,
+                    light: h.light,
                     layer: idx as u32,
                 }],
             ));
@@ -141,7 +211,7 @@ impl HeldWeapons {
 /// broken (logged) or has no ready pose. A scoped weapon (`optic`) is held
 /// as [`SCOPED_STAND_IN`]: its own file is the scope's overlay, with no gun
 /// in it (`docs/DECISIONS.md`, multiplayer held weapons).
-fn held_model(dir: &Path, def: &WeaponDef, hands: &Hands) -> Option<HeldModel> {
+fn held_model(dir: &Path, def: &WeaponDef, hands: &Hands, hunter_height: f32) -> Option<HeldModel> {
     let mut info = WeaponInfo::from_def(def);
     if info.optic {
         info = WeaponInfo::from_def(&WeaponDef {
@@ -152,22 +222,48 @@ fn held_model(dir: &Path, def: &WeaponDef, hands: &Hands) -> Option<HeldModel> {
     let path = find_file(dir, &info.file)?;
     let car = crate::menu::arm_car(&path, hands)?;
     let id = c2_mods::recipe::sha256(&std::fs::read(&path).ok()?);
-    let grip = hands
-        .grip(&id)
-        .or_else(|| c2_core::hands::vanilla_grip(&info.file))
-        .unwrap_or(Grip::DEFAULT);
     let slot = info.anim_of(weapon_anim::FIRE).unwrap_or(weapon_anim::FIRE);
     // The mask drops faces only: the vertices, and so the pose, are the
     // model's.
     let pose = pose_car(car.animations.get(slot)?, car.mesh.vertices.len(), 0)?;
+    let bounds = c2_core::hands::gun_only_bounds(&car.mesh, &pose);
+    let extents = bounds.map(|(mn, mx)| [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]]);
+    let class = extents
+        .map(c2_core::hands::classify_weapon_extents)
+        .unwrap_or_else(|| c2_core::hands::weapon_class(&info.file));
+    let grip = if let Some(rule_grip) = hands.grip(&id) {
+        rule_grip
+    } else if let Some(b) = bounds {
+        match c2_core::hands::vanilla_grip(&info.file) {
+            Some(mut vg) if c2_core::hands::grip_inside_bounds(vg, b) => {
+                vg.scale = c2_core::hands::normalized_scale_percent(
+                    b.1[2] - b.0[2],
+                    hunter_height,
+                    class,
+                );
+                vg
+            }
+            _ => c2_core::hands::procedural_grip(b, hunter_height, class),
+        }
+    } else {
+        c2_core::hands::vanilla_grip(&info.file).unwrap_or(Grip::DEFAULT)
+    };
     Some(HeldModel {
         prepared: PreparedModel::from_mesh(&car.mesh),
         pose,
         grip,
+        class,
     })
 }
 
+/// Whether a remote hunter should render a held weapon. Dead, dying, or
+/// non-alive hunters drop/hide their weapon.
+pub fn should_hold_weapon(life: Life, clip: FigureClip) -> bool {
+    life == Life::Alive && !matches!(clip, FigureClip::Die | FigureClip::Dead)
+}
+
 /// One drawn hunter's weapon, with where its figure stands.
+#[derive(Clone, Copy)]
 pub struct HeldAt {
     pub player: u8,
     pub weapon: Ref,
@@ -175,6 +271,7 @@ pub struct HeldAt {
     pub hand: Hand,
     pub offset: [f32; 3],
     pub turns: f32,
+    pub light: f32,
 }
 
 /// The weapon slot a hunter holds out: the weapon's position in the id
@@ -195,14 +292,8 @@ pub fn holds(weapon: Ref, state: WeaponState, refs: &[Ref]) -> Option<usize> {
 /// pointing along the arm.
 pub fn place(pose: &[[f32; 3]], hand: &Hand, grip: Grip, out: &mut Vec<[f32; 3]>) {
     let (forward, up_by, scale) = (grip.forward as f32, grip.up as f32, grip.factor());
-    let f = Vec3::from(hand.forward).normalize_or_zero();
-    let f = if f == Vec3::ZERO { Vec3::X } else { f };
-    let mut up = Vec3::Y - f * f.dot(Vec3::Y);
-    if up.length_squared() < 1e-6 {
-        up = Vec3::X - f * f.dot(Vec3::X);
-    }
-    let up = up.normalize();
-    let right = f.cross(up);
+    let (r, u, f) = hand_basis(hand.forward);
+    let (right, up, f) = (Vec3::from(r), Vec3::from(u), Vec3::from(f));
     let base = Vec3::from(hand.pos);
     out.clear();
     out.extend(pose.iter().map(|v| {
@@ -338,6 +429,44 @@ mod tests {
     }
 
     #[test]
+    fn place_preserves_positive_determinant_orientation() {
+        // Transform a right-handed unit tetrahedron and verify signed volume > 0.
+        let mut out = Vec::new();
+        let g = Grip {
+            forward: 0,
+            up: 0,
+            scale: 100,
+        };
+        place(
+            &[
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0],
+            ],
+            &hand(),
+            g,
+            &mut out,
+        );
+        let o = Vec3::from(out[0]);
+        let e1 = Vec3::from(out[1]) - o;
+        let e2 = Vec3::from(out[2]) - o;
+        let e3 = Vec3::from(out[3]) - o;
+        let det = e1.dot(e2.cross(e3));
+        assert!(det > 0.5, "expected positive determinant, got {det}");
+    }
+
+    #[test]
+    fn dead_and_dying_hunters_do_not_hold_weapons() {
+        assert!(should_hold_weapon(Life::Alive, FigureClip::Aim));
+        assert!(should_hold_weapon(Life::Alive, FigureClip::Walk));
+        assert!(!should_hold_weapon(Life::Alive, FigureClip::Die));
+        assert!(!should_hold_weapon(Life::Alive, FigureClip::Dead));
+        assert!(!should_hold_weapon(Life::Dead, FigureClip::Idle));
+        assert!(!should_hold_weapon(Life::Spectating, FigureClip::Aim));
+    }
+
+    #[test]
     fn a_held_weapon_leaves_out_the_hunters_hands() {
         // The original hand rig (bones 0-22) and a gun (bone 23), with the
         // draw and fire clips the ready pose is read from.
@@ -364,14 +493,25 @@ mod tests {
         let dir = Scratch::new("held-weapon");
         std::fs::write(dir.path().join("GUN.CAR"), c2_formats::car::write(&car)).unwrap();
 
-        let held = held_model(dir.path(), &def("gun.car"), &Hands::default()).unwrap();
+        let held = held_model(
+            dir.path(),
+            &def("gun.car"),
+            &Hands::default(),
+            DEFAULT_HUNTER_HEIGHT,
+        )
+        .unwrap();
         assert_eq!(held.prepared.faces.len(), gun_faces, "the gun alone");
         assert_eq!(held.pose.len(), n, "every vertex posed, as the model's");
 
         // A `keep all` rule for the file keeps the hands.
         let bytes = std::fs::read(dir.path().join("GUN.CAR")).unwrap();
         let rules = format!("model {}\nkeep all\n", c2_mods::recipe::sha256(&bytes));
-        let whole = held_model(dir.path(), &def("gun.car"), &Hands::parse(rules.as_bytes()));
+        let whole = held_model(
+            dir.path(),
+            &def("gun.car"),
+            &Hands::parse(rules.as_bytes()),
+            DEFAULT_HUNTER_HEIGHT,
+        );
         assert_eq!(whole.unwrap().prepared.faces.len(), car.mesh.faces.len());
     }
 
@@ -410,18 +550,27 @@ mod tests {
         part(&mut overlay, 23, &[4]);
         write_car(dir.path(), "SNIPER.CAR", overlay);
 
-        let rifle = held_model(dir.path(), &def("rifle.car"), &Hands::default()).unwrap();
+        let rifle = held_model(
+            dir.path(),
+            &def("rifle.car"),
+            &Hands::default(),
+            DEFAULT_HUNTER_HEIGHT,
+        )
+        .unwrap();
         let sniper = WeaponDef {
             optic: Some(1.0),
             ..def("sniper.car")
         };
-        let held = held_model(dir.path(), &sniper, &Hands::default()).unwrap();
+        let held = held_model(dir.path(), &sniper, &Hands::default(), DEFAULT_HUNTER_HEIGHT).unwrap();
         assert_eq!(held.prepared.faces.len(), rifle.prepared.faces.len());
         assert_eq!(held.pose.len(), rifle.pose.len());
         assert_eq!(held.grip, rifle.grip, "held with the rifle's grip");
         assert_eq!(
-            held.grip,
-            c2_core::hands::vanilla_grip("rifle.car").unwrap()
+            (held.grip.forward, held.grip.up),
+            (
+                c2_core::hands::vanilla_grip("rifle.car").unwrap().forward,
+                c2_core::hands::vanilla_grip("rifle.car").unwrap().up,
+            )
         );
     }
 
@@ -436,8 +585,11 @@ mod tests {
         part(&mut gun, 24, &[10]);
         write_car(dir.path(), "LEVER.CAR", gun);
         let none = Hands::default();
-        let grip =
-            |file: &str, hands: &Hands| held_model(dir.path(), &def(file), hands).unwrap().grip;
+        let grip = |file: &str, hands: &Hands| {
+            held_model(dir.path(), &def(file), hands, DEFAULT_HUNTER_HEIGHT)
+                .unwrap()
+                .grip
+        };
         // No data of its own: the old constants. An original gun: its own.
         assert_eq!(grip("lever.car", &none), Grip::DEFAULT);
         assert_eq!(
@@ -473,7 +625,8 @@ mod tests {
             let path = find_file(&dir, file).expect(file);
             let whole = c2_formats::car::parse(&std::fs::read(&path).unwrap()).unwrap();
             let whole = PreparedModel::from_mesh(&whole.mesh).faces.len();
-            let held = held_model(&dir, &def(file), &Hands::default()).expect(file);
+            let held =
+                held_model(&dir, &def(file), &Hands::default(), DEFAULT_HUNTER_HEIGHT).expect(file);
             assert!(
                 held.prepared.faces.len() < whole,
                 "{file}: {} of {whole} faces drawn",
@@ -483,7 +636,13 @@ mod tests {
         // The crossbow has no arms: it is held whole.
         let path = find_file(&dir, "x_bow.car").expect("x_bow.car");
         let whole = c2_formats::car::parse(&std::fs::read(&path).unwrap()).unwrap();
-        let held = held_model(&dir, &def("x_bow.car"), &Hands::default()).unwrap();
+        let held = held_model(
+            &dir,
+            &def("x_bow.car"),
+            &Hands::default(),
+            DEFAULT_HUNTER_HEIGHT,
+        )
+        .expect("x_bow.car");
         assert_eq!(
             held.prepared.faces.len(),
             PreparedModel::from_mesh(&whole.mesh).faces.len()
@@ -493,8 +652,14 @@ mod tests {
             optic: Some(1.0),
             ..def("sniper.car")
         };
-        let rifle = held_model(&dir, &def("rifle.car"), &Hands::default()).unwrap();
-        let held = held_model(&dir, &sniper, &Hands::default()).unwrap();
+        let rifle = held_model(
+            &dir,
+            &def("rifle.car"),
+            &Hands::default(),
+            DEFAULT_HUNTER_HEIGHT,
+        )
+        .unwrap();
+        let held = held_model(&dir, &sniper, &Hands::default(), DEFAULT_HUNTER_HEIGHT).unwrap();
         assert_eq!(held.prepared.faces.len(), rifle.prepared.faces.len());
     }
 
@@ -527,7 +692,7 @@ mod tests {
             "rifle.car",
             "x_bow.car",
         ] {
-            let held = held_model(&dir, &def(file), &Hands::default()).expect(file);
+            let held = held_model(&dir, &def(file), &Hands::default(), rig.height()).expect(file);
             let mut out = Vec::new();
             place(&held.pose, &hand, held.grip, &mut out);
             let n = out.len() as f32;

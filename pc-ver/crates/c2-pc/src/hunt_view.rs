@@ -316,6 +316,9 @@ pub struct HuntView {
     mp_hud: session_hud::SessionHud,
     /// Whether the F3 performance/network diagnostics overlay is visible.
     debug_hud: bool,
+    /// Whether the F5 rig bone/weapon-grip RGB axis gizmo is visible.
+    #[cfg(feature = "multiplayer")]
+    debug_rig_gizmo: bool,
     /// Most recent `update_hunt` duration in milliseconds.
     perf_step_ms: f32,
     /// Most recent multiplayer step duration in milliseconds.
@@ -414,6 +417,10 @@ impl Scene for HuntView {
         if !chat_open && !self.settings_open() && input.pressed(KeyCode::F3) {
             self.debug_hud = !self.debug_hud;
         }
+        #[cfg(feature = "multiplayer")]
+        if !chat_open && !self.settings_open() && input.pressed(KeyCode::F5) {
+            self.debug_rig_gizmo = !self.debug_rig_gizmo;
+        }
         let step_start = std::time::Instant::now();
         self.update_hunt(gpu, dt, input);
         self.perf_step_ms = step_start.elapsed().as_secs_f32() * 1000.0;
@@ -447,6 +454,21 @@ impl Scene for HuntView {
     fn prepare(&mut self, gpu: &Gpu, screen: (u32, u32)) {
         if !self.settings_open() {
             self.look_view(gpu);
+            #[cfg(feature = "multiplayer")]
+            if let Some((obs, f)) = self.observer.as_ref().zip(self.mp_figures.as_mut()) {
+                f.set_range(crate::net::hunter_figures::figure_range(self.view.radius));
+                let refs = obs
+                    .hunter()
+                    .map(|h| h.weapon_refs())
+                    .or_else(|| obs.host().map(|h| h.weapon_refs()))
+                    .unwrap_or(&[]);
+                f.prepare_frame(
+                    obs.remote_hunters(),
+                    refs,
+                    Some(self.view.area()),
+                    self.view.cam.pos.to_array(),
+                );
+            }
             self.draw_mirror(gpu, screen);
             self.draw_shadows(gpu);
         }

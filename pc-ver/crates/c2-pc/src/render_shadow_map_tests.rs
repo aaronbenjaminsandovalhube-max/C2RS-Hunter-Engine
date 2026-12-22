@@ -80,8 +80,13 @@ impl Block {
     fn draw_ground(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, view: Mat4, proj: Mat4) {
         self.globals.write(gpu, &params(view, proj));
         let frustum = Frustum::new(proj * view);
-        self.terrain
-            .set_window(gpu, (512, 512), 32, false, 1, 0, false, &frustum);
+        if let Some(slot) = self.globals.casting_cascade() {
+            self.terrain
+                .set_shadow_window(gpu, slot, (512, 512), 32, false, 1, 0, false, &frustum);
+        } else {
+            self.terrain
+                .set_window(gpu, (512, 512), 32, false, 1, 0, false, &frustum);
+        }
         self.terrain.draw_ground(pass, &self.globals);
     }
 }

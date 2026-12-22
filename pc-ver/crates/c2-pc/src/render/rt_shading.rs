@@ -89,7 +89,7 @@ impl RtShading {
             steps as f32,
             self.tier.fog_steps() as f32,
             f32::from(u8::from(self.tier.shafts_in_fog())),
-            0.0,
+            self.tier.ao_samples() as f32,
         ]);
         w[28..32].copy_from_slice(&[self.fog_floor, self.fog_height, 0.0, 0.0]);
         w
@@ -110,10 +110,11 @@ mod tests {
             0.0,
             1.0,
         );
-        assert_eq!(low.words()[24..27], [0.0, 0.0, 0.0]);
+        assert_eq!(low.words()[24..28], [0.0, 0.0, 0.0, 0.0]);
         let dark = RtShading::new(Tier::High, Mat4::IDENTITY, (Vec3::Y, 0.0), None, 0.0, 1.0);
         assert_eq!(dark.words()[24], 0.0);
         assert!(dark.words()[25] > 1.0 && dark.words()[26] == 1.0);
+        assert!(dark.words()[27] > 0.0);
         assert_eq!(RtShading::default().words()[..28], [0.0; 28]);
     }
 }

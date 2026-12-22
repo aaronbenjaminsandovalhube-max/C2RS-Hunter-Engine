@@ -142,20 +142,92 @@ impl SkyBodies {
     }
 }
 
+/// Side length of the procedural seamless micro-detail noise texture.
+const DETAIL_NOISE_SIZE: u32 = 256;
+
+/// Deterministic integer hash mapped to `0.0..=1.0`, wrapped to `period`.
+fn tileable_hash(x: u32, y: u32, period: u32, seed: u32) -> f32 {
+    let wx = x % period;
+    let wy = y % period;
+    let mut h = wx
+        .wrapping_mul(0x9e37_79b1)
+        .wrapping_add(wy.wrapping_mul(0x85eb_ca77))
+        .wrapping_add(seed.wrapping_mul(0xc2b2_ae3d));
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2c1b_3c6d);
+    h ^= h >> 12;
+    h = h.wrapping_mul(0x297a_2d39);
+    h ^= h >> 15;
+    return (h as f32) / (u32::MAX as f32);
+}
+
+/// C2-continuous quintic fade for smooth micro-normal gradients.
+fn fade5(t: f32) -> f32 {
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+/// One octave of periodic value noise in `0.0..=1.0`.
+fn periodic_noise(u: f32, v: f32, period: u32, seed: u32) -> f32 {
+    let pf = period as f32;
+    let x = u * pf;
+    let y = v * pf;
+    let x0 = x.floor() as u32;
+    let y0 = y.floor() as u32;
+    let fx = fade5(x - x.floor());
+    let fy = fade5(y - y.floor());
+    let n00 = tileable_hash(x0, y0, period, seed);
+    let n10 = tileable_hash(x0.wrapping_add(1), y0, period, seed);
+    let n01 = tileable_hash(x0, y0.wrapping_add(1), period, seed);
+    let n11 = tileable_hash(x0.wrapping_add(1), y0.wrapping_add(1), period, seed);
+    let nx0 = n00 + (n10 - n00) * fx;
+    let nx1 = n01 + (n11 - n01) * fx;
+    return nx0 + (nx1 - nx0) * fy;
+}
+
+/// Generates a deterministic 256×256 seamless grayscale (`R8Unorm`) micro-detail
+/// noise texture on the CPU at startup. Every octave wraps modulo its period so
+/// opposite edges match smoothly in both value and gradient.
+fn detail_noise_texture() -> Vec<u8> {
+    let size = DETAIL_NOISE_SIZE as usize;
+    let inv = 1.0 / (DETAIL_NOISE_SIZE as f32);
+    let mut data = Vec::with_capacity(size * size);
+    let octaves: [(u32, f32, u32); 4] = [(8, 0.50, 11), (16, 0.25, 29), (32, 0.15, 53), (64, 0.10, 97)];
+    for y in 0..size {
+        let v = (y as f32) * inv;
+        for x in 0..size {
+            let u = (x as f32) * inv;
+            let mut sum = 0.0;
+            for (period, weight, seed) in octaves {
+                sum += periodic_noise(u, v, period, seed) * weight;
+            }
+            data.push((sum.clamp(0.0, 1.0) * 255.0).round() as u8);
+        }
+    }
+    data
+}
+
 pub struct Globals {
     buf: wgpu::Buffer,
     /// `FogZones` in `fog_zones.wgsl`.
     zones: wgpu::Buffer,
     /// The fog zone map's view, kept to rebuild the groups.
     cells: wgpu::TextureView,
+    /// Procedural 256×256 seamless grayscale micro-detail noise (`common.wgsl`).
+    detail_view: wgpu::TextureView,
+    detail_sampler: wgpu::Sampler,
     pub layout: wgpu::BindGroupLayout,
     /// Bound for the frame, with no shadow maps (`shadow_map::Off`).
     group: wgpu::BindGroup,
     /// With RT MODE's shadow maps (`Globals::attach_shadow`).
     live: Option<wgpu::BindGroup>,
-    /// A shadow pass is being drawn: it binds `group`, as the maps it
-    /// fills cannot be sampled at the same time.
-    casting: std::rc::Rc<std::cell::Cell<bool>>,
+    /// Per-cascade uniform buffers and bind groups (shadow maps unbound) so
+    /// all cascades can be recorded into one command encoder and submission.
+    cascade: Option<(
+        [wgpu::Buffer; shadow_map::CASCADES],
+        [wgpu::BindGroup; shadow_map::CASCADES],
+    )>,
+    /// Holds the active shadow cascade index while a shadow pass is recorded.
+    casting: std::rc::Rc<std::cell::Cell<Option<usize>>>,
 }
 
 impl Globals {
@@ -180,6 +252,23 @@ impl Globals {
             FOG_MAP_SIZE,
             map,
         );
+        let detail_bytes = detail_noise_texture();
+        let detail_view = gpu.data_texture(
+            "detail noise",
+            wgpu::TextureFormat::R8Unorm,
+            DETAIL_NOISE_SIZE,
+            &detail_bytes,
+        );
+        let detail_sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("detail noise sampler"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            address_mode_w: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+            ..Default::default()
+        });
         let zones = gpu
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -198,6 +287,22 @@ impl Globals {
                     uniform_entry(3, wgpu::ShaderStages::FRAGMENT),
                     shadow_map::map_entry(4),
                     shadow_map::sampler_entry(5),
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 6,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 7,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    },
                 ],
             });
         let off = shadow_map::Off::new(gpu);
@@ -209,18 +314,24 @@ impl Globals {
             [&off.params],
             &off.view,
             &off.sampler,
+            &detail_view,
+            &detail_sampler,
         );
         Self {
             buf,
             zones,
             cells,
+            detail_view,
+            detail_sampler,
             layout,
             group,
             live: None,
+            cascade: None,
             casting: Default::default(),
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn make_group(
         gpu: &Gpu,
         layout: &wgpu::BindGroupLayout,
@@ -229,6 +340,8 @@ impl Globals {
         [shadow]: [&wgpu::Buffer; 1],
         map: &wgpu::TextureView,
         sampler: &wgpu::Sampler,
+        detail_view: &wgpu::TextureView,
+        detail_sampler: &wgpu::Sampler,
     ) -> wgpu::BindGroup {
         gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("globals"),
@@ -258,17 +371,34 @@ impl Globals {
                     binding: 5,
                     resource: wgpu::BindingResource::Sampler(sampler),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(detail_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::Sampler(detail_sampler),
+                },
             ],
         })
     }
 
+    /// The active shadow cascade index while recording a shadow pass.
+    pub fn casting_cascade(&self) -> Option<usize> {
+        self.casting.get()
+    }
+
     /// The group a pass binds at 0: the frame's, with RT MODE's shadow maps
-    /// once attached, but not while they are being drawn.
+    /// once attached, or the active shadow cascade's map-less group while
+    /// shadows are being recorded.
     pub fn group(&self) -> &wgpu::BindGroup {
-        match &self.live {
-            Some(live) if !self.casting.get() => live,
-            _ => &self.group,
+        if let Some(i) = self.casting.get() {
+            if let Some((_, groups)) = &self.cascade {
+                return &groups[i];
+            }
+            return &self.group;
         }
+        self.live.as_ref().unwrap_or(&self.group)
     }
 
     /// Script mods' weather ([`LookGlobals`]; the default turns it off).
@@ -292,6 +422,9 @@ impl Globals {
 
     /// The frame's side of the fog zones (`fog_zones.wgsl`).
     pub fn write_fog_frame(&self, gpu: &Gpu, f: &FogFrame) {
+        if self.casting.get().is_some() {
+            return;
+        }
         let frame = [
             f32::from(f.camera.unwrap_or(0)),
             f32::from(u8::from(f.on)),
@@ -358,7 +491,11 @@ impl Globals {
                 [level, 1.0, 1.0 / w.max(1) as f32, 1.0 / h.max(1) as f32]
             }),
         };
-        gpu.queue.write_buffer(&self.buf, 0, bytemuck::bytes_of(&d));
+        let target = match (self.casting.get(), &self.cascade) {
+            (Some(i), Some((bufs, _))) => &bufs[i],
+            _ => &self.buf,
+        };
+        gpu.queue.write_buffer(target, 0, bytemuck::bytes_of(&d));
     }
 }
 
@@ -520,6 +657,14 @@ struct PipelineDesc<'a> {
 }
 
 fn pipeline(gpu: &Gpu, d: PipelineDesc<'_>) -> wgpu::RenderPipeline {
+    pipeline_with_cull(gpu, d, None)
+}
+
+fn pipeline_with_cull(
+    gpu: &Gpu,
+    d: PipelineDesc<'_>,
+    cull_mode: Option<wgpu::Face>,
+) -> wgpu::RenderPipeline {
     use wgpu::CompareFunction::{Always, Less};
     let additive = wgpu::BlendState {
         color: wgpu::BlendComponent {
@@ -554,7 +699,7 @@ fn pipeline(gpu: &Gpu, d: PipelineDesc<'_>) -> wgpu::RenderPipeline {
                 buffers: d.buffers,
             },
             primitive: wgpu::PrimitiveState {
-                cull_mode: None,
+                cull_mode,
                 ..Default::default()
             },
             depth_stencil,
@@ -569,6 +714,44 @@ fn pipeline(gpu: &Gpu, d: PipelineDesc<'_>) -> wgpu::RenderPipeline {
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
+            multiview_mask: None,
+            cache: None,
+        })
+}
+
+fn shadow_pipeline_with_cull(
+    gpu: &Gpu,
+    label: &str,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+    vs: &str,
+    fs: Option<&str>,
+    buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
+    cull_mode: Option<wgpu::Face>,
+) -> wgpu::RenderPipeline {
+    let fragment = fs.map(|entry| wgpu::FragmentState {
+        module,
+        entry_point: Some(entry),
+        compilation_options: Default::default(),
+        targets: &[],
+    });
+    gpu.device
+        .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module,
+                entry_point: Some(vs),
+                compilation_options: Default::default(),
+                buffers,
+            },
+            primitive: wgpu::PrimitiveState {
+                cull_mode,
+                ..Default::default()
+            },
+            depth_stencil: depth_state(true, wgpu::CompareFunction::Less),
+            multisample: Default::default(),
+            fragment,
             multiview_mask: None,
             cache: None,
         })
@@ -731,12 +914,16 @@ pub struct ModelRenderer {
     opaque: wgpu::RenderPipeline,
     cutout: wgpu::RenderPipeline,
     blend: wgpu::RenderPipeline,
+    shadow_opaque: wgpu::RenderPipeline,
+    shadow_cutout: wgpu::RenderPipeline,
     /// [`ModelRenderer::with_outlines`]; `None`: outlines are not drawn.
     outline: Option<outline::OutlinePipelines>,
     tex_layout: wgpu::BindGroupLayout,
     textures: wgpu::BindGroup,
     instances: wgpu::Buffer,
     capacity: usize,
+    shadow_instances: Option<[wgpu::Buffer; shadow_map::CASCADES]>,
+    shadow_capacity: [usize; shadow_map::CASCADES],
 }
 
 #[cfg(test)]
@@ -867,6 +1054,13 @@ impl ModelRenderer {
         Self::with_entry(gpu, globals, textures, "vs", &[])
     }
 
+    /// Back-face culled model renderer (used for the local hunter's 1P legs
+    /// so interior tube faces never render when looking down).
+    #[cfg(feature = "multiplayer")]
+    pub fn backface_culled(gpu: &Gpu, globals: &Globals, textures: &[&[u8]]) -> Self {
+        Self::with_entry_cull(gpu, globals, textures, "vs", &[], Some(wgpu::Face::Back))
+    }
+
     /// For an area's objects: `light_map` (1024x1024) lights instances with
     /// a negative light per vertex from the ground under them
     /// (`CalcModelGroundLight`).
@@ -928,6 +1122,17 @@ impl ModelRenderer {
         vs: &str,
         ground: &[u8],
     ) -> Self {
+        Self::with_entry_cull(gpu, globals, textures, vs, ground, None)
+    }
+
+    fn with_entry_cull(
+        gpu: &Gpu,
+        globals: &Globals,
+        textures: &[&[u8]],
+        vs: &str,
+        ground: &[u8],
+        cull_mode: Option<wgpu::Face>,
+    ) -> Self {
         let size = MODEL_TEXTURE_SIZE as u32;
         let view = gpu.world_texture_array("model textures", size, size, textures);
         let [t0, t1] = texture_entries(0);
@@ -980,20 +1185,44 @@ impl ModelRenderer {
             buffers: &buffers,
             blend,
         };
-        let opaque = pipeline(gpu, desc("model opaque", "fs_opaque", Blend::Opaque));
-        let cutout = pipeline(gpu, desc("model cutout", "fs_cutout", Blend::Opaque));
-        let blend = pipeline(gpu, desc("model blend", "fs_blend", Blend::Alpha));
+        let opaque = pipeline_with_cull(gpu, desc("model opaque", "fs_opaque", Blend::Opaque), cull_mode);
+        let cutout = pipeline_with_cull(gpu, desc("model cutout", "fs_cutout", Blend::Opaque), cull_mode);
+        let blend = pipeline_with_cull(gpu, desc("model blend", "fs_blend", Blend::Alpha), cull_mode);
+        let shadow_opaque = shadow_pipeline_with_cull(
+            gpu,
+            "model shadow opaque",
+            &module,
+            &layout,
+            vs,
+            None,
+            &buffers,
+            cull_mode,
+        );
+        let shadow_cutout = shadow_pipeline_with_cull(
+            gpu,
+            "model shadow cutout",
+            &module,
+            &layout,
+            vs,
+            Some("fs_shadow_cutout"),
+            &buffers,
+            cull_mode,
+        );
         let capacity = 1024;
         let instances = Self::instance_buffer(gpu, capacity);
         Self {
             opaque,
             cutout,
             blend,
+            shadow_opaque,
+            shadow_cutout,
             outline: None,
             tex_layout,
             textures: group,
             instances,
             capacity,
+            shadow_instances: None,
+            shadow_capacity: [0; shadow_map::CASCADES],
         }
     }
 
@@ -1029,29 +1258,46 @@ impl ModelRenderer {
         batches: &[(&GpuModel, &[Instance])],
         outlined: &[(usize, c2_core::game::Outline)],
     ) {
-        let outlined: Vec<(usize, c2_core::game::Outline, Instance)> = if self.outline.is_some() {
-            outlined
-                .iter()
-                .filter_map(|&(b, t)| Some((b, t, *batches.get(b)?.1.first()?)))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let cascade = globals.casting_cascade();
+        let outlined: Vec<(usize, c2_core::game::Outline, Instance)> =
+            if cascade.is_none() && self.outline.is_some() {
+                outlined
+                    .iter()
+                    .filter_map(|&(b, t)| Some((b, t, *batches.get(b)?.1.first()?)))
+                    .collect()
+            } else {
+                Vec::new()
+            };
         let plain: usize = batches.iter().map(|(_, i)| i.len()).sum();
         let total = plain + outlined.len() * outline::DIRECTIONS;
         if total == 0 {
             return;
         }
-        if total > self.capacity {
-            self.capacity = total.next_power_of_two();
-            self.instances = Self::instance_buffer(gpu, self.capacity);
-        }
+        let target_buf = if let Some(slot) = cascade {
+            let bufs = self.shadow_instances.get_or_insert_with(|| {
+                let init = 256;
+                self.shadow_capacity = [init; shadow_map::CASCADES];
+                std::array::from_fn(|_| Self::instance_buffer(gpu, init))
+            });
+            if total > self.shadow_capacity[slot] {
+                let next = total.next_power_of_two();
+                self.shadow_capacity[slot] = next;
+                bufs[slot] = Self::instance_buffer(gpu, next);
+            }
+            &bufs[slot]
+        } else {
+            if total > self.capacity {
+                self.capacity = total.next_power_of_two();
+                self.instances = Self::instance_buffer(gpu, self.capacity);
+            }
+            &self.instances
+        };
         // Straight into the upload staging, batch by batch: no gathered copy.
         let stride = std::mem::size_of::<Instance>();
         let Some(size) = wgpu::BufferSize::new((total * stride) as u64) else {
             return;
         };
-        let Some(mut dst) = gpu.queue.write_buffer_with(&self.instances, 0, size) else {
+        let Some(mut dst) = gpu.queue.write_buffer_with(target_buf, 0, size) else {
             return;
         };
         let mut at = 0;
@@ -1070,7 +1316,26 @@ impl ModelRenderer {
         drop(dst);
         pass.set_bind_group(0, globals.group(), &[]);
         pass.set_bind_group(1, &self.textures, &[]);
-        pass.set_vertex_buffer(1, self.instances.slice(..));
+        pass.set_vertex_buffer(1, target_buf.slice(..));
+        if cascade.is_some() {
+            for (pipe, phase) in [(&self.shadow_opaque, 0), (&self.shadow_cutout, 1)] {
+                pass.set_pipeline(pipe);
+                let mut first = 0u32;
+                for (m, inst) in batches {
+                    let n = inst.len() as u32;
+                    let range = match phase {
+                        0 => 0..m.opaque,
+                        _ => m.opaque..m.cutout,
+                    };
+                    if !range.is_empty() && n > 0 {
+                        pass.set_vertex_buffer(0, m.vbuf.slice(..));
+                        pass.draw(range, first..first + n);
+                    }
+                    first += n;
+                }
+            }
+            return;
+        }
         if let (Some(o), false) = (&self.outline, outlined.is_empty()) {
             let which: Vec<usize> = outlined.iter().map(|&(b, ..)| b).collect();
             o.draw(pass, batches, &which, plain as u32);

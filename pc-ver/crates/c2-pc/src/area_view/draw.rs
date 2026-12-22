@@ -215,6 +215,12 @@ impl AreaView {
         self.area.cycle.filter(|_| self.rt_sky)
     }
 
+    /// Whether RT MODE's cascaded shadow maps are active this hunt (requires
+    /// both `rt_sky` and a dynamic day cycle).
+    pub(crate) fn rt_shadows_active(&self) -> bool {
+        self.rt_arc().is_some()
+    }
+
     /// `Sun3dPos` for the time of day. With dynamic time it moves between
     /// dawn's and day's places; with RT MODE's sky, along its arc.
     pub(crate) fn sun_pos(&self) -> [f32; 3] {
@@ -357,16 +363,30 @@ impl AreaView {
             return;
         }
         let center = self.cam_cell();
-        self.terrain.set_window(
-            gpu,
-            center,
-            self.radius,
-            self.high_end || GROUND_LEVELS_ALWAYS,
-            self.area.rsc.textures.len() as u32,
-            t.as_millis() as u32,
-            self.modern_waves,
-            &frustum,
-        );
+        if let Some(slot) = self.globals.casting_cascade() {
+            self.terrain.set_shadow_window(
+                gpu,
+                slot,
+                center,
+                self.radius,
+                self.high_end || GROUND_LEVELS_ALWAYS,
+                self.area.rsc.textures.len() as u32,
+                t.as_millis() as u32,
+                self.modern_waves,
+                &frustum,
+            );
+        } else {
+            self.terrain.set_window(
+                gpu,
+                center,
+                self.radius,
+                self.high_end || GROUND_LEVELS_ALWAYS,
+                self.area.rsc.textures.len() as u32,
+                t.as_millis() as u32,
+                self.modern_waves,
+                &frustum,
+            );
+        }
         self.terrain.draw_ground(pass, &self.globals);
 
         // Collect object instances within the view radius, grouped by model.

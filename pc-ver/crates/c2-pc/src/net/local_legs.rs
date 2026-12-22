@@ -5,7 +5,7 @@
 //! speed through the shared clip table, so they walk, run and crouch as other
 //! players see them.
 
-use c2_core::model::PreparedModel;
+use c2_core::model::{PreparedFace, PreparedModel};
 use c2_core::player::Player;
 use c2_multiplayer::hnet_proto::figure::{
     select, FigureClip, FigureInput, FigurePose, FIGURE_LENGTHS,
@@ -16,15 +16,64 @@ use c2_multiplayer::hnet_proto::types::{Gear, HunterFlags, Life, Stance, WeaponS
 /// fade in, and where they are solid.
 const FADE_FROM: f32 = 0.35;
 const SOLID_AT: f32 = 0.5;
-/// How far behind the camera the figure stands, so the camera is in front of
-/// the hips and not inside them (world units).
-pub const BACK_NUDGE: f32 = 16.0;
+/// How far behind the camera the figure stands at the start of the fade-in
+/// and at steep downward pitch, so the camera sits just in front of the
+/// chest/collarbone looking naturally down the front of the body (world units).
+pub const BACK_NUDGE: f32 = 28.0;
+pub const MAX_BACK_NUDGE: f32 = 50.0;
+const MAX_NUDGE_PITCH: f32 = 1.46;
 /// Speed (units a second) above which the legs run.
 const RUN_FLAG_SPEED: f32 = 350.0;
 
-/// The model reduced to the faces whose three vertices are in `keep`.
-/// `None` when none remain. The vertices stay, so the full pose applies.
+/// Backward camera-to-body offset (world units) for pitch `beta` (radians,
+/// positive looking down), scaling smoothly from [`BACK_NUDGE`] to
+/// [`MAX_BACK_NUDGE`] as the player looks steeper down.
+pub fn back_nudge(beta: f32) -> f32 {
+    if !beta.is_finite() {
+        return BACK_NUDGE;
+    }
+    let t = ((beta - FADE_FROM) / (MAX_NUDGE_PITCH - FADE_FROM)).clamp(0.0, 1.0);
+    BACK_NUDGE + (MAX_BACK_NUDGE - BACK_NUDGE) * t
+}
+
+/// Computes the vertical offset for the local leg mesh so boot soles sit at
+/// the exact ground plane below the camera eye height, compensating for the
+/// mesh's rest `boot_min_y`.
+pub fn legs_feet_y(eye_y: f32, eye_above_ground: f32, boot_min_y: f32) -> f32 {
+    let sole = if boot_min_y.is_finite() {
+        boot_min_y
+    } else {
+        0.0
+    };
+    eye_y - eye_above_ground - sole
+}
+
+/// Computes the signed volume sum `dot(p0, cross(p1, p2))` over `faces`.
+/// Negative values indicate inward-pointing (CW) winding in right-handed space.
+fn signed_volume(positions: &[[f32; 3]], faces: &[PreparedFace]) -> f32 {
+    let mut vol = 0.0f32;
+    for f in faces {
+        let (Some(&p0), Some(&p1), Some(&p2)) = (
+            positions.get(f.v[0] as usize),
+            positions.get(f.v[1] as usize),
+            positions.get(f.v[2] as usize),
+        ) else {
+            continue;
+        };
+        let cx = p1[1] * p2[2] - p1[2] * p2[1];
+        let cy = p1[2] * p2[0] - p1[0] * p2[2];
+        let cz = p1[0] * p2[1] - p1[1] * p2[0];
+        vol += p0[0] * cx + p0[1] * cy + p0[2] * cz;
+    }
+    vol
+}
+
+/// The model reduced to the faces whose three vertices are in `keep`, with
+/// outward-CCW winding normalized from `whole`'s signed volume so backface
+/// culling never drops exterior faces. `None` when none remain. The vertices
+/// stay, so the full pose applies.
 pub fn legs_model(whole: &PreparedModel, keep: &[bool]) -> Option<PreparedModel> {
+    let flip = signed_volume(&whole.positions, &whole.faces) < 0.0;
     let faces: Vec<_> = whole
         .faces
         .iter()
@@ -33,8 +82,18 @@ pub fn legs_model(whole: &PreparedModel, keep: &[bool]) -> Option<PreparedModel>
                 .all(|&i| keep.get(i as usize).copied().unwrap_or(false))
         })
         .copied()
+        .map(|mut f| {
+            if flip {
+                f.v.swap(1, 2);
+                f.uv.swap(1, 2);
+            }
+            f
+        })
         .collect();
-    (!faces.is_empty()).then(|| PreparedModel {
+    if faces.is_empty() {
+        return None;
+    }
+    Some(PreparedModel {
         positions: whole.positions.clone(),
         faces,
         texture_rgba: whole.texture_rgba.clone(),
@@ -129,5 +188,181 @@ mod tests {
         let mid = dither((FADE_FROM + SOLID_AT) / 2.0).unwrap();
         assert!(mid > 0.4 && mid < 0.6);
         assert_eq!(dither(1.2), Some(0.0));
+    }
+
+    #[test]
+    fn back_nudge_scales_smoothly_with_downward_pitch() {
+        assert!((24.0..=36.0).contains(&BACK_NUDGE));
+        assert!((44.0..=56.0).contains(&MAX_BACK_NUDGE));
+        assert!(MAX_BACK_NUDGE > BACK_NUDGE);
+        assert_eq!(back_nudge(0.0), BACK_NUDGE);
+        assert_eq!(back_nudge(FADE_FROM), BACK_NUDGE);
+        assert_eq!(back_nudge(1.46), MAX_BACK_NUDGE);
+        assert_eq!(back_nudge(1.6), MAX_BACK_NUDGE);
+        let mid = back_nudge(0.9);
+        assert!(mid > BACK_NUDGE && mid < MAX_BACK_NUDGE, "mid={mid}");
+        assert_eq!(back_nudge(f32::NAN), BACK_NUDGE);
+    }
+
+    #[test]
+    fn chest_clears_frustum_while_boots_stay_visible_at_max_downward_pitch() {
+        let eye_y = c2_core::player::HEAD_STAND;
+        let beta = 1.46f32;
+        let tan_half_fov = 0.6f32;
+        let near = 16.0f32;
+        let nudge = back_nudge(beta);
+        let in_frustum = |x_model: f32, y_model: f32| {
+            let x_rel = x_model - nudge;
+            let y_rel = y_model - eye_y;
+            let depth = x_rel * beta.cos() - y_rel * beta.sin();
+            let cam_y = x_rel * beta.sin() + y_rel * beta.cos();
+            depth >= near && cam_y >= -tan_half_fov * depth && cam_y <= tan_half_fov * depth
+        };
+        for (x, y) in [(12.0, 140.0), (14.0, 160.0), (16.0, 180.0), (12.0, 200.0)] {
+            assert!(
+                !in_frustum(x, y),
+                "chest/collar vertex ({x}, {y}) clipped into frustum at nudge={nudge}"
+            );
+        }
+        for (x, y) in [(8.0, 50.0), (0.0, 0.0), (31.1, 0.0)] {
+            assert!(
+                in_frustum(x, y),
+                "leg/boot vertex ({x}, {y}) fell out of view at nudge={nudge}"
+            );
+        }
+    }
+
+    #[test]
+    fn torso_and_legs_stay_while_head_and_arms_are_culled() {
+        let face = |v| PreparedFace {
+            v,
+            uv: [[0.0; 2]; 3],
+            flags: 0,
+        };
+        let positions = vec![
+            [0.0, 0.0, 0.0],   // 0: boot sole
+            [0.0, 14.0, 0.0],  // 1: shin
+            [0.0, 28.0, 0.0],  // 2: knee
+            [0.0, 42.0, 0.0],  // 3: upper thigh
+            [0.0, 52.0, 0.0],  // 4: pelvis/waist (kept)
+            [0.0, 76.0, 0.0],  // 5: chest/vest (kept)
+            [0.0, 100.0, 0.0], // 6: head (culled)
+            [18.0, 70.0, 0.0], // 7: arm (culled)
+        ];
+        let m = PreparedModel {
+            positions,
+            faces: vec![
+                face([0, 1, 2]), // boot/shin/knee -> keep
+                face([1, 2, 3]), // knee/thigh -> keep
+                face([2, 3, 4]), // thigh/pelvis -> keep
+                face([3, 4, 5]), // pelvis/chest -> keep
+                face([4, 5, 6]), // straddles head -> cull
+                face([4, 5, 7]), // straddles arm -> cull
+            ],
+            texture_rgba: vec![0; 4],
+        };
+        let keep = [true, true, true, true, true, true, false, false];
+        let out = legs_model(&m, &keep).unwrap();
+        assert_eq!(out.faces.len(), 4);
+        assert_eq!(out.faces[0].v, [0, 1, 2]);
+        assert_eq!(out.faces[1].v, [1, 2, 3]);
+        assert_eq!(out.faces[2].v, [2, 3, 4]);
+        assert_eq!(out.faces[3].v, [3, 4, 5]);
+    }
+
+    #[test]
+    fn cw_wound_mesh_is_normalized_to_outward_ccw() {
+        let face = |v| PreparedFace {
+            v,
+            uv: [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+            flags: 0,
+        };
+        // Closed cube whose triangles are wound inward (negative signed volume).
+        let positions = vec![
+            [-1.0, 0.0, -1.0],
+            [1.0, 0.0, -1.0],
+            [1.0, 0.0, 1.0],
+            [-1.0, 0.0, 1.0],
+            [-1.0, 2.0, -1.0],
+            [1.0, 2.0, -1.0],
+            [1.0, 2.0, 1.0],
+            [-1.0, 2.0, 1.0],
+        ];
+        let mut faces = vec![
+            // Bottom (-Y)
+            face([0, 1, 2]),
+            face([0, 2, 3]),
+            // Top (+Y)
+            face([4, 6, 5]),
+            face([4, 7, 6]),
+            // Sides
+            face([0, 4, 5]),
+            face([0, 5, 1]),
+            face([1, 5, 6]),
+            face([1, 6, 2]),
+            face([2, 6, 7]),
+            face([2, 7, 3]),
+            face([3, 7, 4]),
+            face([3, 4, 0]),
+        ];
+        // Flip to CW (negative signed volume) if constructed CCW.
+        if signed_volume(&positions, &faces) > 0.0 {
+            for f in &mut faces {
+                f.v.swap(1, 2);
+                f.uv.swap(1, 2);
+            }
+        }
+        assert!(signed_volume(&positions, &faces) < 0.0);
+        let m = PreparedModel {
+            positions,
+            faces,
+            texture_rgba: vec![0; 4],
+        };
+        let keep = vec![true; 8];
+        let out = legs_model(&m, &keep).unwrap();
+        assert!(signed_volume(&out.positions, &out.faces) > 0.0);
+    }
+
+    #[test]
+    fn open_rim_is_not_capped() {
+        let face = |v| PreparedFace {
+            v,
+            uv: [[0.25, 0.5]; 3],
+            flags: 0,
+        };
+        // Open square tube from y=0 to y=40 (with a head vertex establishing height=100).
+        let positions = vec![
+            [-5.0, 0.0, -5.0],
+            [5.0, 0.0, -5.0],
+            [5.0, 0.0, 5.0],
+            [-5.0, 0.0, 5.0],
+            [-5.0, 40.0, -5.0],
+            [5.0, 40.0, -5.0],
+            [5.0, 40.0, 5.0],
+            [-5.0, 40.0, 5.0],
+            [0.0, 100.0, 0.0],
+        ];
+        let mut faces = Vec::new();
+        for k in 0..4u32 {
+            let n = (k + 1) % 4;
+            faces.push(face([k, n, n + 4]));
+            faces.push(face([k, n + 4, k + 4]));
+        }
+        let m = PreparedModel {
+            positions,
+            faces,
+            texture_rgba: vec![0; 4],
+        };
+        let keep = [true, true, true, true, true, true, true, true, false];
+        let out = legs_model(&m, &keep).unwrap();
+        // Exactly the 8 tube side triangles; no synthetic cap triangles are added.
+        assert_eq!(out.faces.len(), 8);
+    }
+
+    #[test]
+    fn legs_feet_y_compensates_for_boot_min_y() {
+        assert!((legs_feet_y(320.0, 220.0, 2.0) - 98.0).abs() < 1e-4);
+        assert!((legs_feet_y(320.0, 220.0, -4.0) - 104.0).abs() < 1e-4);
+        assert!((legs_feet_y(320.0, 220.0, f32::NAN) - 100.0).abs() < 1e-4);
     }
 }

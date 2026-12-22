@@ -229,9 +229,13 @@ menu_test! {
     fn turning_large_text_on_keeps_the_options_tab_and_row(root) {
         let mut r = Rig::signed_in(root);
         r.options(3);
-        // The last DHC OS row.
+        // "DHC OS large menu text": the two benchmark rows now end the tab
+        // after it, as the Video tab is full.
         for _ in 0..12 {
             r.key(KeyCode::ArrowDown);
+        }
+        for _ in 0..2 {
+            r.key(KeyCode::ArrowUp);
         }
         let focus = r.m.ui.opt_focus;
         r.key(KeyCode::Enter);

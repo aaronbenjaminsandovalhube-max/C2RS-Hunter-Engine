@@ -53,6 +53,7 @@ mod mission_skip;
 #[allow(dead_code)]
 mod missions_view;
 mod overlay_check;
+mod pack_bodies;
 mod pack_budget;
 /// The 3DS's reading of INFO.TXT, for `--plan` and the tests of what is
 /// written here.
@@ -1416,6 +1417,15 @@ fn main() -> Result<()> {
         corners: c.corners.clone(),
         water: wet,
     });
+    let models: Vec<pack_bodies::Model> = cooked_models
+        .iter()
+        .map(|(key, _)| pack_bodies::Model {
+            key,
+            car: format!("HUNTDAT/{}", rules.models[key].0),
+        })
+        .collect();
+    let bodies = pack_bodies::find(&c.entries, &models, &c.heap, &c.linear);
+    info += &bodies.info;
     info += &weapons.info;
     info += &identity.info_lines();
     info += &format!("addons = {}\n", u8::from(addons));
@@ -1457,7 +1467,9 @@ fn main() -> Result<()> {
         return Ok(());
     }
     c.entries.push(("C2RS/INFO.TXT".into(), info.into_bytes()));
-    let bytes = write_pack_sharing(&c.entries, pack_weapons::shares_data);
+    let bytes = write_pack_sharing(&c.entries, |e| {
+        pack_weapons::shares_data(e) || bodies.shares_data(e)
+    });
     if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }

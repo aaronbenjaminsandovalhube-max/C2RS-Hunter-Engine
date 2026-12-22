@@ -419,6 +419,13 @@ per animal in each hunt. It is not drawn otherwise, and it can still attack.
   again. The 0.7.1 app reads a new pack as it reads an older one. A model the
   game itself lacks leaves the weapon without a view model,
   as on PC; the cooker names it, and `--check` lists the hunts.
+- **Variant skins.** Models that differ by their texture alone have the same
+  stripped `.CAR` and sounds (`C2RS/SND/M/`), and the pack stores those bytes
+  once, each model's entries pointing at them; textures stay per model. In
+  `INFO.TXT`, `skin.m:KEY = BODY` names each model's body, and
+  `body.m:BODY = HEAP,SOUNDS` gives the body's main memory and the linear
+  memory of its sounds (KiB). `cost.*` and `heap.*` are still per model, so
+  the app, which does not read the new lines yet, plans hunts as before.
 - **Aquatic animals** (fish, sea animals and waders of Modder's Edition
   rules without a menu slot) come last, the cheapest species first, at most
   two of a species and four in all, on areas with water. Each is put in the

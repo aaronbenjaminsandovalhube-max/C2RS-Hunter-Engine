@@ -28,6 +28,11 @@ fn about_x(a: f32) -> Mat {
     [[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]]
 }
 
+fn about_y(a: f32) -> Mat {
+    let (s, c) = a.sin_cos();
+    [[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]]
+}
+
 fn about_z(a: f32) -> Mat {
     let (s, c) = a.sin_cos();
     [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]]
@@ -48,10 +53,13 @@ impl Affine {
         Self::about(about_x(angle), pivot)
     }
 
-    /// A joint: `pitch` about the lateral axis, then `roll` about the
-    /// forward axis, both through `pivot`.
-    pub fn joint(pitch: f32, roll: f32, pivot: [f32; 3]) -> Self {
-        Self::about(mul(&about_z(roll), &about_x(pitch)), pivot)
+    /// A joint: `pitch` about the lateral axis, `roll` about the forward
+    /// axis, then `yaw` about the vertical axis, all through `pivot`.
+    pub fn joint(pitch: f32, yaw: f32, roll: f32, pivot: [f32; 3]) -> Self {
+        Self::about(
+            mul(&about_y(yaw), &mul(&about_z(roll), &about_x(pitch))),
+            pivot,
+        )
     }
 
     /// `self` applied after `local` (the parent's transform, then the joint's).

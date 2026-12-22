@@ -190,19 +190,23 @@ fn only_the_legs_and_the_low_pelvis_are_leg_vertices() {
     let rig = HunterRig::from_mesh(&figure(1.0)).unwrap();
     let legs = rig.leg_vertices();
     assert_eq!(legs.len(), rig.vertex_count());
-    let (mut leg, mut upper) = (0, 0);
+    let (mut leg, mut torso, mut culled) = (0, 0, 0);
     for (v, is_leg) in rig.rest.iter().zip(&legs) {
-        // The torso, head and arms start at 50 (the hip is about 52).
-        if v[1] >= 56.0 {
-            assert!(!is_leg, "{v:?} is above the hip");
-            upper += 1;
-        }
-        if v[1] <= 30.0 && v[0].abs() < 12.0 {
-            assert!(is_leg, "{v:?} is in a leg");
+        if v[1] >= 104.0 {
+            assert!(!is_leg, "{v:?} is in the head");
+            culled += 1;
+        } else if v[0].abs() >= 15.0 && v[1] >= 50.0 {
+            assert!(!is_leg, "{v:?} is in an arm");
+            culled += 1;
+        } else if v[1] >= 55.0 && v[1] <= 95.0 && v[0].abs() < 1.0 {
+            assert!(*is_leg, "{v:?} is in the torso/chest");
+            torso += 1;
+        } else if v[1] <= 30.0 && v[0].abs() < 12.0 {
+            assert!(*is_leg, "{v:?} is in a leg");
             leg += 1;
         }
     }
-    assert!(leg > 8 && upper > 8);
+    assert!(leg > 4 && torso > 4 && culled > 4, "leg={leg} torso={torso} culled={culled}");
 }
 
 fn lead(s: &super::Skin) -> usize {
@@ -232,14 +236,17 @@ fn too_few_arm_vertices_keep_the_plain_skin() {
 
 #[test]
 fn vertex_groups_keep_arms_and_body_on_their_own_bones() {
-    use super::clips::{ARM_N, ARM_P, FOREARM_N, FOREARM_P};
+    use super::clips::{ARM_N, ARM_P, CHEST, FOREARM_N, FOREARM_P};
     let mut mesh = figure(1.0);
     for v in &mut mesh.vertices {
         let arm = v.x.abs() >= 15.0 && v.y >= 50.0;
-        v.owner = match (arm, v.x < 0.0) {
-            (false, _) => 1,
-            (true, true) => 5,
-            (true, false) => 17,
+        let shoulder = arm && v.y >= 90.0;
+        v.owner = match (arm, shoulder, v.x < 0.0) {
+            (false, _, _) => 1,
+            (true, true, true) => 5,
+            (true, true, false) => 17,
+            (true, false, true) => 6,
+            (true, false, false) => 18,
         };
     }
     let rig = HunterRig::from_mesh(&mesh).expect("a figure");
@@ -248,13 +255,467 @@ fn vertex_groups_keep_arms_and_body_on_their_own_bones() {
         let on_arm = matches!(lead(s), ARM_P | FOREARM_P | ARM_N | FOREARM_N);
         for b in s.bones {
             let is_arm = matches!(b as usize, ARM_P | FOREARM_P | ARM_N | FOREARM_N);
-            assert_eq!(is_arm, v.owner != 1, "owner {} bone {b}", v.owner);
-            if is_arm {
-                let side = rig.bones[b as usize].side;
-                assert_eq!(side < 0.0, v.owner == 5);
+            match v.owner {
+                1 => assert!(!is_arm, "body owner 1 bone {b}"),
+                5 | 17 => {
+                    assert!(
+                        is_arm || b as usize == CHEST,
+                        "shoulder owner {} bone {b}",
+                        v.owner
+                    );
+                    if is_arm {
+                        let side = rig.bones[b as usize].side;
+                        assert_eq!(side < 0.0, v.owner == 5);
+                    }
+                }
+                6 | 18 => {
+                    assert!(is_arm, "arm owner {} bone {b}", v.owner);
+                    let side = rig.bones[b as usize].side;
+                    assert_eq!(side < 0.0, v.owner == 6);
+                }
+                o => panic!("unexpected owner {o}"),
             }
         }
         arms += on_arm as usize;
     }
     assert!(arms > 0);
+}
+
+#[test]
+fn negative_z_facing_hunter_uses_negative_x_as_anatomical_right_hand() {
+    use super::clips::{ARM_N, FOREARM_N};
+    let mut mesh = figure(-1.0);
+    // Give the mesh hunter-style 1-based owner ids so owner_filters activates.
+    for v in &mut mesh.vertices {
+        if v.x <= -15.0 && v.y >= 50.0 {
+            v.owner = if v.y < 60.0 { 10 } else { 6 };
+        } else if v.x >= 15.0 && v.y >= 50.0 {
+            v.owner = if v.y < 60.0 { 22 } else { 18 };
+        } else if v.y >= 104.0 {
+            v.owner = 3;
+        } else {
+            v.owner = 1;
+        }
+    }
+    let rig = HunterRig::from_mesh(&mesh).expect("hunter rig");
+    assert_eq!(rig.right_arm_bones(), (ARM_N, FOREARM_N));
+    let mut out = Vec::new();
+    let pose = rig.pose_rig_into(FigureClip::Aim, 0, 0.0, &mut out);
+    assert!(pose.hand.forward[0] > 0.3, "aim arm points ahead: {:?}", pose.hand);
+    assert!(pose.head[1] > rig.height() * 0.8, "head near top: {:?}", pose.head);
+    assert!(pose.head_up[1] > 0.5, "head upright: {:?}", pose.head_up);
+}
+
+#[test]
+fn shoulder_cap_filter_blends_between_chest_and_same_side_arm() {
+    use super::clips::{ARM_N, ARM_P, CHEST, FOREARM_N};
+    let f = super::BoneFilter::Shoulder(-1.0);
+    assert!(f.allows(CHEST, 0.0));
+    assert!(f.allows(ARM_N, -1.0));
+    assert!(f.allows(FOREARM_N, -1.0));
+    assert!(!f.allows(ARM_P, 1.0));
+}
+
+#[test]
+fn armed_walk_fall_and_backward_walk_keep_arms_locked_level_ahead() {
+    let rig = HunterRig::from_mesh(&figure(1.0)).expect("rig");
+    let mut out = Vec::new();
+    for (clip, backward) in [
+        (FigureClip::Walk, false),
+        (FigureClip::Walk, true),
+        (FigureClip::Fall, false),
+        (FigureClip::Run, true),
+    ] {
+        let pose = rig.pose_rig_armed_into(clip, 180, 0.0, true, backward, &mut out);
+        assert!(
+            pose.hand.forward[0] > 0.7,
+            "{clip:?} backward={backward}: arm not pointing ahead: {:?}",
+            pose.hand.forward
+        );
+        assert!(
+            pose.hand.forward[1].abs() < 0.25,
+            "{clip:?} backward={backward}: arm not level: {:?}",
+            pose.hand.forward
+        );
+    }
+}
+
+#[test]
+fn looking_straight_down_keeps_armed_hands_in_front_and_aimed_down() {
+    let rig = HunterRig::from_mesh(&figure(1.0)).expect("rig");
+    let mut out = Vec::new();
+    for clip in [FigureClip::Aim, FigureClip::Walk] {
+        let pose = rig.pose_rig_armed_into(clip, 120, 1.2, true, false, &mut out);
+        assert!(
+            pose.hand.pos[0] > 0.0,
+            "{clip:?}: hand folded behind torso: {:?}",
+            pose.hand.pos
+        );
+        assert!(
+            pose.hand.forward[0] > 0.1,
+            "{clip:?}: arm not pointing forward: {:?}",
+            pose.hand.forward
+        );
+        assert!(
+            pose.hand.forward[1] < -0.3,
+            "{clip:?}: arm not aiming down: {:?}",
+            pose.hand.forward
+        );
+    }
+}
+
+#[test]
+fn poacher_walk_and_run_keep_head_level_with_gentle_bob() {
+    let rig = HunterRig::from_mesh(&figure(1.0)).expect("rig");
+    let mut out = Vec::new();
+    for clip in [FigureClip::Walk, FigureClip::Run] {
+        let len = hnet_proto::figure::FIGURE_LENGTHS[clip as usize].max(1);
+        let mut min_y = f32::INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for k in 0..16 {
+            let t = (u32::from(len) * k / 16) as u16;
+            let pose = rig.pose_rig_armed_into(clip, t, 0.0, false, false, &mut out);
+            assert!(
+                pose.head_forward[1].abs() < 0.05,
+                "{clip:?} phase {k}: head pitched too far: {:?}",
+                pose.head_forward
+            );
+            min_y = min_y.min(pose.head[1]);
+            max_y = max_y.max(pose.head[1]);
+        }
+        let bob = max_y - min_y;
+        assert!(
+            bob < rig.height() * 0.04,
+            "{clip:?}: head bob {bob:.2} exceeds 4% of height {:.2}",
+            rig.height()
+        );
+    }
+}
+
+#[test]
+fn two_handed_grip_adducts_support_hand_toward_weapon_centerline() {
+    use super::WeaponGrip;
+    for toe in [1.0, -1.0] {
+        let rig = HunterRig::from_mesh(&figure(toe)).expect("rig");
+        let h = rig.height();
+        let mut out = Vec::new();
+        for (clip, t) in [(FigureClip::Aim, 0), (FigureClip::Walk, 180)] {
+            let resting = rig.pose_rig_gripped_into(
+                if clip == FigureClip::Aim {
+                    FigureClip::Idle
+                } else {
+                    clip
+                },
+                t,
+                0.0,
+                WeaponGrip::Unarmed,
+                false,
+                &mut out,
+            );
+            let one_hand =
+                rig.pose_rig_gripped_into(clip, t, 0.0, WeaponGrip::OneHanded, false, &mut out);
+            let two_hand =
+                rig.pose_rig_gripped_into(clip, t, 0.0, WeaponGrip::TwoHanded, false, &mut out);
+            let lat_resting = (resting.support_hand[2] - resting.hand.pos[2]).abs();
+            let lat_one = (one_hand.support_hand[2] - one_hand.hand.pos[2]).abs();
+            let lat_two = (two_hand.support_hand[2] - two_hand.hand.pos[2]).abs();
+            assert!(
+                lat_two < h * 0.08,
+                "toe={toe} {clip:?}: two-handed support hand too far laterally ({lat_two:.2}, h={h:.2})"
+            );
+            assert!(
+                lat_two < lat_one && lat_two < lat_resting,
+                "toe={toe} {clip:?}: expected 2H ({lat_two:.2}) closer than 1H ({lat_one:.2}) and resting ({lat_resting:.2})"
+            );
+            let height_diff = (two_hand.support_hand[1] - two_hand.hand.pos[1]).abs();
+            assert!(
+                height_diff < h * 0.06,
+                "toe={toe} {clip:?}: two-handed support hand height gap {height_diff:.2} too large"
+            );
+        }
+    }
+}
+
+#[test]
+fn walk_and_run_keep_world_head_pitch_flat_for_both_mesh_facings() {
+    use super::WeaponGrip;
+    for toe in [1.0, -1.0] {
+        let rig = HunterRig::from_mesh(&figure(toe)).expect("rig");
+        let mut out = Vec::new();
+        let head_top: Vec<usize> = rig
+            .rest
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v[1] >= 118.0)
+            .map(|(i, _)| i)
+            .collect();
+        let head_bot: Vec<usize> = rig
+            .rest
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v[1] >= 104.0 && v[1] <= 109.0)
+            .map(|(i, _)| i)
+            .collect();
+        assert!(!head_top.is_empty() && !head_bot.is_empty());
+        let mean_y_x = |pts: &[[f32; 3]], idx: &[usize]| {
+            let k = idx.len() as f32;
+            let (mut sx, mut sy) = (0.0f32, 0.0f32);
+            for &i in idx {
+                sx += pts[i][0];
+                sy += pts[i][1];
+            }
+            (sx / k, sy / k)
+        };
+        for clip in [FigureClip::Walk, FigureClip::Run] {
+            let len = hnet_proto::figure::FIGURE_LENGTHS[clip as usize].max(1);
+            for grip in [WeaponGrip::Unarmed, WeaponGrip::TwoHanded] {
+                let mut min_pitch = f32::INFINITY;
+                let mut max_pitch = f32::NEG_INFINITY;
+                for k in 0..16 {
+                    let t = (u32::from(len) * k / 16) as u16;
+                    let pose =
+                        rig.pose_rig_gripped_into(clip, t, 0.0, grip, false, &mut out);
+                    assert!(
+                        pose.head_forward[1].abs() < 1e-3,
+                        "toe={toe} {clip:?} {grip:?} phase={k}: head_forward={:?}",
+                        pose.head_forward
+                    );
+                    assert!(
+                        pose.head_up[1] > 0.999,
+                        "toe={toe} {clip:?} {grip:?} phase={k}: head_up={:?}",
+                        pose.head_up
+                    );
+                    let (tx, ty) = mean_y_x(&out, &head_top);
+                    let (bx, by) = mean_y_x(&out, &head_bot);
+                    let pitch = (tx - bx).atan2(ty - by);
+                    min_pitch = min_pitch.min(pitch);
+                    max_pitch = max_pitch.max(pitch);
+                }
+                assert!(
+                    max_pitch - min_pitch < 1e-3,
+                    "toe={toe} {clip:?} {grip:?}: head pitch variance {} exceeds 1e-3",
+                    max_pitch - min_pitch
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn trigger_arm_points_straight_ahead_on_both_facings_and_reordered_owners() {
+    use super::clips::HEAD;
+    use super::WeaponGrip;
+
+    let cases: &[(f32, &str, i16, i16, i16, i16, i16, i16, i16)] = &[
+        // (toe, label, neg_shoulder, neg_arm, neg_hand, pos_shoulder, pos_arm, pos_hand, head)
+        (1.0, "+z standard", 5, 6, 10, 17, 18, 22, 3),
+        (-1.0, "-z vanilla", 5, 6, 10, 17, 18, 22, 3),
+        // Matches Anachronous models/hunter.car shifted bone order where head is 27
+        // and +x arm begins at 14 (overlapping vanilla's old NEG_X_HAND_OWNERS 10..=16).
+        (-1.0, "-z reordered", 2, 3, 10, 14, 15, 22, 27),
+    ];
+
+    for &(toe, label, n_sh, n_arm, n_hand, p_sh, p_arm, p_hand, head_owner) in cases {
+        let mut mesh = figure(toe);
+        for v in &mut mesh.vertices {
+            if v.x <= -15.0 && v.y >= 50.0 {
+                v.owner = if v.y >= 90.0 {
+                    n_sh
+                } else if v.y < 60.0 {
+                    n_hand
+                } else {
+                    n_arm
+                };
+            } else if v.x >= 15.0 && v.y >= 50.0 {
+                v.owner = if v.y >= 90.0 {
+                    p_sh
+                } else if v.y < 60.0 {
+                    p_hand
+                } else {
+                    p_arm
+                };
+            } else if v.y >= 104.0 {
+                v.owner = head_owner;
+            } else {
+                v.owner = 1;
+            }
+        }
+        let rig = HunterRig::from_mesh(&mesh).expect("rig");
+        // Verify head vertices are led by HEAD (never hijacked by an arm bone).
+        for (v, s) in mesh.vertices.iter().zip(&rig.skin) {
+            if v.owner == head_owner {
+                assert_eq!(
+                    lead(s),
+                    HEAD,
+                    "{label}: head vertex (owner {head_owner}) led by bone {}",
+                    lead(s)
+                );
+            }
+        }
+        let mut out = Vec::new();
+        for grip in [WeaponGrip::OneHanded, WeaponGrip::TwoHanded] {
+            for (clip, t) in [(FigureClip::Aim, 0), (FigureClip::Walk, 180)] {
+                let pose = rig.pose_rig_gripped_into(clip, t, 0.0, grip, false, &mut out);
+                assert!(
+                    pose.hand.forward[0] > 0.90,
+                    "{label} {clip:?} {grip:?}: trigger arm not straight ahead: {:?}",
+                    pose.hand.forward
+                );
+                assert!(
+                    pose.hand.forward[2].abs() < 0.15,
+                    "{label} {clip:?} {grip:?}: trigger arm skewed sideways: {:?}",
+                    pose.hand.forward
+                );
+            }
+        }
+        // Head stays level across Walk/Run.
+        for clip in [FigureClip::Walk, FigureClip::Run] {
+            let len = hnet_proto::figure::FIGURE_LENGTHS[clip as usize].max(1);
+            for k in 0..16 {
+                let t = (u32::from(len) * k / 16) as u16;
+                let pose =
+                    rig.pose_rig_gripped_into(clip, t, 0.0, WeaponGrip::TwoHanded, false, &mut out);
+                assert!(
+                    pose.head_forward[1].abs() < 1e-3,
+                    "{label} {clip:?} phase={k}: head pitched: {:?}",
+                    pose.head_forward
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn crouch_keeps_lowest_foot_near_ground_level() {
+    use super::WeaponGrip;
+
+    for toe in [1.0f32, -1.0f32] {
+        let rig = HunterRig::from_mesh(&figure(toe)).expect("rig");
+        let h = rig.height();
+        let mut out = Vec::new();
+        let idle = rig.pose_rig_gripped_into(
+            FigureClip::Idle,
+            0,
+            0.0,
+            WeaponGrip::Unarmed,
+            false,
+            &mut out,
+        );
+        let rest_min_y = out.iter().map(|v| v[1]).fold(f32::INFINITY, f32::min);
+
+        for grip in [WeaponGrip::Unarmed, WeaponGrip::TwoHanded] {
+            let crouch_idle = rig.pose_rig_gripped_into(
+                FigureClip::CrouchIdle,
+                0,
+                0.0,
+                grip,
+                false,
+                &mut out,
+            );
+            let min_y = out.iter().map(|v| v[1]).fold(f32::INFINITY, f32::min);
+            assert!(
+                (min_y - rest_min_y).abs() < 0.02 * h,
+                "toe={toe} CrouchIdle {grip:?}: min_y={min_y:.3}, rest_min_y={rest_min_y:.3}"
+            );
+            assert!(
+                crouch_idle.head[1] < idle.head[1] - 0.08 * h,
+                "toe={toe} CrouchIdle {grip:?}: head did not drop (crouch={} vs idle={})",
+                crouch_idle.head[1],
+                idle.head[1]
+            );
+
+            let len = hnet_proto::figure::FIGURE_LENGTHS[FigureClip::CrouchWalk as usize].max(1);
+            for k in 0..8 {
+                let t = (u32::from(len) * k / 8) as u16;
+                let crouch_walk = rig.pose_rig_gripped_into(
+                    FigureClip::CrouchWalk,
+                    t,
+                    0.0,
+                    grip,
+                    false,
+                    &mut out,
+                );
+                let min_y = out.iter().map(|v| v[1]).fold(f32::INFINITY, f32::min);
+                assert!(
+                    (min_y - rest_min_y).abs() < 0.05 * h,
+                    "toe={toe} CrouchWalk {grip:?} phase={k}: min_y={min_y:.3}, rest_min_y={rest_min_y:.3}"
+                );
+                assert!(
+                    crouch_walk.head[1] < idle.head[1] - 0.08 * h,
+                    "toe={toe} CrouchWalk {grip:?} phase={k}: head did not drop ({} vs {})",
+                    crouch_walk.head[1],
+                    idle.head[1]
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn crouch_keeps_boot_soles_flat_with_moderate_ankle_counter_pitch() {
+    use super::clips::{motion, FOOT_N, FOOT_P, SHIN_N, SHIN_P, THIGH_N, THIGH_P};
+    use super::WeaponGrip;
+
+    // Angle-level check: soles stay level (lean - thigh - knee - foot == 0)
+    // and ankle dorsiflexion stays moderate (< 0.65 rad) across idle and walk.
+    let idle_pose = motion(FigureClip::CrouchIdle, 0, 1000);
+    for (thigh, shin, foot) in [
+        (THIGH_P, SHIN_P, FOOT_P),
+        (THIGH_N, SHIN_N, FOOT_N),
+    ] {
+        let net = idle_pose.lean
+            - idle_pose.joints[thigh].pitch
+            - idle_pose.joints[shin].pitch
+            - idle_pose.joints[foot].pitch;
+        assert!(net.abs() < 1e-5, "CrouchIdle sole not flat: net={net}");
+        assert!(
+            idle_pose.joints[foot].pitch.abs() < 0.65,
+            "CrouchIdle ankle over-bent: {}",
+            idle_pose.joints[foot].pitch
+        );
+    }
+
+    let len = hnet_proto::figure::FIGURE_LENGTHS[FigureClip::CrouchWalk as usize].max(1);
+    for k in 0..8 {
+        let t = (u32::from(len) * k / 8) as u16;
+        let walk_pose = motion(FigureClip::CrouchWalk, t, len);
+        for (thigh, shin, foot) in [
+            (THIGH_P, SHIN_P, FOOT_P),
+            (THIGH_N, SHIN_N, FOOT_N),
+        ] {
+            let net = walk_pose.lean
+                - walk_pose.joints[thigh].pitch
+                - walk_pose.joints[shin].pitch
+                - walk_pose.joints[foot].pitch;
+            assert!(
+                net.abs() < 1e-5,
+                "CrouchWalk phase={k} sole not flat: net={net}"
+            );
+            assert!(
+                walk_pose.joints[foot].pitch.abs() < 0.70,
+                "CrouchWalk phase={k} ankle over-bent: {}",
+                walk_pose.joints[foot].pitch
+            );
+        }
+    }
+
+    // Geometry-level check on synthetic figure: foot vertex y stays flat on CrouchIdle.
+    for toe in [1.0f32, -1.0f32] {
+        let rig = HunterRig::from_mesh(&figure(toe)).expect("rig");
+        let mut out = Vec::new();
+        rig.pose_rig_gripped_into(
+            FigureClip::CrouchIdle,
+            0,
+            0.0,
+            WeaponGrip::Unarmed,
+            false,
+            &mut out,
+        );
+        let rest_min_y = rig.rest_min_y();
+        let min_y = out.iter().map(|v| v[1]).fold(f32::INFINITY, f32::min);
+        assert!(
+            (min_y - rest_min_y).abs() < 0.02 * rig.height(),
+            "toe={toe}: min_y={min_y} vs rest_min_y={rest_min_y}"
+        );
+    }
 }

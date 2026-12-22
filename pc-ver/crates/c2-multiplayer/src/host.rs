@@ -588,6 +588,18 @@ impl HostStepOutput {
     }
 }
 
+/// Maximum time (session ms) a predator remains in its eating clip after
+/// killing a player in multiplayer before returning to normal AI.
+pub const MAX_PLAYER_FEED_MS: u32 = 10_000;
+
+/// Tracking state for a predator currently feeding on a killed player.
+#[derive(Clone, Copy, Debug)]
+struct PlayerFeeding {
+    victim: u8,
+    started_at: Time32,
+    victim_seen_dead: bool,
+}
+
 /// Type-erased [`HostAdapter`] usable with either real UDP sockets or virtual links.
 pub type BoxedHostAdapter = HostAdapter<Box<dyn DatagramSocket>, Box<dyn Clock>>;
 
@@ -620,6 +632,8 @@ pub struct HostAdapter<S: DatagramSocket, C: Clock> {
     last_life: BTreeMap<u8, Life>,
     /// Each remote hunter's figure clip, from its states and shots.
     figures: crate::host_figures::HostFigures,
+    /// Predators currently feeding on a killed player, keyed by creature uid.
+    feeding_on_player: BTreeMap<u32, PlayerFeeding>,
 }
 
 impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
@@ -644,6 +658,7 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             shield_until: BTreeMap::new(),
             last_life: BTreeMap::new(),
             figures: Default::default(),
+            feeding_on_player: BTreeMap::new(),
         })
     }
 
@@ -731,6 +746,7 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
     /// Starts a hunt with `drops` and `required` refs and marks the host loaded.
     pub fn start_hunt(&mut self, drops: &[DropPoint], required: &[Ref]) -> Result<u8, Error> {
         self.spawned_creatures.clear();
+        self.feeding_on_player.clear();
         self.apply_default_loadout();
         let hunt_id = self
             .host
@@ -747,6 +763,7 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
     /// Ends the active hunt and returns everyone to the lobby.
     pub fn end_hunt(&mut self) -> Result<(), Error> {
         self.spawned_creatures.clear();
+        self.feeding_on_player.clear();
         self.host
             .session_mut()
             .end_hunt()
@@ -842,6 +859,7 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
                     results,
                 } => {
                     self.spawned_creatures.clear();
+                    self.feeding_on_player.clear();
                     out.hunt_ended = Some(id);
                     out.hunt_end = Some(hnet_proto::msg::HuntEnd {
                         hunt: id,
@@ -893,6 +911,8 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             self.sync_local_hunter(hunt, weapon_refs)?;
             self.send_local_events(hunt, events, weapon_refs, call_refs, &mut out)?;
             self.refresh_remote_hunters();
+            let now_ms = self.host.session().session_time();
+            self.tick_feeding_exits(hunt, now_ms);
         } else {
             self.remote_hunters.clear();
             self.died.clear();
@@ -900,6 +920,7 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             self.shield_until.clear();
             self.last_life.clear();
             self.figures.clear();
+            self.feeding_on_player.clear();
         }
 
         self.host.flush();
@@ -1215,6 +1236,77 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
         });
         if sent.is_ok() {
             self.kill_sent.insert(player, now);
+            if killer != 0 {
+                self.feeding_on_player.insert(
+                    u32::from(killer),
+                    PlayerFeeding {
+                        victim: player,
+                        started_at: now,
+                        victim_seen_dead: false,
+                    },
+                );
+            }
+        }
+    }
+
+    /// Ends player-kill feeding when the victim respawns (or disconnects) or
+    /// when [`MAX_PLAYER_FEED_MS`] elapses. Damage interrupts feeding directly
+    /// inside `c2_core::game::combat`.
+    fn tick_feeding_exits(&mut self, hunt: &mut Hunt, now_ms: Time32) {
+        if self.feeding_on_player.is_empty() {
+            return;
+        }
+        let mut drop_only = Vec::new();
+        let mut finish = Vec::new();
+        for (&killer_uid, state) in &mut self.feeding_on_player {
+            let Some(idx) = hunt.herd.index_of_uid(killer_uid) else {
+                drop_only.push(killer_uid);
+                continue;
+            };
+            let Some(ch) = hunt.herd.chars.get(idx) else {
+                drop_only.push(killer_uid);
+                continue;
+            };
+            let Some(sp) = hunt.herd.species.get(ch.ctype) else {
+                drop_only.push(killer_uid);
+                continue;
+            };
+            if ch.health <= 0 || !c2_core::dino::is_eating_player(ch, sp) {
+                drop_only.push(killer_uid);
+                continue;
+            }
+            let expired = now_ms.wrapping_sub(state.started_at) >= MAX_PLAYER_FEED_MS;
+            let victim_done = if state.victim == HOST_PLAYER_ID {
+                hunt.death.is_none()
+            } else if let Some(rh) = self
+                .remote_hunters
+                .iter()
+                .find(|r| r.player == state.victim)
+            {
+                if rh.life != Life::Alive {
+                    state.victim_seen_dead = true;
+                    false
+                } else {
+                    state.victim_seen_dead
+                }
+            } else {
+                // Victim left the session.
+                true
+            };
+            if expired || victim_done {
+                finish.push((killer_uid, idx));
+            }
+        }
+        for uid in drop_only {
+            self.feeding_on_player.remove(&uid);
+        }
+        for (uid, idx) in finish {
+            self.feeding_on_player.remove(&uid);
+            if let Some(ch) = hunt.herd.chars.get_mut(idx) {
+                if let Some(sp) = hunt.herd.species.get(ch.ctype) {
+                    c2_core::dino::finish_player_feeding(ch, sp);
+                }
+            }
         }
     }
 
@@ -1271,6 +1363,26 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
                         .host
                         .session_mut()
                         .set_local_life(Life::Dead, LifeCause::Creature);
+                    if let Some(killer_idx) = hunt.death.and_then(|d| d.killer) {
+                        if let Some(killer_uid) = hunt
+                            .herd
+                            .chars
+                            .get(killer_idx)
+                            .filter(|c| !c.puppet)
+                            .map(|c| c.uid())
+                        {
+                            if killer_uid != 0 {
+                                self.feeding_on_player.insert(
+                                    killer_uid,
+                                    PlayerFeeding {
+                                        victim: HOST_PLAYER_ID,
+                                        started_at: now_ms,
+                                        victim_seen_dead: true,
+                                    },
+                                );
+                            }
+                        }
+                    }
                 }
                 GameEvent::RemoteHunterKilled {
                     other,

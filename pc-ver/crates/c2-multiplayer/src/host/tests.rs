@@ -1443,3 +1443,237 @@ fn a_dead_creature_is_sent_holding_its_last_frame() {
     let alive = creature_entry_from_character(&ch, 0);
     assert!(!alive.flags.has(CreatureFlags::HOLD));
 }
+
+#[test]
+fn alt_skin_species_replicates_exact_ctype_to_client() {
+    let mut base = SyntheticBase::new().expect("synthetic base");
+    let net = VirtualNet::new();
+    let clock = SimClock::new();
+    let host_addr: SocketAddr = "127.0.0.1:29208".parse().expect("addr");
+    let client_addr: SocketAddr = "127.0.0.1:40108".parse().expect("addr");
+    let host_sock = net.bind(host_addr).expect("bind host");
+
+    // Base species (index 0) and alt-skin variant (index 1) share the same
+    // clip count but carry distinct wire ContentIds.
+    let species_table = [
+        ("c2:velociraptor", base.cars[0].animations.len()),
+        ("c2:velociraptor.alt", base.cars[0].animations.len()),
+    ];
+    let species_ids: Vec<&str> = species_table.iter().map(|(id, _)| *id).collect();
+    let ids = test_id_table(&species_table, &["c2:area1"], &["c2:rifle"]);
+    let w_ref = Ref((species_table.len() + 1) as u16);
+
+    // Populate host herd with base (ctype 0) and alt-skin (ctype 1) species.
+    let sp = c2_core::dino::Species::new(
+        c2_core::dino::DinoInfo::from_def(&c2_formats::res_txt::CharacterDef::default()),
+        &base.cars[0],
+    );
+    base.hunt.herd.species = vec![sp.clone(), sp];
+
+    let cfg = HostAdapterConfig::classic("AltSkinTest", "Host", "0.11.0", [10u8; 32], ids);
+    let mut host = HostAdapter::open(cfg, host_sock, clock.clone()).expect("open host");
+    host.set_ground(Box::new(base.terrain.clone()));
+
+    let mut bot = connect_virtual_hunter(
+        &net,
+        &clock,
+        host_addr,
+        client_addr,
+        "Hunter",
+        Engine::Classic,
+        "c2",
+        [10u8; 32],
+    );
+    let mut client_herd = c2_core::dino::Herd {
+        species: base.hunt.herd.species.clone(),
+        ..Default::default()
+    };
+
+    // Pump until client reaches lobby, then start hunt.
+    pump_host_and_clients(
+        &mut host,
+        &mut [(&mut bot, &mut client_herd)],
+        &mut base.hunt,
+        &base.area,
+        &base.terrain,
+        &species_ids,
+        &[w_ref],
+        &clock,
+        20,
+    );
+    host.start_hunt(&[], &[]).expect("start_hunt");
+
+    // Spawn a dino with alt-skin ctype = 1 on host.
+    let mut alt_dino = Character {
+        ctype: 1,
+        ai: base.hunt.herd.species[1].info.ai,
+        health: 100,
+        scale: 1.0,
+        ..Default::default()
+    };
+    let (lx, lz) = local(100.0, 100.0);
+    alt_dino.pos = [lx, 0.0, lz];
+    base.hunt.herd.chars.clear();
+    base.hunt.herd.chars.push(alt_dino);
+    let uid = base.hunt.herd.uid_of(0);
+    let wire_id = u16::try_from(uid).expect("wire id");
+
+    pump_host_and_clients(
+        &mut host,
+        &mut [(&mut bot, &mut client_herd)],
+        &mut base.hunt,
+        &base.area,
+        &base.terrain,
+        &species_ids,
+        &[w_ref],
+        &clock,
+        30,
+    );
+
+    let target_uid = c2_core::dino::PUPPET_UID | u32::from(wire_id);
+    let puppet = client_herd
+        .chars
+        .iter()
+        .find(|c| c.uid() == target_uid)
+        .expect("alt-skin puppet replicated");
+    assert_eq!(
+        puppet.ctype, 1,
+        "expected client puppet to keep alt-skin ctype 1, got {}",
+        puppet.ctype
+    );
+}
+
+#[test]
+fn eating_dino_exits_on_victim_respawn_timer_and_damage() {
+    use c2_core::dino::{ai, is_eating_player, CarnivoreParams};
+    use hnet_proto::types::{Stance, WeaponState};
+
+    let mut base = SyntheticBase::new().expect("synthetic base");
+    let net = VirtualNet::new();
+    let clock = SimClock::new();
+    let host_addr: SocketAddr = "127.0.0.1:29209".parse().expect("addr");
+    let host_sock = net.bind(host_addr).expect("bind host");
+
+    let params = CarnivoreParams::for_ai(ai::ALLO).expect("allo params");
+    let ids = test_id_table(&SYNTHETIC_SPECIES, &["c2:area1"], &["c2:rifle"]);
+
+    let def = c2_formats::res_txt::CharacterDef {
+        ai: Some(ai::ALLO),
+        ..Default::default()
+    };
+    let sp = c2_core::dino::Species::new(
+        c2_core::dino::DinoInfo::from_def(&def),
+        &base.cars[0],
+    );
+    base.hunt.herd.species = vec![sp];
+    let wdef = c2_formats::res_txt::WeaponDef {
+        power: Some(10.0),
+        ..Default::default()
+    };
+    base.hunt
+        .weapons
+        .info
+        .push(c2_core::game::WeaponInfo::from_def(&wdef));
+
+    let make_eating_dino = |herd: &mut c2_core::dino::Herd| -> (usize, u32) {
+        herd.chars.clear();
+        let ch = Character {
+            ctype: 0,
+            ai: ai::ALLO,
+            health: 100,
+            state: 1,
+            phase: params.eat,
+            scale: 1.0,
+            ..Default::default()
+        };
+        herd.chars.push(ch);
+        let uid = herd.uid_of(0);
+        (0, uid)
+    };
+
+    let cfg = HostAdapterConfig::classic("EatExitTest", "Host", "0.11.0", [11u8; 32], ids);
+    let mut host = HostAdapter::open(cfg, host_sock, clock).expect("open host");
+    host.set_ground(Box::new(base.terrain.clone()));
+    host.start_hunt(&[], &[]).expect("start_hunt");
+
+    // (1) Exit when eaten player respawns (Dead -> Alive).
+    let (idx, killer_uid) = make_eating_dino(&mut base.hunt.herd);
+    let victim = 1u8;
+    let start_t = host.host().session().session_time();
+    host.feeding_on_player.insert(
+        killer_uid,
+        PlayerFeeding {
+            victim,
+            started_at: start_t,
+            victim_seen_dead: false,
+        },
+    );
+    host.remote_hunters.push(RemoteHunter {
+        player: victim,
+        name: "Victim".into(),
+        pos: [0.0; 3],
+        alpha: 0.0,
+        beta: 0.0,
+        stance: Stance::Stand,
+        life: Life::Dead,
+        health: 0,
+        weapon: Ref::NONE,
+        weapon_state: WeaponState::Ready,
+        gear: hnet_proto::types::Gear(0),
+        speed: 0,
+        figure: None,
+    });
+    host.tick_feeding_exits(&mut base.hunt, start_t.wrapping_add(500));
+    assert!(
+        is_eating_player(&base.hunt.herd.chars[idx], &base.hunt.herd.species[0]),
+        "dino should keep eating while victim is still dead"
+    );
+    host.remote_hunters[0].life = Life::Alive;
+    host.remote_hunters[0].health = 255;
+    host.tick_feeding_exits(&mut base.hunt, start_t.wrapping_add(1_000));
+    assert!(
+        !is_eating_player(&base.hunt.herd.chars[idx], &base.hunt.herd.species[0]),
+        "dino should stop eating when victim respawns"
+    );
+    assert_eq!(base.hunt.herd.chars[idx].state, 0);
+    assert_eq!(base.hunt.herd.chars[idx].phase, params.walk);
+
+    // (2) Exit when MAX_PLAYER_FEED_MS timer expires.
+    let (idx, killer_uid) = make_eating_dino(&mut base.hunt.herd);
+    host.feeding_on_player.insert(
+        killer_uid,
+        PlayerFeeding {
+            victim,
+            started_at: start_t,
+            victim_seen_dead: true,
+        },
+    );
+    host.remote_hunters[0].life = Life::Dead;
+    host.tick_feeding_exits(
+        &mut base.hunt,
+        start_t.wrapping_add(MAX_PLAYER_FEED_MS - 1),
+    );
+    assert!(
+        is_eating_player(&base.hunt.herd.chars[idx], &base.hunt.herd.species[0]),
+        "dino should keep eating before max feed timer expires"
+    );
+    host.tick_feeding_exits(&mut base.hunt, start_t.wrapping_add(MAX_PLAYER_FEED_MS));
+    assert!(
+        !is_eating_player(&base.hunt.herd.chars[idx], &base.hunt.herd.species[0]),
+        "dino should stop eating when max feed timer expires"
+    );
+    assert_eq!(base.hunt.herd.chars[idx].state, 0);
+    assert_eq!(base.hunt.herd.chars[idx].phase, params.walk);
+
+    // (3) Exit immediately on incoming shot/damage (aggro/flee reaction kept).
+    let (idx, _killer_uid) = make_eating_dino(&mut base.hunt.herd);
+    let mut events = Vec::new();
+    base.hunt.apply_remote_hit(&base.area, 0, idx, false, false, &mut events);
+    assert!(
+        !is_eating_player(&base.hunt.herd.chars[idx], &base.hunt.herd.species[0]),
+        "dino should stop eating when damaged"
+    );
+    assert!(base.hunt.herd.chars[idx].aware_hunter);
+    assert_ne!(base.hunt.herd.chars[idx].state, 0);
+    assert_eq!(base.hunt.herd.chars[idx].phase, params.walk);
+}

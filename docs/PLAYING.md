@@ -82,6 +82,8 @@ shared) are above the boxes. **Settings** is the only other tab.
   Animals and weapons imported from an APK are made again the same way, once the base game and its overlays are
   found: only the missing ones are added, and nothing already in the launcher's import folders is replaced. One that
   still isn't what the instance expects is reported and not used.
+  When you choose an APK by hand for an instance, the launcher asks whether to update the path in Settings, which
+  every instance uses, or to use that APK only for this instance; Fix missing then tries the instance's own APK first.
 - **+ Other game** (above the boxes) keeps any other game on the home screen, like
   Steam's "Add a Non-Steam Game": the original Carnivores releases, a Modder's Edition `.exe` or
   anything else. Choose its **Program** (a `.exe` on Windows, an executable file on Linux), typed or

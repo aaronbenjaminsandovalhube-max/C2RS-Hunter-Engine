@@ -88,6 +88,9 @@ pub(crate) enum Completion {
     /// The phone's menus and touch art extracted as an overlay folder.
     ApkUi {
         out: PathBuf,
+        /// The APK and its game.
+        apk: PathBuf,
+        game_id: &'static str,
     },
     /// The same made again for an instance by Fix missing.
     OverlayRebuilt(Box<apk_ui::Rebuilt>),

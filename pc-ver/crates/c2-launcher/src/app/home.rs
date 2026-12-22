@@ -38,6 +38,8 @@ pub(super) enum Dialog {
     ApkRepair(crate::apk_repair::Question),
     /// The same about imported add-ons (`addon_repair.rs`).
     AddonRepair(crate::apk_repair::addons::Question),
+    /// Whether an APK chosen by hand is for every instance (`apk_choice.rs`).
+    ApkUse(super::apk_choice::Chosen),
 }
 
 /// Where Fix missing is.
@@ -353,6 +355,12 @@ impl Launcher {
             }
             return;
         }
+        if let Dialog::ApkUse(chosen) = &d {
+            if !self.apk_use_dialog(ctx, chosen) {
+                self.ui.dialog = Some(d);
+            }
+            return;
+        }
         if let Dialog::Review(p) = &d {
             let p = p.clone();
             let mut done = false;
@@ -396,7 +404,8 @@ impl Launcher {
                 | Dialog::Other(_)
                 | Dialog::More(_)
                 | Dialog::ApkRepair(_)
-                | Dialog::AddonRepair(_) => done = true,
+                | Dialog::AddonRepair(_)
+                | Dialog::ApkUse(_) => done = true,
                 Dialog::DeleteOther(id) => {
                     let name = self
                         .cfg
@@ -521,7 +530,8 @@ impl Launcher {
             | Dialog::More(_)
             | Dialog::DeleteOther(_)
             | Dialog::ApkRepair(_)
-            | Dialog::AddonRepair(_) => {}
+            | Dialog::AddonRepair(_)
+            | Dialog::ApkUse(_) => {}
         }
     }
 
@@ -610,6 +620,7 @@ impl Launcher {
         self.cfg.remembered.retain(|u| u.path != path);
         self.cfg.accepted_bases.remove(path);
         self.cfg.accepted_overlays.remove(path);
+        self.cfg.instance_apks.remove(path);
         self.cfg.instance_builds.remove(path);
         self.cfg.playtime.remove(path);
         self.cfg.card_art.remove(path);

@@ -7,7 +7,12 @@ use std::path::{Path, PathBuf};
 
 pub(crate) fn build(job: &Job, apk: PathBuf, to: PathBuf) -> Result<Completion, String> {
     extract(job, &apk, &to, true)?;
-    Ok(Completion::ApkUi { out: to })
+    let game_id = c2_mods::mobile_base::apk_game_id(&apk).map_err(|e| e.to_string())?;
+    Ok(Completion::ApkUi {
+        out: to,
+        apk,
+        game_id,
+    })
 }
 
 /// An overlay made again for an instance.

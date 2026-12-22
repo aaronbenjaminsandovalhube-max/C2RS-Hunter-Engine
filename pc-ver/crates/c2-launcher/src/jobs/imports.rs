@@ -21,6 +21,7 @@ fn origin_of(apk: &Path) -> Result<AddonOrigin, String> {
 
 /// What an import from an APK gave.
 pub(crate) struct ApkImport {
+    pub apk: PathBuf,
     pub origin: AddonOrigin,
     /// The folder of each add-on, wherever in the import folders it is.
     pub addons: Vec<PathBuf>,
@@ -120,6 +121,7 @@ pub(crate) fn mobile(
         }
     }
     Ok(Completion::ApkImported(Box::new(ApkImport {
+        apk: apk.to_path_buf(),
         origin,
         addons,
         values,

@@ -242,7 +242,7 @@ impl Launcher {
                         .add_filter("Android app", &["apk"])
                         .pick_file()
                     {
-                        self.import_apk(p);
+                        self.apk_chosen(p, super::apk_choice::Making::AddOns);
                     }
                 }
                 if ui

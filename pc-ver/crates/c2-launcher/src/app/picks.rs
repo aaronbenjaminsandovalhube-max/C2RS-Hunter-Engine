@@ -3,8 +3,8 @@
 
 use eframe::egui;
 
+use super::apk_choice::Making;
 use super::Launcher;
-use crate::jobs::ApkTarget;
 use crate::pick::Intent;
 use crate::theme;
 
@@ -66,7 +66,7 @@ impl Launcher {
                 }
                 Intent::BaseApk => {
                     if let Some(apk) = first {
-                        self.base_from_apk(apk, ApkTarget::Recipe);
+                        self.apk_chosen(apk, Making::BaseGame);
                     }
                 }
                 Intent::RepairFolder(recipe) => {

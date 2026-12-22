@@ -102,11 +102,12 @@ impl Launcher {
         if self.sources_apk_built(&out) {
             return;
         }
-        self.record_apk(apk, &out);
         let for_recipe = match target {
+            // Its APK is assigned already.
             ApkTarget::Repair(recipe) => return self.use_repaired_game(recipe, out),
             target => target == ApkTarget::Recipe,
         };
+        self.record_apk(apk, &out);
         if let Some(e) = self.ui.recipe_edit.as_mut().filter(|_| for_recipe) {
             e.set_game(out);
             self.ui.note = Some((
@@ -125,11 +126,17 @@ impl Launcher {
         }
     }
 
-    /// Building from an APK assigns it: its path is kept for the game it
-    /// built, so Fix missing can build that game again.
+    /// Building from an APK assigns it, so Fix missing can build that game
+    /// again: in Settings, unless the player chose it for one instance.
     fn record_apk(&mut self, apk: &Path, out: &Path) {
         let id = c2_mods::mobile_base::source_game_id(out);
-        let Some(title) = id.as_deref().and_then(Title::from_game_id) else {
+        let Some(id) = id else {
+            return;
+        };
+        if self.ui.apk_keep.is_some() {
+            return self.keep_chosen_apk(apk, &id);
+        }
+        let Some(title) = Title::from_game_id(&id) else {
             return;
         };
         self.cfg.sources.remember(title, apk);
@@ -154,6 +161,7 @@ impl Launcher {
     /// Only the add-ons this import gave: their folder can hold other
     /// instances' too.
     pub(super) fn apk_import_done(&mut self, i: crate::jobs::imports::ApkImport) {
+        self.keep_chosen_apk(&i.apk, &i.origin.game_id);
         self.take_imports(i.addons, i.values, Some(i.origin));
     }
 

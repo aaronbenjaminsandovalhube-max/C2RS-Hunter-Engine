@@ -61,7 +61,7 @@ fn an_addon_is_found_among_the_imports_by_its_hashes() {
 }
 
 /// The bytes of a made-up APK with the least that has a menu overlay.
-fn menu_apk(tint: u8) -> Vec<u8> {
+pub(super) fn menu_apk(tint: u8) -> Vec<u8> {
     use std::io::Write as _;
     let sprite = "sprite optic_sight {\n\ttexture = \"gui_a\"\n\ttc_x = 0\n\ttc_y = 0\n\t\
                   tc_width = 4\n\ttc_height = 4\n}\n";

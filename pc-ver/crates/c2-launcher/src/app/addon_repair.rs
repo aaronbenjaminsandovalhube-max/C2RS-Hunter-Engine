@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::apk_repair::addons::{groups, plan, Need, Question};
-use crate::apk_repair::{assigned_paths, Decision, Files, Item};
+use crate::apk_repair::{Files, Item};
 use crate::jobs::addon_rebuild::Rebuilt;
 use crate::source_text as text;
 use crate::sources::Title;
@@ -22,7 +22,7 @@ impl Launcher {
     ) {
         let groups = groups(needs, |origin| {
             Title::from_game_id(&origin.game_id)
-                .map(|t| assigned_paths(t.base_id(), &self.cfg.sources))
+                .map(|t| self.cfg.apks_for(&recipe, t.base_id()))
                 .unwrap_or_default()
         });
         if let Err(e) = self.job.start_task("Checking your APK", move |_| {
@@ -43,11 +43,7 @@ impl Launcher {
     /// missing's message.
     pub(super) fn addon_apks_checked(&mut self, question: Question) {
         for why in &question.refused {
-            self.add_to_note(&match why {
-                Decision::ApkGone { apk } => text::apk_repair_gone(apk),
-                Decision::ApkDifferent { .. } => text::APK_REPAIR_DIFFERENT.into(),
-                _ => text::APK_REPAIR_NONE.into(),
-            });
+            self.add_to_note(&self.why_no_rebuild(&question.recipe, why));
         }
         if !question.builds.is_empty() {
             self.ui.dialog = Some(home::Dialog::AddonRepair(question));
@@ -69,10 +65,16 @@ impl Launcher {
             .iter()
             .flat_map(|b| b.needs.iter().map(|n| n.entry.id.as_str()))
             .collect();
+        let mut message = text::apk_repair_addons(&ids);
+        for build in &question.builds {
+            if self.cfg.is_instance_apk(&question.recipe, &build.apk) {
+                message += &text::apk_own_used(&build.apk);
+            }
+        }
         let mut answer = None;
         egui::Modal::new(egui::Id::unique("addon-repair-dialog")).show(ctx, |ui| {
             ui.set_width(460.0);
-            ui.label(RichText::new(text::apk_repair_addons(&ids)).color(theme::text()));
+            ui.label(RichText::new(message).color(theme::text()));
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 for (yes, label) in [(true, text::APK_REBUILD), (false, text::APK_CANCEL)] {

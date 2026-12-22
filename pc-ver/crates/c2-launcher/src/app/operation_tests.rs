@@ -28,6 +28,7 @@ pub(super) fn launcher() -> Launcher {
             console_stale: None,
             skip_probe: None,
             apk_ui_for: None,
+            apk_keep: None,
             chooser: None,
             storage: Default::default(),
             lan: Default::default(),

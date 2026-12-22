@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 mod accepted;
 mod game_root;
+mod instance_apks;
 mod origins;
 mod persist;
 mod search;
@@ -339,6 +340,9 @@ pub struct Config {
     /// Imported add-on's folder -> the APK it was made from.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub addon_origins: BTreeMap<PathBuf, AddonOrigin>,
+    /// Instance -> the APK of a game chosen for it only (`instance_apks.rs`).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub instance_apks: BTreeMap<PathBuf, BTreeMap<crate::sources::Title, PathBuf>>,
     /// Local output paths and packaging choices, separate from shareable recipes.
     pub instance_builds: BTreeMap<PathBuf, InstanceBuilds>,
     /// Where an instance's downloads are looked for, besides the ones it

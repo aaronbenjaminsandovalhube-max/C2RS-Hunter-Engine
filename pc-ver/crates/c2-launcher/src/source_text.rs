@@ -152,6 +152,33 @@ pub fn fix_addon(id: &str, from: Imported, differs: Option<&Difference>) -> Stri
     }
 }
 
+/// An APK chosen by hand for an instance: which instances use it.
+pub const APK_USE_TITLE: &str = "Use this Android APK for every instance?";
+pub const APK_USE_HELP: &str =
+    "The path in Settings is used for every instance that needs this game's APK. If you use the \
+     APK only for this instance, the path in Settings is not changed.";
+pub const APK_USE_SETTINGS: &str = "Update the Android APK path in Settings";
+pub const APK_USE_INSTANCE: &str = "Use it only for this instance";
+pub const APK_OWN_DIFFERENT: &str =
+    "The Android APK used only for this instance is not the version it was built from. It was \
+     not used.";
+
+pub fn apk_own_gone(path: &Path) -> String {
+    format!(
+        "The Android APK used only for this instance is no longer at its path: {}. Choose the \
+         APK again with Edit, or update the file path in Settings.",
+        path.display()
+    )
+}
+
+/// Added to a question about a rebuild.
+pub fn apk_own_used(path: &Path) -> String {
+    format!(
+        "\n\nThe Android APK used only for this instance will be read: {}",
+        path.display()
+    )
+}
+
 /// Fix missing's line when add-ons could be made again, but not yet.
 pub const ADDONS_AFTER_BASE: &str =
     "The add-ons imported from an Android APK can be rebuilt once the base game and its overlays \

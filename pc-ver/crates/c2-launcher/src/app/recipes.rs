@@ -188,6 +188,9 @@ impl Launcher {
         }
         u.on = false;
         self.cfg.remember(&u);
+        if let Some(own) = self.cfg.instance_apks.get(from).cloned() {
+            self.cfg.instance_apks.insert(to.to_path_buf(), own);
+        }
         self.save();
         self.ui.instances.refresh(&self.cfg);
     }

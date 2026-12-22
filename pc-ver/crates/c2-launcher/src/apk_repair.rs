@@ -180,13 +180,17 @@ impl Difference {
     }
 }
 
-/// The APKs assigned for the base `base_id`: its own game's, or (for a base
-/// that is not one of the launcher's, and for an overlay) every assigned APK.
-pub(crate) fn assigned_paths(base_id: &str, sources: &Sources) -> Vec<PathBuf> {
+/// The APK games the base `base_id` can be from: its own, or (for a base that
+/// is not one of the launcher's, and for an overlay) every one.
+pub(crate) fn apk_titles(base_id: &str) -> impl Iterator<Item = Title> {
     let apks = || Title::ALL.into_iter().filter(|t| t.is_apk());
     let own = apks().find(|t| t.base_id() == base_id);
-    apks()
-        .filter(|t| own.is_none_or(|o| o == *t))
+    apks().filter(move |t| own.is_none_or(|o| o == *t))
+}
+
+/// The APKs assigned in Settings for the base `base_id` ([`apk_titles`]).
+pub(crate) fn assigned_paths(base_id: &str, sources: &Sources) -> Vec<PathBuf> {
+    apk_titles(base_id)
         .filter_map(|t| sources.path(t).map(Path::to_path_buf))
         .collect()
 }

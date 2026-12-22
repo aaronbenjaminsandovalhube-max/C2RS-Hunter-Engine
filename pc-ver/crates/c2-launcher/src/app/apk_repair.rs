@@ -4,7 +4,7 @@
 //! Settings. Nothing is built before the player says so.
 
 use super::*;
-use crate::apk_repair::{assigned_paths, decide, inspect, Decision, Files, Item, Question};
+use crate::apk_repair::{decide, inspect, Decision, Files, Item, Question};
 use crate::config::RecipeUse;
 use crate::jobs::apk_ui::Rebuilt;
 use crate::pick::{Intent, Spec, Want};
@@ -28,7 +28,7 @@ impl Launcher {
         item: Item,
         files: Files,
     ) {
-        let paths = assigned_paths(&base_id, &self.cfg.sources);
+        let paths = self.cfg.apks_for(&recipe, &base_id);
         if let Err(e) = self.job.start_task("Checking your APK", move |_| {
             let assigned = inspect(paths)?;
             let decision = decide(files, &item, &assigned);
@@ -40,6 +40,21 @@ impl Launcher {
             })))
         }) {
             self.ui.note = Some((e, theme::red()));
+        }
+    }
+
+    /// Why nothing can be built again for the instance `recipe`.
+    pub(super) fn why_no_rebuild(&self, recipe: &Path, why: &Decision) -> String {
+        match why {
+            Decision::ApkGone { apk } if self.cfg.is_instance_apk(recipe, apk) => {
+                text::apk_own_gone(apk)
+            }
+            Decision::ApkGone { apk } => text::apk_repair_gone(apk),
+            Decision::ApkDifferent { apk } if self.cfg.is_instance_apk(recipe, apk) => {
+                text::APK_OWN_DIFFERENT.into()
+            }
+            Decision::ApkDifferent { .. } => text::APK_REPAIR_DIFFERENT.into(),
+            _ => text::APK_REPAIR_NONE.into(),
         }
     }
 
@@ -64,18 +79,16 @@ impl Launcher {
                 },
                 (Answer::Rebuild, text::APK_REBUILD),
             ),
-            Decision::NoApk => (
-                text::APK_REPAIR_NONE.to_string(),
+            why => (
+                self.why_no_rebuild(recipe, why),
                 (Answer::Settings, text::APK_OPEN_SETTINGS),
             ),
-            Decision::ApkGone { apk } => (
-                text::apk_repair_gone(apk),
-                (Answer::Settings, text::APK_OPEN_SETTINGS),
-            ),
-            Decision::ApkDifferent { .. } => (
-                text::APK_REPAIR_DIFFERENT.to_string(),
-                (Answer::Settings, text::APK_OPEN_SETTINGS),
-            ),
+        };
+        let message = match &question.decision {
+            Decision::Rebuild { apk } if self.cfg.is_instance_apk(recipe, apk) => {
+                message + &text::apk_own_used(apk)
+            }
+            _ => message,
         };
         let mut answer = None;
         egui::Modal::new(egui::Id::unique("apk-repair-dialog")).show(ctx, |ui| {

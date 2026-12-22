@@ -17,6 +17,7 @@ use crate::jobs::ApkTarget;
 mod addon_repair;
 mod android;
 mod animals;
+mod apk_choice;
 mod apk_repair;
 mod builds;
 mod console_stale;
@@ -141,6 +142,8 @@ struct View {
     skip_probe: Option<skip_probe::Probe>,
     /// The instance a phone UI overlay is being extracted for.
     apk_ui_for: Option<PathBuf>,
+    /// What the player answered for the APK being read (`apk_choice.rs`).
+    apk_keep: Option<apk_choice::Keep>,
     /// The phone's file chooser, while it is open (never on desktop).
     chooser: Option<crate::chooser::Chooser>,
     storage: storage::Storage,
@@ -384,6 +387,7 @@ impl Launcher {
             console_stale: None,
             skip_probe: None,
             apk_ui_for: None,
+            apk_keep: None,
             chooser: None,
             storage: Default::default(),
             lan: Default::default(),
@@ -445,7 +449,10 @@ impl Launcher {
                     self.addon_apks_checked(*question)
                 }
                 Ok(crate::jobs::Completion::AddonsRebuilt(r)) => self.addons_rebuilt(*r),
-                Ok(crate::jobs::Completion::ApkUi { out }) => self.apk_ui_done(out),
+                Ok(crate::jobs::Completion::ApkUi { out, apk, game_id }) => {
+                    self.keep_chosen_apk(&apk, game_id);
+                    self.apk_ui_done(out)
+                }
                 Ok(crate::jobs::Completion::OverlayRebuilt(r)) => self.overlay_rebuilt(*r),
                 Ok(crate::jobs::Completion::Pinned(pinned)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
@@ -479,6 +486,7 @@ impl Launcher {
                 }
                 Ok(crate::jobs::Completion::Sources(report)) => self.sources_report(*report),
                 Err(e) => {
+                    self.ui.apk_keep = None;
                     self.sources_job_failed();
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         editor.failed(&e);
@@ -580,7 +588,7 @@ impl Launcher {
         }
         if let Some(p) = &mut self.ui.recipe_page {
             if ext_is(&first, "apk") && p.is_apk_base() {
-                self.base_from_apk(first, ApkTarget::Recipe);
+                self.apk_chosen(first, apk_choice::Making::BaseGame);
                 return;
             }
             if files.iter().all(|f| f.is_dir()) {
@@ -628,7 +636,7 @@ impl Launcher {
             .is_some_and(|x| x.eq_ignore_ascii_case("apk"))
         {
             self.ui.tab = Tab::BaseGame;
-            self.base_from_apk(first, ApkTarget::Recipe);
+            self.apk_chosen(first, apk_choice::Making::BaseGame);
             return;
         }
         if self.ui.tab == Tab::BaseGame && describe_game(&first).is_some() {

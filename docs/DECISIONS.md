@@ -12404,3 +12404,14 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   Nothing accepts it: "Use this folder anyway" stays for pinned overlays only.
 - **The APK's file name is recorded too.** The importer writes it into each add-on's entry file, so the same APK under
   another name made files that differ from the pins. A rebuild uses the name of the first import.
+- **An APK chosen by hand: for every instance, or for one.** Before anything is made from it, the launcher asks whether
+  to update the APK path in Settings or to use the APK only for this instance. It asks for all three things made from
+  an APK in an instance: the base game (also when dropped), animals and weapons, and the phone menu overlay. It does
+  not ask about the APK already in Settings. The answer is kept once the work has succeeded.
+- **Where an instance's own APK is kept.** In `launcher.toml`, as `instance_apks` (recipe path, then game, then APK),
+  like `accepted_overlays` and `instance_builds`. Not in the recipe, which is shared; not in `addon_origins`, which is
+  by add-on folder and several instances can use one; and not in the instance's folders (`RecipeUse`), which the
+  editor and the recipe page write anew. A clone gets a copy, deleting the instance removes it, and choosing "Update
+  the path in Settings" later clears it.
+- **Repairs try the instance's own APK first,** then the one in Settings; the APK's hash decides, as before. A rebuild
+  by Fix missing changes neither path.

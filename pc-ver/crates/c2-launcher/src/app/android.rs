@@ -97,7 +97,7 @@ impl Launcher {
                     .add_filter("Android app", &["apk"])
                     .pick_file()
                 {
-                    self.ui_overlay_from_apk(apk);
+                    self.apk_chosen(apk, apk_choice::Making::MenuOverlay);
                 }
                 return;
             }
@@ -236,7 +236,7 @@ impl Launcher {
     /// Extracts the phone's interface from `apk` (off the UI thread) as an
     /// overlay under the launcher's data folder; when done, the instance's
     /// editor pins it ([`Self::apk_ui_done`]).
-    fn ui_overlay_from_apk(&mut self, apk: PathBuf) {
+    pub(super) fn ui_overlay_from_apk(&mut self, apk: PathBuf) {
         if !self.can_start_operation() {
             return;
         }

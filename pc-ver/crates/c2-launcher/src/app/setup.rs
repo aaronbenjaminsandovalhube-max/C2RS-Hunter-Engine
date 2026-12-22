@@ -60,14 +60,11 @@ impl Launcher {
         let out = crate::config::data_dir()
             .join("apk-base")
             .join(apk_folder_name(&apk));
-        if let Err(e) = self
-            .job
-            .start_task("Building the game from your APK", move |job| {
-                crate::jobs::apk_base::build(job, apk, out, target)
-            })
-        {
-            self.ui.note = Some((e, theme::red()));
-        }
+        self.build_apk(apk_target::ApkBuild {
+            apk,
+            out,
+            purpose: apk_target::BuildFor::Base(target),
+        });
     }
 
     /// Builds `apk` again for the instance `recipe`, approved by the player.

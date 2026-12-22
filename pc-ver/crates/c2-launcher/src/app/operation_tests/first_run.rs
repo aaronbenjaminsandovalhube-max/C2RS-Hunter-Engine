@@ -10,6 +10,7 @@ use crate::publish::tests::Temp;
 mod apk_addon_rebuild;
 mod apk_addons;
 mod apk_choice;
+mod apk_folder;
 mod apk_imports;
 mod apk_remove;
 mod apk_repair;

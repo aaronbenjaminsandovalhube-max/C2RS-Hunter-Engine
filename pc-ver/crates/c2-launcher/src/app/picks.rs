@@ -69,6 +69,11 @@ impl Launcher {
                         self.apk_chosen(apk, Making::BaseGame);
                     }
                 }
+                Intent::ApkBuildFolder => {
+                    if let Some(dir) = first {
+                        self.apk_folder_picked(dir);
+                    }
+                }
                 Intent::RepairFolder(recipe) => {
                     if let Some(dir) = first {
                         self.repair_folder_picked(recipe, dir);

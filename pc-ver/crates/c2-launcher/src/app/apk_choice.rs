@@ -101,7 +101,7 @@ impl Launcher {
             Making::AddOns => self.import_apk(chosen.apk),
             Making::MenuOverlay => self.ui_overlay_from_apk(chosen.apk),
         }
-        if !self.busy() {
+        if !self.busy() && !self.apk_folder_asked() {
             // It did not start.
             self.ui.apk_keep = None;
         }

@@ -525,8 +525,8 @@ impl Launcher {
     }
 
     /// Builds the next queued APK's game, then its instance.
-    fn next_apk_instance(&mut self) {
-        if self.ui.sources.making.is_some() || self.busy() {
+    pub(super) fn next_apk_instance(&mut self) {
+        if self.ui.sources.making.is_some() || self.busy() || self.apk_folder_asked() {
             return;
         }
         let Some(f) = self.ui.sources.apk_queue.pop_front() else {
@@ -540,15 +540,11 @@ impl Launcher {
         let out = crate::config::data_dir()
             .join("apk-base")
             .join(crate::config::install_name(&stem));
-        let apk = f.path.clone();
-        match self
-            .job
-            .start_task("Building the game from your APK", move |job| {
-                crate::jobs::apk_base::build(job, apk, out, crate::jobs::ApkTarget::Game)
-            }) {
-            Ok(()) => self.ui.sources.making = Some(f),
-            Err(e) => self.ui.note = Some((e, theme::red())),
-        }
+        self.build_apk(super::apk_target::ApkBuild {
+            apk: f.path.clone(),
+            out,
+            purpose: super::apk_target::BuildFor::Instance(Box::new(f)),
+        });
     }
 
     /// An APK build finished: its instance if it was for this screen.

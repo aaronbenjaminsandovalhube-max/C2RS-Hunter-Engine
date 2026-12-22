@@ -84,6 +84,22 @@ pub const APK_REBUILD: &str = "Rebuild from APK";
 pub const APK_CHOOSE_FOLDER: &str = "Choose a folder...";
 pub const APK_OPEN_SETTINGS: &str = "Open Settings";
 pub const APK_CANCEL: &str = "Cancel";
+/// The folder an APK build would go into already has files.
+pub const APK_FOLDER_TITLE: &str = "Folder isn't empty";
+pub const APK_CHOOSE_OTHER_FOLDER: &str = "Choose another folder...";
+
+pub fn apk_folder_taken(path: &Path) -> String {
+    format!(
+        "{} already has files in it, and building here would overwrite them. Pick a different \
+         folder, or cancel.",
+        path.display()
+    )
+}
+
+/// The job log, for a build into the folder the player chose.
+pub fn apk_building_into(path: &Path) -> String {
+    format!("Building the game into {}.", path.display())
+}
 /// Fix missing's line for an APK-built base.
 pub const FIX_APK_GONE: &str = "the files extracted from your Android APK were not found.";
 /// The recipe page: no folder given, and no copy found.

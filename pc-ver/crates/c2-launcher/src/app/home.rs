@@ -40,6 +40,8 @@ pub(super) enum Dialog {
     AddonRepair(crate::apk_repair::addons::Question),
     /// Whether an APK chosen by hand is for every instance (`apk_choice.rs`).
     ApkUse(super::apk_choice::Chosen),
+    /// The folder an APK build would go into has files (`apk_target.rs`).
+    ApkFolder(super::apk_target::ApkBuild),
 }
 
 /// Where Fix missing is.
@@ -361,6 +363,12 @@ impl Launcher {
             }
             return;
         }
+        if let Dialog::ApkFolder(build) = &d {
+            if !self.apk_folder_dialog(ctx, build) {
+                self.ui.dialog = Some(d);
+            }
+            return;
+        }
         if let Dialog::Review(p) = &d {
             let p = p.clone();
             let mut done = false;
@@ -405,7 +413,8 @@ impl Launcher {
                 | Dialog::More(_)
                 | Dialog::ApkRepair(_)
                 | Dialog::AddonRepair(_)
-                | Dialog::ApkUse(_) => done = true,
+                | Dialog::ApkUse(_)
+                | Dialog::ApkFolder(_) => done = true,
                 Dialog::DeleteOther(id) => {
                     let name = self
                         .cfg
@@ -531,7 +540,8 @@ impl Launcher {
             | Dialog::DeleteOther(_)
             | Dialog::ApkRepair(_)
             | Dialog::AddonRepair(_)
-            | Dialog::ApkUse(_) => {}
+            | Dialog::ApkUse(_)
+            | Dialog::ApkFolder(_) => {}
         }
     }
 

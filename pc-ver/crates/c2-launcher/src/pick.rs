@@ -23,6 +23,8 @@ pub enum Intent {
     BaseFolder,
     /// The player's APK, to build the base game from.
     BaseApk,
+    /// The folder to build into, when the usual one has files.
+    ApkBuildFolder,
     /// The base game folder of the instance Fix missing asked about.
     RepairFolder(PathBuf),
     /// The folder of the menu overlay with this id, for that instance.

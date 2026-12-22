@@ -8,8 +8,7 @@ pub(crate) fn build(
     target: ApkTarget,
 ) -> Result<Completion, String> {
     job.log(format!("Reading {}", apk.display()));
-    let repair = matches!(target, ApkTarget::Repair(_));
-    let made = install(job, &to, repair, &mut |stage| convert(&apk, stage));
+    let made = install(job, &to, &mut |stage| convert(&apk, stage));
     let built = made.map_err(|e| match e {
         Failure::Build(why) | Failure::Folder(why) => why,
     })?;
@@ -32,12 +31,11 @@ fn convert(apk: &Path, stage: &Path) -> Result<c2_mods::mobile_base::Built, Stri
     Ok(built)
 }
 
-/// Makes the game in a staging folder and publishes it to `to`; `repair`:
-/// only if `to` is still free.
+/// Makes the game in a staging folder and publishes it to `to`, only if `to`
+/// is still free: a folder with files is never replaced.
 fn install<T>(
     job: &Job,
     to: &Path,
-    repair: bool,
     make: &mut dyn FnMut(&Path) -> Result<T, String>,
 ) -> Result<T, Failure> {
     let stage = crate::publish::Staged::new(to).map_err(Failure::Folder)?;
@@ -45,8 +43,8 @@ fn install<T>(
         Ok(made) => made,
         Err(e) => return Err(Failure::Build(stage.abort(e))),
     };
-    // A rebuild never replaces anything, whatever appeared while building.
-    if repair && !crate::apk_repair::is_free(to) {
+    // Whatever appeared while building.
+    if !crate::apk_repair::is_free(to) {
         let why = format!("{} is no longer empty; nothing was replaced", to.display());
         return Err(Failure::Folder(stage.abort(why)));
     }
@@ -127,7 +125,7 @@ fn install_first<T>(
         ));
     }
     loop {
-        let why = match install(job, &to, true, make) {
+        let why = match install(job, &to, make) {
             Ok(made) => return Ok((to, made)),
             Err(Failure::Build(why)) => return Err(why),
             Err(Failure::Folder(why)) => why,
@@ -182,6 +180,19 @@ mod tests {
 
     fn entries(dir: &Path) -> usize {
         std::fs::read_dir(dir).map_or(0, Iterator::count)
+    }
+
+    #[test]
+    fn a_folder_with_files_is_never_replaced() {
+        let temp = Temp::new();
+        let out = temp.0.join("game");
+        std::fs::create_dir(&out).unwrap();
+        std::fs::write(out.join("keep"), b"keep").unwrap();
+        let job = Job::start("test", vec![]);
+        assert!(install(&job, &out, &mut make).is_err());
+        assert_eq!(std::fs::read(out.join("keep")).unwrap(), b"keep");
+        assert_eq!(entries(&out), 1);
+        assert!(crate::publish::pending(&temp.0).is_empty());
     }
 
     #[test]

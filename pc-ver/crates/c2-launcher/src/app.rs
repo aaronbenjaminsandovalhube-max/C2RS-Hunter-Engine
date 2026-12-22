@@ -19,6 +19,7 @@ mod android;
 mod animals;
 mod apk_choice;
 mod apk_repair;
+mod apk_target;
 mod builds;
 mod console_stale;
 mod dhc_hint;

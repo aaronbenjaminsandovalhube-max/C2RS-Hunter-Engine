@@ -12427,6 +12427,15 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   anywhere. A failure to convert the APK is reported at once, with no second folder.
 - **Publish failures build again.** A folder that fails only at publishing is found after the conversion, so the
   next folder converts once more.
+## 2026-12-22 - An APK build never replaces a folder with files
+
+"Build from my APK" and the first-run build went into `apk-base/<APK name>/` and replaced whatever was
+there, which could be a game or files the player had put or changed there. Both now look first: if the folder
+is not absent or empty, nothing is built and the player chooses a different folder (which must be absent or
+empty, else the same warning is shown) or cancels. There is no overwrite choice. A build also refuses to
+publish over files that appear while it runs. Fix missing's rebuild already followed this rule and is
+unchanged.
+
 ## 2026-12-22 - DHC OS hue, touch colour and terminal switch are per instance
 
 - **Decision.** The DHC OS colour theme (`dhc_theme`), the touch button colour (`touch_colour`; 0 follows the

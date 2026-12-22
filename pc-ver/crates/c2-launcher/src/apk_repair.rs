@@ -226,19 +226,34 @@ pub(crate) fn is_free(dir: &Path) -> bool {
     }
 }
 
-/// Where to rebuild: the `original` folder if it is free, else the first
-/// free `name`, `name-2`, ... in `built`.
+/// How many new folders one rebuild offers, and how many names it looks at
+/// to find them.
+const NEW_FOLDERS: usize = 5;
+const NAMES: u32 = 100;
+
+/// Where a rebuild may go, best first: the `original` folder if it is free,
+/// then free folders among `name`, `name-2`, ... in `built`.
+pub(crate) fn rebuild_targets<'a>(
+    original: Option<&'a Path>,
+    built: &'a Path,
+    name: &'a str,
+) -> impl Iterator<Item = PathBuf> + 'a {
+    let numbered = (1..=NAMES)
+        .map(move |n| match n {
+            1 => built.join(name),
+            n => built.join(format!("{name}-{n}")),
+        })
+        .filter(move |dir| original != Some(dir.as_path()) && is_free(dir))
+        .take(NEW_FOLDERS);
+    let first = original.filter(|d| is_free(d)).map(Path::to_path_buf);
+    first.into_iter().chain(numbered)
+}
+
+/// The first of [`rebuild_targets`]; with none, `name`, which the caller's
+/// own checks then refuse.
 pub(crate) fn rebuild_target(original: Option<&Path>, built: &Path, name: &str) -> PathBuf {
-    if let Some(dir) = original.filter(|d| is_free(d)) {
-        return dir.to_path_buf();
-    }
-    let mut n = 2;
-    let mut dir = built.join(name);
-    while !is_free(&dir) {
-        dir = built.join(format!("{name}-{n}"));
-        n += 1;
-    }
-    dir
+    let first = rebuild_targets(original, built, name).next();
+    first.unwrap_or_else(|| built.join(name))
 }
 
 #[cfg(test)]

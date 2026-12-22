@@ -12415,3 +12415,15 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   the path in Settings" later clears it.
 - **Repairs try the instance's own APK first,** then the one in Settings; the APK's hash decides, as before. A rebuild
   by Fix missing changes neither path.
+
+## 2026-12-22 - A rebuild whose folder cannot be written
+
+- **Fallback.** When Fix missing's base-game rebuild cannot write its folder (the folder cannot be created or
+  published to, a parent is a symlink, or an interrupted install holds it), it builds into the next free folder in
+  `apk-base/` (`<name>`, `<name>-2`, ...). The job log names both folders. Which folder comes first is unchanged.
+- **Why.** The original can be on a read-only or linked path. Ending there left the instance broken although the APK
+  was at hand.
+- **Limit.** Five new folders are tried. If none can be written, the error names the last path and no game is left
+  anywhere. A failure to convert the APK is reported at once, with no second folder.
+- **Publish failures build again.** A folder that fails only at publishing is found after the conversion, so the
+  next folder converts once more.

@@ -12525,3 +12525,29 @@ Android rendering performance".
   foggy maps, apply `zone_fogged` after the reflection mix. The near plane stays at 16 until the Android depth
   precision work. Reverse depth is the preferred route for that work, over a separate view-model projection, because
   `local_legs` shares the main depth buffer.
+
+## 2026-12-22 - Stage 5: composite depth, contact shadow fades and cut-out exclusion
+
+- **Eye-relative depth reconstruction.** `RtLook` inverts the view-projection about the camera eye, in f64, and the
+  composite adds the eye back in `world_at`. The matrix then holds offsets from the eye, not world positions, so the
+  inverse no longer rounds away its low digits in f32. Measured 40 to 640 units from an eye at 21,000 units: worst
+  error fell from 0.118 to 0.072 units. The rest comes from the f32 view-projection the frame is drawn with
+  (`rt_shading.rs`), which is unchanged. The uniform layout is unchanged.
+- **Contact shadow jitter.** `ign(px)` replaces `hash(px + 0.5)`. The step jitter amplitude (half a step) is kept, and
+  no blur was added.
+- **Light-facing fade.** The contact march fades out as the surface turns from the light: a smoothstep on the
+  normal's dot with the light, from 0.2 down to 0, so surfaces facing away from the light do not cast contact
+  shadows. A surface without a valid normal counts as lit.
+- **Grazing-light slack.** Where the light grazes the surface (dot below 0.4), the occluder depth slack grows by up
+  to 40 units. A ray leaves such a surface slowly, so the surface's own slope reads as an occluder.
+- **Screen-edge fade.** Contact rays fade over the outer 6% of the screen instead of cutting off at its edge.
+- **Near-occluder fade.** Occluders nearer than 24 units fade out over 24 to 48 units. The held weapon and the local
+  legs sit at the 16-unit near plane and are not scene occluders.
+- **Cut-out foliage.** Pixels tagged cut-out (alpha below 0.5, Stage 2) skip contact shadow, ambient occlusion and
+  CAS; fog, rain and god rays still apply. Occluder hits whose scene alpha is below 0.5 are rejected, so thin
+  foliage casts no slab shadows. Opaque, ground and water pixels keep alpha 1 in the offscreen frame (blended passes
+  keep an opaque destination opaque, and the ground writes 1), so the threshold only matches cut-out foliage.
+- **Steep-face SSAO.** The AO angle threshold rises by 0.30 (`AO_STEEP_BIAS`) on faces whose normal is near
+  horizontal, a smoothstep on the absolute normal y from 0.35 to 0.75.
+- **Starting values.** The 40-unit slack, the 24-unit near band, the 6% edge band and the +0.30 steep threshold are
+  starting values, not tuned. Tune them on hardware (`STAGE5-RENDER` in `todo/awaiting.md`).

@@ -60,7 +60,7 @@ struct VOut {
     @location(3) dist: f32,
     @location(4) alpha: f32,
     @location(5) world: vec3<f32>,
-    // Zone fog (fog_zones.wgsl: zone_fog), the ground only.
+    // Zone fog (fog_zones.wgsl: zone_fog), the ground and the water.
     @location(6) zone: vec4<f32>,
     // A script mod's colour of the water (`water_colour`), its texture's
     // times rgb when w is 1; the water only.
@@ -280,8 +280,10 @@ fn vs_ground(@builtin(vertex_index) vid: u32, @location(0) chunk: vec4<i32>) -> 
     o.alpha = 1.0;
     // Hunt2.cpp: PreCashGroundModel: no zone fog on the ground of water
     // cells, but for the camera under water (the original's underwater fog).
+    // The dry bank ring around the water (FM_WATER_A) is fogged as the land
+    // beside it, so no unfogged rim follows the shoreline.
     let vflags = cell_at(clamp(v.x, 0, MAP - 1), clamp(v.y, 0, MAP - 1)).y >> 16u;
-    if ((vflags & (FM_WATER | FM_WATER_A)) == 0u || zone_fog_under_water()) {
+    if ((vflags & FM_WATER) == 0u || zone_fog_under_water()) {
         o.zone = zone_fog(p);
     }
     return o;
@@ -335,12 +337,13 @@ fn vs_water(@builtin(vertex_index) vid: u32, @location(0) chunk: vec4<i32>) -> V
     o.dist = distance(p, g.cam_pos.xyz);
     o.alpha = water_alpha(v, wt, o.dist, wdelta);
     o.colour = water_colour(wt.w);
+    o.zone = zone_fog(p);
     // Keep signed depth at the vertex so coarser LOD quads spanning dry
     // corners interpolate through zero at the actual shoreline intersection.
     o.water_depth = wt.x - ground_height(v, l);
-    // The Pretty water look: tiny distance-aware depth bias (standard [0, 1] Less depth) so far-off
+    // Tiny distance-aware depth bias (standard [0, 1] Less depth) so far-off
     // water doesn't z-fight against coarse terrain triangles along shorelines.
-    if (pretty_water() && g.cam_pos.y > p.y && o.clip.w > 0.0) {
+    if (g.cam_pos.y > p.y && o.clip.w > 0.0) {
         let bias_t = smoothstep(2048.0, 16384.0, o.dist);
         o.clip.z = min(o.clip.z + bias_t * 1.5e-6 * o.clip.w, o.clip.w);
     }
@@ -453,8 +456,9 @@ fn mirror_uv(frag: vec2<f32>, world: vec3<f32>, dist: f32) -> vec2<f32> {
 // matching water_tint.rs REFERENCE_DEPTH = 16 height steps).
 const WATER_DEPTH_REF: f32 = 1024.0;
 
-// The water's surface. With Overhauled graphics and Pretty water both on
-// (`pretty_water`) and the camera above water, applies shallow-to-deep
+// The water's surface. Seen from above, its alpha feathers out where the
+// depth goes to the shoreline. With Overhauled graphics and Pretty water both
+// on (`pretty_water`) and the camera above water, it also applies shallow-to-deep
 // Beer-Lambert colour absorption and subtle animated shoreline foam using the
 // vertex-interpolated lake-bed depth (`i.water_depth`). With reflections on
 // (PC option, not in the original): a mirror by Fresnel's rule (Schlick,
@@ -470,8 +474,11 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     var alpha = i.alpha;
     var surface_rgb = c.rgb;
     var edge_feather = 1.0;
-    if (pretty_water() && g.cam_pos.y > i.world.y) {
-        let depth = max(i.water_depth, 0.0);
+    let above = g.cam_pos.y > i.world.y;
+    // Depth the shoreline is feathered by; Pretty water warps it.
+    var soft_depth = max(i.water_depth, 0.0);
+    if (pretty_water() && above) {
+        let depth = soft_depth;
         let t = g.misc.y;
         let wpos = i.world.xz * 0.025;
         let wave = 0.5 + 0.5 * sin(wpos.x * 1.3 + wpos.y * 0.9 + t * 1.8)
@@ -483,7 +490,7 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
         let edge_warp = sin(wpos.x * 0.55 - wpos.y * 0.43 + t * 0.7)
             * cos(wpos.y * 0.62 + wpos.x * 0.38 - t * 0.55)
             + 0.45 * (wave - 0.5);
-        let soft_depth = max(depth + edge_warp * 42.0 * foam_fade, 0.0);
+        soft_depth = max(depth + edge_warp * 42.0 * foam_fade, 0.0);
 
         let depth_t = clamp(soft_depth / WATER_DEPTH_REF, 0.0, 1.0);
         let absorb = exp(-vec3<f32>(1.45, 0.70, 0.35) * depth_t);
@@ -493,15 +500,21 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
         let foam = shore_band * (0.25 + 0.75 * wave) * 0.28 * foam_fade;
         surface_rgb = mix(surface_rgb, vec3<f32>(0.88, 0.93, 0.95), foam);
 
-        // Smooth shoreline alpha feathering that widens with distance so far-off
-        // beaches blend cleanly without sawtooth edges (including under Fresnel).
-        let far_edge = smoothstep(1024.0, 6144.0, i.dist);
-        edge_feather = smoothstep(0.0, mix(24.0, 256.0, far_edge), soft_depth);
         let shallow_fade = smoothstep(0.0, 160.0, soft_depth);
         alpha = max(i.alpha * mix(0.72, 1.0, shallow_fade), foam * 0.6);
     }
-    let own = fogged(surface_light(surface_rgb, i.light, i.world), i.dist);
-    if (g.reflect.y < 0.5 || g.cam_pos.y <= i.world.y) {
+    if (above) {
+        // Smooth shoreline alpha feathering that widens with distance so far-off
+        // beaches blend cleanly without sawtooth edges (including under Fresnel).
+        // Plain water widens to one height step (64 units) only, so water any
+        // deeper stays as opaque as the original's.
+        let far_edge = smoothstep(1024.0, 6144.0, i.dist);
+        let widest = select(64.0, 256.0, pretty_water());
+        edge_feather = smoothstep(0.0, mix(24.0, widest, far_edge), soft_depth);
+    }
+    let lit = surface_light(surface_rgb, i.light, i.world);
+    let own = fogged(zone_fogged(lit, i.zone), i.dist);
+    if (g.reflect.y < 0.5 || !above) {
         return vec4<f32>(own, alpha * edge_feather);
     }
     let up = clamp((g.cam_pos.y - i.world.y) / max(i.dist, 1.0), 0.0, 1.0);

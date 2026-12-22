@@ -3,6 +3,7 @@
 //! Delete. Names and confirmations are asked in the window itself (no file
 //! dialogs: they are awkward on a Steam Deck in game mode).
 use super::*;
+use crate::apk_repair::addons::Need;
 use crate::apk_repair::{Files, Item};
 use crate::instances::{copy_recipe, Ask, CopyMode, Destination};
 use crate::recipe_page::BaseProblem;
@@ -35,6 +36,8 @@ pub(super) enum Dialog {
     /// Fix missing's question about files extracted from an APK
     /// (`apk_repair.rs`).
     ApkRepair(crate::apk_repair::Question),
+    /// The same about imported add-ons (`addon_repair.rs`).
+    AddonRepair(crate::apk_repair::addons::Question),
 }
 
 /// Where Fix missing is.
@@ -220,15 +223,27 @@ impl Launcher {
         }
         let overlay = p.menu_overlay_problem();
         let mut missing: Vec<String> = p.missing().iter().map(|r| r.entry.id.clone()).collect();
-        // Imported animals and weapons are not rebuilt; what is known of
-        // them is said.
+        // Imported animals and weapons: what is known of them is said, and
+        // those with a record can be made again.
         let mut from_apk = Vec::new();
+        let mut needs = Vec::new();
+        // An import follows from the base game and its overlays.
+        let overlays_found = !p.missing().iter().any(|r| r.kind == "overlay");
         for row in p.missing().iter().filter(|r| r.kind == "mod") {
             let folder = row.folder.as_deref();
             if let Some(from) = folder.and_then(|dir| self.cfg.imported(dir)) {
                 missing.retain(|id| *id != row.entry.id);
                 let d = row.difference.as_ref();
                 from_apk.push(crate::source_text::fix_addon(&row.entry.id, from, d));
+            }
+            if let Some((dir, origin)) =
+                folder.and_then(|dir| Some((dir, self.cfg.import_origin(dir)?)))
+            {
+                needs.push(Need {
+                    entry: row.entry.clone(),
+                    folder: dir.to_path_buf(),
+                    origin: origin.clone(),
+                });
             }
         }
         // It has no download page: it is made from the player's APK.
@@ -244,6 +259,11 @@ impl Launcher {
         let apk = p.apk_hash().filter(|_| !p.base_removed());
         let apk = apk.map(str::to_string);
         let base_id = p.recipe.recipe.base.clone();
+        if !needs.is_empty() && !(base.is_empty() && overlays_found) {
+            needs.clear();
+            from_apk.push(crate::source_text::ADDONS_AFTER_BASE.into());
+        }
+        let recipe = p.recipe.clone();
         let mut u = p.to_use();
         u.on = false;
         if let Some(cur) = self.cfg.remembered(&u.path) {
@@ -261,7 +281,8 @@ impl Launcher {
         self.ui.note = Some(fix_report::report(&missing, from_apk, &base, apk.is_some()));
         let gone = base.iter().any(|b| matches!(b, BaseProblem::NoGame(_)));
         let files = crate::apk_repair::base_files(gone, u.game.as_deref());
-        // One question at a time: what stops the instance first. A game that
+        // One question at a time: what stops the instance first, a base from
+        // an older converter last. A game that
         // is not the base (`BaseProblem::Differs`) is not judged.
         match (apk, overlay) {
             (Some(apk), _) if gone => {
@@ -271,10 +292,18 @@ impl Launcher {
                 let item = Item::Overlay(Box::new(entry));
                 self.check_assigned_apk(u.path, String::new(), item, files);
             }
-            (Some(apk), None) if base.is_empty() && files == Files::Older => {
-                self.check_assigned_apk(u.path, base_id, Item::Game { apk }, files);
+            (apk, None) => {
+                let older = apk
+                    .filter(|_| base.is_empty() && files == Files::Older)
+                    .map(|apk| (base_id, apk));
+                if !needs.is_empty() {
+                    let bases = self.recipe_game_with_overlays(&u);
+                    let bases = crate::recipe_edit::play_bases(&recipe, &bases, &u.folders);
+                    self.check_addon_apks(u.path, needs, bases, older);
+                } else if let Some((base_id, apk)) = older {
+                    self.check_assigned_apk(u.path, base_id, Item::Game { apk }, files);
+                }
             }
-            _ => {}
         }
     }
 
@@ -314,6 +343,12 @@ impl Launcher {
         }
         if let Dialog::ApkRepair(question) = &d {
             if !self.apk_repair_dialog(ctx, question) {
+                self.ui.dialog = Some(d);
+            }
+            return;
+        }
+        if let Dialog::AddonRepair(question) = &d {
+            if !self.addon_repair_dialog(ctx, question) {
                 self.ui.dialog = Some(d);
             }
             return;
@@ -360,7 +395,8 @@ impl Launcher {
                 | Dialog::Picture(_)
                 | Dialog::Other(_)
                 | Dialog::More(_)
-                | Dialog::ApkRepair(_) => done = true,
+                | Dialog::ApkRepair(_)
+                | Dialog::AddonRepair(_) => done = true,
                 Dialog::DeleteOther(id) => {
                     let name = self
                         .cfg
@@ -484,7 +520,8 @@ impl Launcher {
             | Dialog::Other(_)
             | Dialog::More(_)
             | Dialog::DeleteOther(_)
-            | Dialog::ApkRepair(_) => {}
+            | Dialog::ApkRepair(_)
+            | Dialog::AddonRepair(_) => {}
         }
     }
 

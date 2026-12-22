@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 
+pub(crate) mod addon_rebuild;
 pub(crate) mod addons;
 pub(crate) mod apk_base;
 pub(crate) mod apk_ui;
@@ -31,11 +32,12 @@ pub(crate) enum ApkTarget {
 
 /// Successful work delivered exactly once to the UI.
 pub(crate) enum Completion {
+    /// Add-ons imported from the PC Ice Age, all in `out`.
     Imported {
         out: PathBuf,
-        /// The APK it was made from; `None` for the PC Ice Age's.
-        origin: Option<crate::config::AddonOrigin>,
     },
+    /// Add-ons imported from an APK.
+    ApkImported(Box<imports::ApkImport>),
     /// The recipe editor's instance values (`balance::read_instance`).
     RecipeBalance(Box<c2_mods::balance::Balance>),
     /// The hands editor's weapons (`balance::read_hands_weapons`).
@@ -79,6 +81,10 @@ pub(crate) enum Completion {
     },
     /// Fix missing's look at the assigned APK, and what to ask.
     ApkRepair(Box<crate::apk_repair::Question>),
+    /// Fix missing's look at the APKs its missing imports came from.
+    AddonRepair(Box<crate::apk_repair::addons::Question>),
+    /// Those imports made again.
+    AddonsRebuilt(Box<addon_rebuild::Rebuilt>),
     /// The phone's menus and touch art extracted as an overlay folder.
     ApkUi {
         out: PathBuf,

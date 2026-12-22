@@ -142,7 +142,7 @@ impl Launcher {
 
     /// Changes what the launcher keeps for the instance `recipe`, in use or
     /// not, and saves it.
-    fn change_use(&mut self, recipe: &Path, change: impl Fn(&mut RecipeUse)) {
+    pub(super) fn change_use(&mut self, recipe: &Path, change: impl Fn(&mut RecipeUse)) {
         let mut u = self
             .cfg
             .remembered(recipe)

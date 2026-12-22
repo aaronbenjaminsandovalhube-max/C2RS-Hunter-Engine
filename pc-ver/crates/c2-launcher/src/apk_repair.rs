@@ -10,6 +10,8 @@ use c2_mods::recipe::{Located, RecipeMod};
 
 use crate::sources::{Sources, Title};
 
+pub(crate) mod addons;
+
 /// An assigned APK as found on disk; `hash` is `None` when the file is gone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Assigned {

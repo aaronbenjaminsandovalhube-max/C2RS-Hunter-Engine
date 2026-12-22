@@ -244,6 +244,7 @@ fn dino_hunter() -> AddonOrigin {
     AddonOrigin {
         apk: sha256(b"apk"),
         game_id: "dinohunter-apk".into(),
+        file: "game.apk".into(),
     }
 }
 

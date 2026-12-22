@@ -12388,3 +12388,19 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   overlays its recipe pins (`recipe_edit::instance::bases`), or its unpinned overlays when it pins none. It read the
   unpinned ones only, so an instance that pins the Modder's Edition was refused, and animals, menu slots and prices
   could be taken from another game than the one played. With no such overlay the refusal stays.
+- **An import never replaces what is there.** It is made in a staging folder, then each add-on is copied to
+  `mobile/<apk>/` only if that place is absent or empty. The same files there are taken as they are; other files stay,
+  and the new ones go to `mobile/<apk>-2/` (and on). Replacing the whole folder, as before, took away or changed
+  add-ons other instances had pinned. An instance gets only the add-ons of its own import, not all that the folder
+  holds.
+- **Missing or changed imports are rebuilt.** This replaces "Not rebuilt yet" above. Fix missing asks, then imports
+  again from the assigned APK whose hash the add-on's record has, against the game Play builds on. Only the missing
+  entries are copied out of the staging folder, by the rule above, and only when every pinned hash matches.
+- **After the base game and overlays.** An import depends on them, so add-ons are asked about once both are found, and
+  before a base from an older converter, which does not stop the instance.
+- **No question without the APK.** When no assigned APK fits, the reason is added to Fix missing's message; there is
+  nothing to approve.
+- **Still not as pinned.** The add-on is reported with the file and both hashes, and the rebuilt copy is dropped.
+  Nothing accepts it: "Use this folder anyway" stays for pinned overlays only.
+- **The APK's file name is recorded too.** The importer writes it into each add-on's entry file, so the same APK under
+  another name made files that differ from the pins. A rebuild uses the name of the first import.

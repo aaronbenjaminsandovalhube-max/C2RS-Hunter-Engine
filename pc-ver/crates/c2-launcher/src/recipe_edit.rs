@@ -33,6 +33,7 @@ mod hands_session;
 mod hands_view;
 mod hunt;
 mod instance;
+pub(crate) use instance::bases as play_bases;
 mod mission_map;
 mod mission_rules;
 mod missions;
@@ -280,7 +281,7 @@ impl Editor {
     /// The game Play builds on: the game and its overlays, those the recipe
     /// pins included.
     pub(crate) fn play_bases(&self) -> Vec<PathBuf> {
-        instance::bases(&self.recipe, &self.draft.game_dirs(), &self.draft.folders)
+        play_bases(&self.recipe, &self.draft.game_dirs(), &self.draft.folders)
     }
 
     /// The settings as the launcher writes them, taken as the saved ones

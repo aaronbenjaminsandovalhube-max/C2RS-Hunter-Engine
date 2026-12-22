@@ -17,6 +17,9 @@ pub struct AddonOrigin {
     pub apk: String,
     /// Its game (`c2_mods::mobile_base::apk_game_id`).
     pub game_id: String,
+    /// Its file name then, which the add-ons' files quote: the same APK
+    /// renamed makes other files.
+    pub file: String,
 }
 
 /// What the launcher knows of where an add-on came from.
@@ -30,12 +33,32 @@ pub enum Imported {
 }
 
 impl Config {
-    /// Records `origin` for the import at `out`: each add-on in it, and the
-    /// whole folder, which a recipe can also pin as one entry.
+    /// Records `origin` for the `addons` imported into `out`, and for the
+    /// whole folder, which a recipe can also pin as one entry, unless it
+    /// holds another APK's add-ons too.
     pub fn record_origin(&mut self, out: &Path, addons: &[PathBuf], origin: &AddonOrigin) {
-        for dir in addons.iter().map(PathBuf::as_path).chain([out]) {
-            self.addon_origins.insert(dir.to_path_buf(), origin.clone());
+        for dir in addons {
+            self.addon_origins.insert(dir.clone(), origin.clone());
         }
+        let mut inside = std::fs::read_dir(out)
+            .into_iter()
+            .flat_map(|rd| rd.flatten());
+        let mixed = inside.any(|e| {
+            let of = self.addon_origins.get(&e.path());
+            of.is_some_and(|o| o.apk != origin.apk)
+        });
+        if !mixed {
+            self.addon_origins.insert(out.to_path_buf(), origin.clone());
+        }
+    }
+
+    /// The record of the add-on in `dir`, if it can be made again there: one
+    /// of this launcher's imports, from a game it knows.
+    pub fn import_origin(&self, dir: &Path) -> Option<&AddonOrigin> {
+        self.addon_origins
+            .get(dir)
+            .filter(|o| Title::from_game_id(&o.game_id).is_some())
+            .filter(|_| dir.starts_with(data_dir().join("mobile")))
     }
 
     /// Whether the add-on in `dir` was imported from an APK, by its record,

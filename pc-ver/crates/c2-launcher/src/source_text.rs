@@ -133,11 +133,13 @@ pub fn fix_overlay_differs(id: &str) -> String {
 /// Fix missing's line for an imported add-on: gone, or `differs` from what
 /// the recipe pins.
 pub fn fix_addon(id: &str, from: Imported, differs: Option<&Difference>) -> String {
+    let recorded = matches!(from, Imported::From(_));
     let from = match from {
         Imported::From(title) => format!("your {}", title.label()),
         Imported::Unrecorded => "an Android APK the launcher has no record of".into(),
     };
     match differs {
+        None if recorded => format!("the add-on {id}, imported from {from}, was not found."),
         None => format!(
             "the add-on {id}, imported from {from}, was not found. It can't be rebuilt from \
              here: set its folder with Edit."
@@ -148,6 +150,40 @@ pub fn fix_addon(id: &str, from: Imported, differs: Option<&Difference>) -> Stri
             difference(d)
         ),
     }
+}
+
+/// Fix missing's line when add-ons could be made again, but not yet.
+pub const ADDONS_AFTER_BASE: &str =
+    "The add-ons imported from an Android APK can be rebuilt once the base game and its overlays \
+     are found: then run Fix missing again.";
+
+pub fn apk_repair_addons(ids: &[&str]) -> String {
+    format!(
+        "An Android APK is needed: these add-ons were not found, or are not the ones this \
+         instance expects: {}. Either set their folders with Edit, or approve a rebuild from the \
+         Android APK assigned in Settings.",
+        ids.join(", ")
+    )
+}
+
+/// An add-on rebuilt from the right APK, and still not as pinned.
+pub fn addon_still_differs(id: &str, d: &Difference) -> String {
+    format!(
+        "The add-on {id} was rebuilt from your Android APK, but it is still not the one this \
+         instance expects, so it was not used. {}. Your files were not changed.",
+        difference(d)
+    )
+}
+
+pub fn addon_not_made(id: &str) -> String {
+    format!(
+        "The add-on {id} was not rebuilt: your Android APK gives no such add-on for this \
+         instance's game."
+    )
+}
+
+pub fn addon_rebuild_failed(ids: &[&str], why: &str) -> String {
+    format!("Not rebuilt: {}. {why}", ids.join(", "))
 }
 
 /// `file` with the hash the recipe lists and the one found.

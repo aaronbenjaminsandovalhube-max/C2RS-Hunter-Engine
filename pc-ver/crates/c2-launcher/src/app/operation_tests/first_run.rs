@@ -7,6 +7,7 @@ use super::*;
 use crate::app::update_notice::{SAVES_084, VARIANTS_080};
 use crate::publish::tests::Temp;
 
+mod apk_addon_rebuild;
 mod apk_addons;
 mod apk_imports;
 mod apk_remove;

@@ -14,6 +14,7 @@ use crate::{find_tool, Mode};
 use job_log::{log_panel, log_popout_window};
 
 use crate::jobs::ApkTarget;
+mod addon_repair;
 mod android;
 mod animals;
 mod apk_repair;
@@ -404,9 +405,8 @@ impl Launcher {
     fn poll_job(&mut self) {
         if let Some(result) = self.job.poll() {
             match result {
-                Ok(crate::jobs::Completion::Imported { out, origin }) => {
-                    self.import_done(out, origin)
-                }
+                Ok(crate::jobs::Completion::Imported { out }) => self.import_done(out, None),
+                Ok(crate::jobs::Completion::ApkImported(i)) => self.apk_import_done(*i),
                 Ok(crate::jobs::Completion::BaseMatch(m)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         let (game, id) = *m;
@@ -441,6 +441,10 @@ impl Launcher {
                 Ok(crate::jobs::Completion::ApkRepair(question)) => {
                     self.ui.dialog = Some(home::Dialog::ApkRepair(*question));
                 }
+                Ok(crate::jobs::Completion::AddonRepair(question)) => {
+                    self.addon_apks_checked(*question)
+                }
+                Ok(crate::jobs::Completion::AddonsRebuilt(r)) => self.addons_rebuilt(*r),
                 Ok(crate::jobs::Completion::ApkUi { out }) => self.apk_ui_done(out),
                 Ok(crate::jobs::Completion::OverlayRebuilt(r)) => self.overlay_rebuilt(*r),
                 Ok(crate::jobs::Completion::Pinned(pinned)) => {

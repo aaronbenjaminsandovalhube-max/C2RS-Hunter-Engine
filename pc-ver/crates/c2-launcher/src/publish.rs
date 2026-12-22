@@ -64,6 +64,52 @@ impl Staged {
         }
     }
 
+    /// Copies `from`, a file or folder of the staged output, to `to`, which
+    /// must be absent or an empty folder. It appears there whole or not at
+    /// all, and nothing beside it is touched.
+    pub(crate) fn place(&self, from: &Path, to: &Path) -> Result<(), String> {
+        let parent = to.parent().ok_or("output has no parent")?;
+        for ancestor in parent.ancestors().filter(|p| !p.as_os_str().is_empty()) {
+            real_directory(ancestor).map_err(|e| e.to_string())?;
+        }
+        let copy = self.transaction.join("place");
+        let placed = (|| {
+            if from.is_dir() {
+                crate::windows::copy_tree(from, &copy)?;
+            } else {
+                fs::copy(from, &copy)?;
+            }
+            fs::create_dir_all(parent)?;
+            if !crate::apk_repair::is_free(to) {
+                return Err(io::Error::other("no longer empty; nothing was replaced"));
+            }
+            if real_directory(to)? {
+                fs::remove_dir(to)?;
+            }
+            fs::rename(&copy, to)
+        })();
+        placed.map_err(|e| {
+            // Not left to be placed under the next name.
+            let _ = if copy.is_dir() {
+                fs::remove_dir_all(&copy)
+            } else {
+                fs::remove_file(&copy)
+            };
+            format!("{}: {e}", to.display())
+        })
+    }
+
+    /// Drops the staged output; a warning if it could not be removed.
+    pub(crate) fn discard(self) -> Option<String> {
+        let removed = fs::remove_dir_all(&self.transaction);
+        removed.err().map(|e| {
+            format!(
+                "Incomplete output retained at {}: {e}",
+                self.transaction.display()
+            )
+        })
+    }
+
     pub(crate) fn publish(self) -> Result<Option<String>, String> {
         self.publish_with(
             |from, to| fs::rename(from, to),
@@ -173,6 +219,31 @@ pub(crate) mod tests {
         assert!(stage.publish().unwrap().is_none());
         assert!(t.0.join("game/new").exists());
         assert!(!t.0.join("game/old").exists());
+        assert!(pending(&t.0).is_empty());
+    }
+
+    #[test]
+    fn placing_fills_only_an_absent_or_empty_folder() {
+        let t = Temp::new();
+        let stage = prepared(&t.0);
+        let made = stage.path.join("Made");
+        fs::create_dir_all(made.join("in")).unwrap();
+        fs::write(made.join("in/a"), b"a").unwrap();
+        fs::create_dir(t.0.join("game/empty")).unwrap();
+        for to in ["game/absent", "game/empty", "new/Made"] {
+            stage.place(&made, &t.0.join(to)).unwrap();
+            assert_eq!(fs::read(t.0.join(to).join("in/a")).unwrap(), b"a");
+        }
+        let taken = t.0.join("game/taken");
+        fs::create_dir(&taken).unwrap();
+        fs::write(taken.join("mine"), b"mine").unwrap();
+        assert!(stage.place(&made, &taken).is_err());
+        assert!(stage.place(&made, &t.0.join("game/old")).is_err());
+        assert_eq!(fs::read_dir(&taken).unwrap().count(), 1);
+        assert_eq!(fs::read(t.0.join("game/old")).unwrap(), b"old");
+        // A refusal leaves nothing in the way of the next one.
+        stage.place(&made, &t.0.join("game/after")).unwrap();
+        assert!(stage.discard().is_none());
         assert!(pending(&t.0).is_empty());
     }
 

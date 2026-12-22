@@ -16,17 +16,12 @@ impl Launcher {
             ));
             return;
         }
-        let stem = apk
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "mobile".into());
-        let out = crate::config::data_dir()
-            .join("mobile")
-            .join(crate::config::install_name(&stem));
+        let mobile = crate::config::data_dir().join("mobile");
+        let name = apk_folder_name(&apk);
         if let Err(e) = self
             .job
             .start_task("Importing from the mobile game", move |job| {
-                crate::jobs::imports::mobile(job, apk, bases, out)
+                crate::jobs::imports::mobile(job, &apk, &bases, &mobile, &name)
             })
         {
             self.ui.note = Some((e, theme::red()));
@@ -152,12 +147,27 @@ impl Launcher {
             })
             .unwrap_or_default();
         dirs.sort();
+        let values = Some(out.join(c2_mods::mobile::MOBILE_VALUES)).filter(|v| v.exists());
+        self.take_imports(dirs, values, origin);
+    }
+
+    /// Only the add-ons this import gave: their folder can hold other
+    /// instances' too.
+    pub(super) fn apk_import_done(&mut self, i: crate::jobs::imports::ApkImport) {
+        self.take_imports(i.addons, i.values, Some(i.origin));
+    }
+
+    fn take_imports(
+        &mut self,
+        dirs: Vec<PathBuf>,
+        values: Option<PathBuf>,
+        origin: Option<crate::config::AddonOrigin>,
+    ) {
         if let Some(origin) = origin {
-            self.cfg.record_origin(&out, &dirs, &origin);
+            self.record_origins(&dirs, &origin);
             self.save();
         }
-        let values = out.join(c2_mods::mobile::MOBILE_VALUES);
-        self.cfg.mobile_values = values.exists().then_some(values);
+        self.cfg.mobile_values = values;
         self.ui.balance.mobile = cfg_mobile(&self.cfg);
         let n = dirs.len();
         if let Some(e) = &mut self.ui.recipe_edit {
@@ -167,6 +177,20 @@ impl Launcher {
         }
         self.add_addons(dirs);
         self.ui.note = Some((format!("{n} imported add-ons added."), theme::text()));
+    }
+
+    /// Records `origin` for the add-ons `dirs`, by the import folders they
+    /// are in.
+    pub(super) fn record_origins(&mut self, dirs: &[PathBuf], origin: &crate::config::AddonOrigin) {
+        let mut by_folder = std::collections::BTreeMap::<&Path, Vec<PathBuf>>::new();
+        for dir in dirs {
+            if let Some(folder) = dir.parent() {
+                by_folder.entry(folder).or_default().push(dir.clone());
+            }
+        }
+        for (folder, dirs) in by_folder {
+            self.cfg.record_origin(folder, &dirs, origin);
+        }
     }
 
     pub(super) fn set_base(&mut self, p: PathBuf) {
@@ -334,7 +358,7 @@ impl Launcher {
     }
 }
 
-/// The folder in `apk-base/` or `apk-ui/` what is made from `apk` goes in.
+/// The folder in `apk-base/`, `apk-ui/` or `mobile/` what is made from `apk` goes in.
 pub(super) fn apk_folder_name(apk: &Path) -> String {
     let stem = apk
         .file_stem()

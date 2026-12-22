@@ -649,7 +649,8 @@ struct Weapon<'a> {
     menu: &'a MenuData,
     values: &'a std::collections::BTreeMap<String, f64>,
     price_k: f64,
-    apk: &'a Path,
+    /// The APK's file name, as the entries credit it.
+    apk_name: &'a str,
 }
 
 impl Weapon<'_> {
@@ -742,10 +743,7 @@ impl Weapon<'_> {
             format!(
                 "// {name}, imported from your copy of the mobile game ({}).\r\n\
                  // Modder's Edition weapon entry, from the {donor_name}'s.\r\n\r\n{}",
-                self.apk
-                    .file_name()
-                    .map(|f| f.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
+                self.apk_name,
                 write_block(&b)
             )
             .as_bytes(),
@@ -789,6 +787,18 @@ fn set_key(b: &mut Block, key: &str, value: String) {
 /// Modder's Edition game: the entries are in its dialect) doesn't have,
 /// one add-on folder each under `out`.
 pub fn import(apk: &Path, base: &Vfs, out: &Path) -> Result<Import, ModError> {
+    let name = apk.file_name().unwrap_or_default().to_string_lossy();
+    import_named(apk, &name, base, out)
+}
+
+/// [`import`], with the APK's file name written as `apk_name`: the entries
+/// name it, so making an earlier import again takes the name it had then.
+pub fn import_named(
+    apk: &Path,
+    apk_name: &str,
+    base: &Vfs,
+    out: &Path,
+) -> Result<Import, ModError> {
     let zip = Apk(c2_vfs::ZipBackend::new(apk, "")?);
     // The game's tuning in the mobile game (none: the donors' stand).
     let values = values(apk).unwrap_or_default();
@@ -894,7 +904,7 @@ pub fn import(apk: &Path, base: &Vfs, out: &Path) -> Result<Import, ModError> {
                     menu: &menu,
                     values: &values,
                     price_k: pk,
-                    apk,
+                    apk_name,
                 };
                 done.extend(w.import(&cat, &stem, out)?);
             }
@@ -1007,9 +1017,7 @@ pub fn import(apk: &Path, base: &Vfs, out: &Path) -> Result<Import, ModError> {
             format!(
                 "// {name}, imported from your copy of the mobile game ({}).\r\n\
                  // Modder's Edition entry, kind taken from the {donor_name}.\r\n\r\n{}",
-                apk.file_name()
-                    .map(|f| f.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
+                apk_name,
                 write_block(&b)
             )
             .as_bytes(),

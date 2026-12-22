@@ -1153,7 +1153,8 @@ max_distance = 40        # unset keys inherit the global value, then the default
 (circles and polygons), player starts and extraction points. It is an advanced
 setting, opt-in and not part of the original game. Zones are used by the
 [spawn ecosystem](#spawn-ecosystem); player starts and extraction points are
-data for the planned missions, which no hunt uses yet.
+used by [missions](#missions) and multiplayer. Regular and hardcore
+single-player hunts do not read them.
 ```toml
 [settings.world]
 enabled = true

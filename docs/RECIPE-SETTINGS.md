@@ -230,9 +230,9 @@ target lacks (`c2_mods::validate`).
 | Hardcore hunt (`hunt` lines in `_RULES.TXT`) | Yes | Yes (the PC game; no touch buttons) | No: regular hunts | No: regular hunts | No: regular hunts |
 | Variants | Yes | Yes (the PC game) | No: the cooker refuses them | No: refused at install | Not checked |
 | DHC OS terminal (`_DHC.TXT`) | Yes, with its option on; island rules in the original menu too | Untested (the PC game; no touch layout yet); island rules in the phone pages | Yes, with Settings > DHC on (hunt setup pages); island rules in the hexagon menu too (untested on hardware) | No terminal; island rules in the original menu (untested) | No |
-| Map rules (`_WORLD.TXT`) | Used by the spawn ecosystem; starts and extraction points are data only | As PC | Data only (copied into the pack) | Not shipped | Not used |
+| Map rules (`_WORLD.TXT`) | Zones: spawn ecosystem. Starts and extraction points: missions and multiplayer | As PC | Missions only | Missions only | Not used |
 | Spawn ecosystem (`eco` lines in `_WORLD.TXT`) | Yes (not in survival or the trophy room) | Yes (the PC game) | Not yet: validator warns | Not yet: validator warns | Not yet: validator warns |
-| Missions (`mission` entries in `_WORLD.TXT`) | Terminal list, original-menu `MISSIONS` entry and play | As PC | Data only; the cooker leaves out missions the memory plan cannot hold (no list yet) | Data only (no list yet) | Hidden: no terminal |
+| Missions (`mission` entries in `_WORLD.TXT`) | Terminal list, original-menu `MISSIONS` entry and play | As PC | Title-page list and play; the cooker leaves out missions the memory plan cannot hold (untested on hardware) | Title-page list and play (untested on hardware) | Hidden: no list (validator warns) |
 
 Console Play Vanilla is planned as a separate task: a second, classic pack
 built beside the enhanced one with `recipe build --classic`, in the existing

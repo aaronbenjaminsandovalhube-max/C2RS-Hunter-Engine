@@ -1570,10 +1570,14 @@ with them, an unknown line does not end a mission, counts and limits clamped)
 and `cargo test -p c2-mods mission` (the recipe section to the side file:
 entries and exits resolved against the area's own points, missions without
 them left out, requirements on missing missions dropped; each warning by key;
-requirement cycles; the gap rule; the Wii U and VR warning is in `validate`).
+requirement cycles; the gap rule; the VR warning is in `validate`).
+`cargo test -p c2-core mission` covers play: the terminal's list and unlock,
+the per-hunter records, the mission hunt and the consoles' status screen.
 `cargo test -p c2-launcher recipe_edit::missions` covers the editor: the
 terminal-off warning, a new mission's id and points, duplicate and remove, and
-a headless layout of a full mission.
+a headless layout of a full mission. `cargo test -p c2-mods map_group` checks
+that the editors offer the animals the built World rules allow, a group's
+`game` and `game_animals` included.
 
 The other Advanced panels: `cargo test -p c2-launcher recipe_edit::dhc`
 (entries that set nothing are not kept; a headless layout that changes

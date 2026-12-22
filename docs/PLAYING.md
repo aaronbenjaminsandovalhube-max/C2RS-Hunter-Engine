@@ -579,6 +579,30 @@ lists the survival modes. In a hardcore hunt:
 - The knife (with every weapon empty: fire stabs, `F` dodges) is experimental and unfinished.
   It is off unless the launcher's "Enable the experimental knife" is ticked.
 
+### Missions
+
+A game whose recipe has missions lists them on PC, Android, 3DS and Wii U (not in VR). A mission is a fixed
+challenge on one map: the time of day, animals, weapons and equipment are set for you. Find them under:
+
+- **DHC OS terminal** (PC and Android): **MISSIONS** in the main menu.
+- **Original menu** (PC and Android): **MISSIONS** under **MORE**, or a button of its own where the menu has no
+  **MORE**. The phone-style menus have no entry; use the terminal.
+- **3DS and Wii U**: **MISSIONS** on the title page.
+
+**Easy** missions are free and open. **Hard** missions normally open once every easy one is completed, and are
+then unlocked for points: 200 plus the price of the mission's weapons and equipment, unless the recipe sets
+otherwise. The price is paid once, for good, and the game warns you first; **Hide next time** turns the warning
+off for that hunter. An unlock that would leave too few points for the cheapest map, animal and weapon is
+refused. Playing, failing and replaying never cost points, and completing a mission awards none.
+
+To complete a mission, make the kills it asks for, then walk to one of its exit points. Dying or running out of
+time fails it, and so does leaving early unless the mission allows it. You can try again as often as you like.
+The list marks completed missions green and failed ones red, and each hunter's best time is kept.
+
+During a mission the 3DS and Wii U have a **MISSION** touch button that shows the kills, the time left and
+whether the exit is open. PC and Android have no such screen yet. Making missions:
+[MODDING.md](MODDING.md#missions).
+
 ## PC VR (early)
 
 `cargo run --release -p c2-vr -- play GAME` with an OpenXR runtime running (SteamVR, Monado or

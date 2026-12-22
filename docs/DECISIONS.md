@@ -12500,3 +12500,23 @@ Android rendering performance".
   blend about 6–9 texels wide. A band that narrow is expected to show a seam at the cascade edge (not yet seen on
   hardware), so the wider band is a deliberate improvement over the brief. Pixels inside the band read two cascades, weighted by a smoothstep. Where
   no further cascade exists, the last read stands.
+
+## 2026-12-22 - Stage 4: shoreline zone fog, plain-water feathering and the near plane
+
+- **Shoreline fog.** The dry bank ring (`FM_WATER_A`) takes zone fog like the land beside it. The water surface is
+  zone fogged in `vs_water` and `fs_water`. Zone glow stays ground-only.
+- **Feathering and depth bias on plain water.** The shoreline feather and the water depth bias now apply whenever
+  the camera is above the water, not only with Pretty water. Absorption, foam, wave warp and the shallow alpha fade
+  stay Pretty-only. The change was made for Android, but it also applies to desktop plain water and to the headset
+  view, since they share the shader.
+- **Plain-water feather width.** Plain water feathers over one height step (64 units) at the far end, where Pretty
+  water uses 256. At 256, shallow open water turned translucent far away, and the test
+  `depth_tint_absorbs_the_ground_not_the_surface` failed.
+- **Near plane kept at 16.** Raising `z_near` to 32 would clip the original rifle, shotgun and double-barrel view
+  models, which reach depths of 16.0 to 16.7 while firing, and the crouch clips of the local legs, which reach 16.0
+  in the Overhauled look. Measured with the engine's own weapon and rig poses, clipped at 16. The precision gain
+  needs a separate projection for the view models and legs, or reverse depth. Both are outside this stage.
+  `NEAR` in `streaks.wgsl` and the other copies of 16 (`camera.rs`, `c2-vr` terrain, a `local_legs` test,
+  `texture_review`) are unchanged.
+- **Water fog with reflections.** With reflections on, zone fog tints the water's own colour and not the mirrored
+  picture, so at grazing angles water may look less fogged than the bank beside it.

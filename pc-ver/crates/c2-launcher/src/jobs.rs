@@ -18,6 +18,17 @@ pub(crate) mod recipe;
 pub(crate) mod recipe_edit;
 pub(crate) mod saving;
 
+/// What a game built from an APK is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ApkTarget {
+    /// The Game tab's game, or a first-run instance's.
+    Game,
+    /// The instance being edited or on the recipe page.
+    Recipe,
+    /// The instance at this path, rebuilt by Fix missing.
+    Repair(PathBuf),
+}
+
 /// Successful work delivered exactly once to the UI.
 pub(crate) enum Completion {
     Imported(PathBuf),
@@ -60,8 +71,10 @@ pub(crate) enum Completion {
         out: PathBuf,
         /// The APK it was built from.
         apk: PathBuf,
-        for_recipe: bool,
+        target: ApkTarget,
     },
+    /// Fix missing's look at the assigned APK, for the instance at the path.
+    ApkRepair(Box<(PathBuf, crate::apk_repair::Decision)>),
     /// The phone's menus and touch art extracted as an overlay folder.
     ApkUi {
         out: PathBuf,

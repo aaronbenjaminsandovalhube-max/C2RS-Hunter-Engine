@@ -4,6 +4,7 @@
 //! dialogs: they are awkward on a Steam Deck in game mode).
 use super::*;
 use crate::instances::{copy_recipe, Ask, CopyMode, Destination};
+use crate::recipe_page::BaseProblem;
 
 mod fix_report;
 
@@ -30,6 +31,9 @@ pub(super) enum Dialog {
     Other(Box<super::other_games::Form>),
     /// Taking another game off the launcher, by id.
     DeleteOther(String),
+    /// Fix missing's question about an APK-built base whose files are gone
+    /// (`apk_repair.rs`): the instance and what can be done.
+    ApkRepair(PathBuf, crate::apk_repair::Decision),
 }
 
 /// Where Fix missing is.
@@ -215,6 +219,8 @@ impl Launcher {
         }
         let missing: Vec<String> = p.missing().iter().map(|r| r.entry.id.clone()).collect();
         let base = p.base_problems();
+        let apk = p.apk_hash().map(str::to_string);
+        let base_id = p.recipe.recipe.base.clone();
         let mut u = p.to_use();
         u.on = false;
         if let Some(cur) = self.cfg.remembered(&u.path) {
@@ -229,7 +235,11 @@ impl Launcher {
         self.ui.instances.refresh(&self.cfg);
         self.ui.fixing = None;
         self.ui.recipe_page = None;
-        self.ui.note = Some(fix_report::report(&missing, &base));
+        self.ui.note = Some(fix_report::report(&missing, &base, apk.is_some()));
+        let gone = base.iter().any(|b| matches!(b, BaseProblem::NoGame(_)));
+        if let Some(want) = apk.filter(|_| gone) {
+            self.check_assigned_apk(u.path, base_id, want);
+        }
     }
 
     /// The name and confirmation dialogs.
@@ -263,6 +273,12 @@ impl Launcher {
                 self.ui.dialog = Some(d);
             } else {
                 self.handle_ask(ask);
+            }
+            return;
+        }
+        if let Dialog::ApkRepair(recipe, decision) = &d {
+            if !self.apk_repair_dialog(ctx, recipe, decision) {
+                self.ui.dialog = Some(d);
             }
             return;
         }
@@ -304,9 +320,11 @@ impl Launcher {
         egui::Modal::new(egui::Id::unique("instance-dialog")).show(ctx, |ui| {
             ui.set_width(420.0);
             match &mut d {
-                Dialog::Review(_) | Dialog::Picture(_) | Dialog::Other(_) | Dialog::More(_) => {
-                    done = true
-                }
+                Dialog::Review(_)
+                | Dialog::Picture(_)
+                | Dialog::Other(_)
+                | Dialog::More(_)
+                | Dialog::ApkRepair(..) => done = true,
                 Dialog::DeleteOther(id) => {
                     let name = self
                         .cfg
@@ -429,7 +447,8 @@ impl Launcher {
             | Dialog::Picture(_)
             | Dialog::Other(_)
             | Dialog::More(_)
-            | Dialog::DeleteOther(_) => {}
+            | Dialog::DeleteOther(_)
+            | Dialog::ApkRepair(..) => {}
         }
     }
 

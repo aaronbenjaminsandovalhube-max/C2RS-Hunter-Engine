@@ -6,6 +6,7 @@
 //! the game's prices and scores itself, with `c2-mods`).
 
 mod android;
+mod apk_repair;
 mod app;
 mod balance;
 mod benchmark;

@@ -23,6 +23,8 @@ pub enum Intent {
     BaseFolder,
     /// The player's APK, to build the base game from.
     BaseApk,
+    /// The base game folder of the instance Fix missing asked about.
+    RepairFolder(PathBuf),
     /// Folders to pin as entries of a list.
     Pins(Kind),
     /// The folder of the entry with this id.

@@ -13,8 +13,10 @@ use crate::theme;
 use crate::{find_tool, Mode};
 use job_log::{log_panel, log_popout_window};
 
+use crate::jobs::ApkTarget;
 mod android;
 mod animals;
+mod apk_repair;
 mod builds;
 mod console_stale;
 mod dhc_hint;
@@ -431,11 +433,13 @@ impl Launcher {
                         editor.overview_read(area, rgba);
                     }
                 }
-                Ok(crate::jobs::Completion::ApkBase {
-                    out,
-                    apk,
-                    for_recipe,
-                }) => self.apk_base_done(out, &apk, for_recipe),
+                Ok(crate::jobs::Completion::ApkBase { out, apk, target }) => {
+                    self.apk_base_done(out, &apk, target)
+                }
+                Ok(crate::jobs::Completion::ApkRepair(found)) => {
+                    let (recipe, decision) = *found;
+                    self.ui.dialog = Some(home::Dialog::ApkRepair(recipe, decision));
+                }
                 Ok(crate::jobs::Completion::ApkUi { out }) => self.apk_ui_done(out),
                 Ok(crate::jobs::Completion::Pinned(pinned)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
@@ -570,7 +574,7 @@ impl Launcher {
         }
         if let Some(p) = &mut self.ui.recipe_page {
             if ext_is(&first, "apk") && p.is_apk_base() {
-                self.base_from_apk(first, true);
+                self.base_from_apk(first, ApkTarget::Recipe);
                 return;
             }
             if files.iter().all(|f| f.is_dir()) {
@@ -618,7 +622,7 @@ impl Launcher {
             .is_some_and(|x| x.eq_ignore_ascii_case("apk"))
         {
             self.ui.tab = Tab::BaseGame;
-            self.base_from_apk(first, true);
+            self.base_from_apk(first, ApkTarget::Recipe);
             return;
         }
         if self.ui.tab == Tab::BaseGame && describe_game(&first).is_some() {

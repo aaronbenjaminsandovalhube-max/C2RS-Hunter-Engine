@@ -208,6 +208,12 @@ impl Page {
         self.base.as_ref().is_some_and(|b| !b.base.apk.is_empty())
     }
 
+    /// The hash of the APK the base is built from, if it is.
+    pub fn apk_hash(&self) -> Option<&str> {
+        let apk = self.base.as_ref().map(|b| b.base.apk.as_str());
+        apk.filter(|a| !a.is_empty())
+    }
+
     /// Still checking something.
     pub fn working(&self) -> bool {
         self.scanning > 0

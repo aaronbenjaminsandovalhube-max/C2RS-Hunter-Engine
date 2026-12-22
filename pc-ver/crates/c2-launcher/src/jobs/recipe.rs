@@ -92,11 +92,13 @@ impl Check {
                 let Some(first) = first else {
                     return vec![match found() {
                         Some(g) => Msg::Found(g, ok()),
-                        None => Msg::Base(Status::NoGame(
+                        None => Msg::Base(Status::NoGame(if base.base.apk.is_empty() {
                             "no game folder: its base game wasn't found in the mod and add-on \
                              folders; pick it with Edit, Base game"
-                                .into(),
-                        )),
+                                .into()
+                        } else {
+                            crate::source_text::RECIPE_APK_NOT_FOUND.into()
+                        })),
                     }];
                 };
                 // A folder with no game is not another game, and not the
@@ -115,10 +117,7 @@ impl Check {
                         if let Some(g) = found() {
                             return vec![Msg::Found(g, ok())];
                         }
-                        Status::Differs(
-                            "Select or build this recipe's APK base; the current game is different"
-                                .into(),
-                        )
+                        Status::Differs(crate::source_text::RECIPE_APK_OTHER_GAME.into())
                     }
                     Ok(recipe::GameCheck::Differs {
                         missing,

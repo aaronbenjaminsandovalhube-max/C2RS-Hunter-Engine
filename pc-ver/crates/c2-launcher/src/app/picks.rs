@@ -4,6 +4,7 @@
 use eframe::egui;
 
 use super::Launcher;
+use crate::jobs::ApkTarget;
 use crate::pick::Intent;
 use crate::theme;
 
@@ -65,7 +66,12 @@ impl Launcher {
                 }
                 Intent::BaseApk => {
                     if let Some(apk) = first {
-                        self.base_from_apk(apk, true);
+                        self.base_from_apk(apk, ApkTarget::Recipe);
+                    }
+                }
+                Intent::RepairFolder(recipe) => {
+                    if let Some(dir) = first {
+                        self.repair_folder_picked(recipe, dir);
                     }
                 }
                 Intent::Source(t) => {

@@ -494,7 +494,7 @@ impl Launcher {
         match self
             .job
             .start_task("Building the game from your APK", move |job| {
-                crate::jobs::apk_base::build(job, apk, out, false)
+                crate::jobs::apk_base::build(job, apk, out, crate::jobs::ApkTarget::Game)
             }) {
             Ok(()) => self.ui.sources.making = Some(f),
             Err(e) => self.ui.note = Some((e, theme::red())),

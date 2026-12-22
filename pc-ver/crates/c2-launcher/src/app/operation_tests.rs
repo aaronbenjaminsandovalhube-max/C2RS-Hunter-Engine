@@ -53,7 +53,7 @@ fn all_entry_points_keep_the_current_job_and_pending_result() {
         .unwrap();
     app.import_apk("input.apk".into());
     app.import_ice_age("input".into());
-    app.base_from_apk("input.apk".into(), true);
+    app.base_from_apk("input.apk".into(), crate::jobs::ApkTarget::Recipe);
     app.add_addons(vec!["input.zip".into()]);
     app.play();
     app.play_vr();

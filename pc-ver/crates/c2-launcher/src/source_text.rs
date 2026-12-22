@@ -51,6 +51,44 @@ pub const USE_REMEMBERED_APK_HELP: &str = "Uses the Android APK remembered on th
 
 pub const SETTINGS_BUTTON: &str = "Game source folders...";
 
+pub const APK_REPAIR_NEEDED: &str =
+    "An Android APK is needed, but the extracted files were not found. Either set the folder \
+     path manually, or approve a rebuild from the Android APK assigned in Settings.";
+pub const APK_REPAIR_NONE: &str =
+    "Missing APK file. Either remove it from the instance, or update the file path in Settings.";
+pub const APK_REPAIR_DIFFERENT: &str =
+    "The Android APK assigned in Settings is not the version this instance was built from. It \
+     was not used.";
+pub const APK_REBUILD: &str = "Rebuild from APK";
+pub const APK_CHOOSE_FOLDER: &str = "Choose a folder...";
+pub const APK_OPEN_SETTINGS: &str = "Open Settings";
+pub const APK_CANCEL: &str = "Cancel";
+/// Fix missing's line for an APK-built base.
+pub const FIX_APK_GONE: &str = "the files extracted from your Android APK were not found.";
+/// The recipe page: no folder given, and no copy found.
+pub const RECIPE_APK_NOT_FOUND: &str =
+    "no game folder: the files extracted from your Android APK were not found; choose their \
+     folder with Edit, Base game, or run Fix missing";
+/// The recipe page: the game chosen is not the one built from the APK.
+pub const RECIPE_APK_OTHER_GAME: &str =
+    "This game was not built from this instance's Android APK. Choose the folder that was, or \
+     build it from that APK.";
+
+pub fn apk_repair_gone(path: &Path) -> String {
+    format!(
+        "The Android APK assigned in Settings is no longer at its path: {}. Update the file \
+         path in Settings.",
+        path.display()
+    )
+}
+
+pub fn not_a_game_folder(path: &Path) -> String {
+    format!(
+        "{}: no HUNTDAT folder: that isn't a game folder.",
+        path.display()
+    )
+}
+
 pub fn create_button(n: usize) -> String {
     match n {
         0 => "Nothing to create".into(),

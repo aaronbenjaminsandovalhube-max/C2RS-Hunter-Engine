@@ -1,5 +1,6 @@
 //! Game inputs and import completion handling.
 use super::*;
+use crate::jobs::ApkTarget;
 use crate::sources::Title;
 
 impl Launcher {
@@ -57,21 +58,35 @@ impl Launcher {
         }
     }
 
-    pub(super) fn base_from_apk(&mut self, apk: PathBuf, for_recipe: bool) {
+    pub(super) fn base_from_apk(&mut self, apk: PathBuf, target: ApkTarget) {
         if !self.can_start_operation() {
             return;
         }
-        let stem = apk
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "mobile".into());
         let out = crate::config::data_dir()
             .join("apk-base")
-            .join(crate::config::install_name(&stem));
+            .join(apk_folder_name(&apk));
         if let Err(e) = self
             .job
             .start_task("Building the game from your APK", move |job| {
-                crate::jobs::apk_base::build(job, apk, out, for_recipe)
+                crate::jobs::apk_base::build(job, apk, out, target)
+            })
+        {
+            self.ui.note = Some((e, theme::red()));
+        }
+    }
+
+    /// Builds `apk` again for the instance `recipe`, approved by the player.
+    pub(super) fn rebuild_from_apk(&mut self, apk: PathBuf, recipe: PathBuf) {
+        if !self.can_start_operation() {
+            return;
+        }
+        let original = self.cfg.remembered(&recipe).and_then(|u| u.game.clone());
+        let apk_base = crate::config::data_dir().join("apk-base");
+        let name = apk_folder_name(&apk);
+        if let Err(e) = self
+            .job
+            .start_task("Building the game from your APK", move |job| {
+                crate::jobs::apk_base::rebuild(job, apk, original, &apk_base, &name, recipe)
             })
         {
             self.ui.note = Some((e, theme::red()));
@@ -87,12 +102,16 @@ impl Launcher {
         }
     }
 
-    pub(super) fn apk_base_done(&mut self, out: PathBuf, apk: &Path, for_recipe: bool) {
+    pub(super) fn apk_base_done(&mut self, out: PathBuf, apk: &Path, target: ApkTarget) {
         // The first-run screen has remembered its APKs already.
         if self.sources_apk_built(&out) {
             return;
         }
         self.record_apk(apk, &out);
+        let for_recipe = match target {
+            ApkTarget::Repair(recipe) => return self.use_repaired_game(recipe, out),
+            target => target == ApkTarget::Recipe,
+        };
         if let Some(e) = self.ui.recipe_edit.as_mut().filter(|_| for_recipe) {
             e.set_game(out);
             self.ui.note = Some((
@@ -309,4 +328,13 @@ impl Launcher {
         out.retain(|p| seen.insert(p.clone()));
         out
     }
+}
+
+/// The folder in `apk-base/` a game built from `apk` goes in.
+fn apk_folder_name(apk: &Path) -> String {
+    let stem = apk
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "mobile".into());
+    crate::config::install_name(&stem)
 }

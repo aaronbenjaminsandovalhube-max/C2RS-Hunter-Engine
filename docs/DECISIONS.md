@@ -12249,9 +12249,10 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - **Day cycle.** The look needs what the cascaded shadows and the composite already need, so the parts show together:
   with static time, Overhauled graphics draws the plain picture. The sun and moon glow and the sun through fog, which
   Overhauled graphics turns on by itself (decision 3), are older and still show then, at their plain strength.
-- **Multiplayer.** A session has no day cycle (`step_hunt` clears it), so none of the look shows in one, the other
-  hunters' shading and reflections and the local legs fixes included. It would need a cycle shared by the session.
-  Other hunters' blob shadows cannot show at all: they need the look, and the cascades that come with it replace them.
+- **Multiplayer.** A session has no day cycle (`step_hunt` clears it), so the look's world parts do not show in one.
+  The figures are the exception: `rt::figures_look` gives the other hunters (their shading, blob shadows and
+  place in the water's mirror) and the local legs (placement, winding and culling) to Overhauled graphics alone.
+  In single player the figures are the local legs, which keep the day cycle requirement.
 - **Rename.** The setting "Water reflections" is "Pretty water", saved as `pretty_water`. `modern_reflections` is read
   when the new key is absent. The default (off) is unchanged.
 - **Check.** 72 `area` views (4 original maps, 3 cameras, 6 option sets by day, dusk and night) against the commit

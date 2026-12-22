@@ -455,10 +455,12 @@ impl Scene for HuntView {
         if !self.settings_open() {
             self.look_view(gpu);
             #[cfg(feature = "multiplayer")]
+            let figures = self.figures_look();
+            #[cfg(feature = "multiplayer")]
             if let Some((obs, f)) = self.observer.as_ref().zip(self.mp_figures.as_mut()) {
                 f.set_view(
                     crate::net::hunter_figures::figure_range(self.view.radius),
-                    self.view.look().on,
+                    figures,
                 );
                 let refs = obs
                     .hunter()

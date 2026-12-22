@@ -371,7 +371,7 @@ impl HunterFigures {
     }
 
     /// Follows the view: how far figures are drawn (see [`figure_range`]),
-    /// and whether they take Overhauled graphics' look (`rt::Look::on`).
+    /// and whether they take Overhauled graphics' look (`rt::figures_look`).
     pub fn set_view(&mut self, range: f32, overhauled: bool) {
         self.range = range;
         self.overhauled = overhauled;

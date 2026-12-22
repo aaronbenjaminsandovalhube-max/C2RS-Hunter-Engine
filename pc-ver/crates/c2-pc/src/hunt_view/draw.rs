@@ -241,6 +241,13 @@ impl HuntView {
         self.setup.pc.hide_hud != 0
     }
 
+    /// Whether the figures (other hunters and the local legs) take Overhauled
+    /// graphics' look this frame (`rt::figures_look`).
+    #[cfg(feature = "multiplayer")]
+    pub(super) fn figures_look(&self) -> bool {
+        crate::rt::figures_look(self.observer.is_some(), self.view.rt_sky, self.view.look())
+    }
+
     /// Water reflections: the area and the animals mirrored in the water,
     /// before the frame (`AreaView::draw_reflection`). Not the hunter's own
     /// things: effects, rounds, gauges and the weapon in hand.
@@ -248,12 +255,12 @@ impl HuntView {
         if self.blacked_out() || self.hunt.player.underwater {
             return;
         }
+        // Other hunters are mirrored with Overhauled graphics' figure look only.
+        #[cfg(feature = "multiplayer")]
+        let overhauled = self.figures_look();
         let (dinos, hunt, tints) = (&mut self.dinos, &self.hunt, &self.look.tints);
         #[cfg(feature = "multiplayer")]
         let (observer, mp_figures) = (self.observer.as_ref(), &mut self.mp_figures);
-        // Other hunters are mirrored with Overhauled graphics' look only.
-        #[cfg(feature = "multiplayer")]
-        let overhauled = self.view.look().on;
         #[cfg(feature = "multiplayer")]
         let sun_pos = self.view.sun_pos();
         let eye = self.view.cam.pos.to_array();
@@ -358,6 +365,8 @@ impl HuntView {
         let light = self.view.area().weapon_light(p.x, p.z);
         #[cfg(feature = "multiplayer")]
         let sun_pos = self.view.sun_pos();
+        #[cfg(feature = "multiplayer")]
+        let figures = self.figures_look();
         let (dinos, weapons, hunt, effects) = (
             &mut self.dinos,
             &mut self.weapons,
@@ -368,7 +377,7 @@ impl HuntView {
         if let Some(f) = self.mp_figures.as_mut() {
             f.set_view(
                 crate::net::hunter_figures::figure_range(self.view.radius),
-                self.view.look().on,
+                figures,
             );
         }
         #[cfg(feature = "multiplayer")]
@@ -408,10 +417,11 @@ impl HuntView {
             self.view.rt_shadows_active(),
         );
         // The player's own legs, looking down on foot in both single player
-        // (with Overhauled graphics' look) and multiplayer (when built with the
-        // `multiplayer` feature that provides the rig).
+        // (with Overhauled graphics' look) and multiplayer (with Overhauled
+        // graphics, `figures_look`; built with the `multiplayer` feature that
+        // provides the rig).
         #[cfg(feature = "multiplayer")]
-        let legs_shown = (self.observer.is_some() || self.view.look().on)
+        let legs_shown = figures
             && first_person
             && hunt.death.is_none()
             && !hunt.bin_mode

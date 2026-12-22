@@ -153,6 +153,20 @@ impl Look {
     }
 }
 
+/// Whether the figures take Overhauled graphics' shading and placement: the
+/// other hunters of a session and their mirror, and the local legs. A session
+/// has no day cycle, so there they follow the setting (`active`) alone. In
+/// single player the figures are the local legs, which need the day cycle as
+/// the look does.
+#[cfg(feature = "multiplayer")]
+pub fn figures_look(multiplayer: bool, active: bool, look: Look) -> bool {
+    if multiplayer {
+        active
+    } else {
+        look.on
+    }
+}
+
 /// Whether the menus hide the rows RT MODE covers (3D shadows, Sun and moon glow, Sun
 /// through fog): the setting is on and the platform runs it. The backend is
 /// not known to a menu, so on GL the rows are hidden although RT MODE is
@@ -176,6 +190,18 @@ mod tests {
             assert!(look.on);
             assert_eq!(look.water, pretty_water);
         }
+    }
+
+    #[cfg(feature = "multiplayer")]
+    #[test]
+    fn the_figures_follow_the_setting_in_multiplayer_and_the_look_in_single_player() {
+        let look = Look::new(true, true, false);
+        let still = Look::new(true, false, false);
+        assert!(figures_look(true, true, still));
+        assert!(!figures_look(true, false, look));
+        assert!(figures_look(false, true, look));
+        assert!(!figures_look(false, true, still));
+        assert!(!figures_look(false, false, Look::new(false, true, true)));
     }
 
     #[test]

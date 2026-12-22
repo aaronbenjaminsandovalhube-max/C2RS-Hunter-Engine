@@ -289,7 +289,8 @@ impl Extras {
         area_rules_ui(ui, w, &s.area.clone());
         ui.add_space(4.0);
         list_ui(ui, s, w);
-        let allowed = c2_mods::map_group::animals_on(&groups, &s.area, &animals);
+        let allowed =
+            c2_mods::map_group::animals_on(&groups, &self.built.as_game(), &s.area, &animals);
         selected_ui(ui, s, w, &allowed);
         let elsewhere = w
             .zones

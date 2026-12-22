@@ -327,8 +327,12 @@ impl Editor {
         }
     }
 
-    pub(crate) fn values_read(&mut self, values: c2_mods::balance::Balance) {
-        self.extras.values_read(values);
+    pub(crate) fn values_read(
+        &mut self,
+        values: c2_mods::balance::Balance,
+        game: c2_mods::map_group::BuiltGame,
+    ) {
+        self.extras.values_read(values, game);
     }
 
     #[cfg(feature = "hands-editor")]

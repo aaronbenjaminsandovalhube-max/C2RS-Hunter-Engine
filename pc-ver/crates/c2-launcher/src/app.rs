@@ -418,9 +418,10 @@ impl Launcher {
                         editor.base_matched(game, id);
                     }
                 }
-                Ok(crate::jobs::Completion::RecipeBalance(values)) => {
+                Ok(crate::jobs::Completion::RecipeBalance(read)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
-                        editor.values_read(*values);
+                        let (values, game) = *read;
+                        editor.values_read(values, game);
                     }
                 }
                 #[cfg(feature = "hands-editor")]

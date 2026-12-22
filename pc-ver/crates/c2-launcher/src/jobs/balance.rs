@@ -1,7 +1,9 @@
 //! Read the selected game through the shared launcher worker.
 use std::path::PathBuf;
 
+use c2_mods::map_group::BuiltGame;
 use c2_mods::standalone::{Ambients, Skip};
+use c2_mods::variants::Resident;
 
 /// The game over `bases` with `mods`; `skip`: the base game's own parts
 /// left out.
@@ -41,13 +43,19 @@ pub(crate) struct Instance {
     pub scratch: PathBuf,
 }
 
-/// The instance's game: its standalones combined (as Play does, with
-/// their parts left out), the add-ons over that, the base's own parts left
-/// out.
+/// An instance's game: its standalones combined (as Play does, with their
+/// parts left out), the add-ons over that, the base's own parts left out.
+struct Built {
+    vfs: c2_vfs::Vfs,
+    /// The base and each combined standalone's parts, for map groups naming
+    /// a `game` (empty: no standalones).
+    residents: Vec<Resident>,
+}
+
 /// The last game built and the instance it was built for. Opening the map
 /// editor reads the values and the picture of one instance; a standalone
 /// build rewrites gigabytes, so it is done once.
-static LAST: std::sync::Mutex<Option<(Instance, std::sync::Arc<c2_vfs::Vfs>)>> =
+static LAST: std::sync::Mutex<Option<(Instance, std::sync::Arc<Built>)>> =
     std::sync::Mutex::new(None);
 
 /// Drops the built game, so the next read builds it again (the add-ons'
@@ -56,23 +64,26 @@ pub(crate) fn forget_game() {
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-fn game(i: Instance) -> Result<std::sync::Arc<c2_vfs::Vfs>, String> {
+fn game(i: Instance) -> Result<std::sync::Arc<Built>, String> {
     use std::sync::Arc;
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((of, vfs)) = &*last {
+    if let Some((of, built)) = &*last {
         if *of == i {
-            return Ok(vfs.clone());
+            return Ok(built.clone());
         }
     }
     *last = None;
-    let vfs = Arc::new(build_game(i.clone())?);
-    *last = Some((i, vfs.clone()));
-    Ok(vfs)
+    let built = Arc::new(build_game(i.clone())?);
+    *last = Some((i, built.clone()));
+    Ok(built)
 }
 
-fn build_game(i: Instance) -> Result<c2_vfs::Vfs, String> {
+fn build_game(i: Instance) -> Result<Built, String> {
     if i.standalones.is_empty() {
-        return plain(&i.bases, &i.mods, &i.base_skip);
+        return Ok(Built {
+            vfs: plain(&i.bases, &i.mods, &i.base_skip)?,
+            residents: Vec::new(),
+        });
     }
     use c2_mods::standalone::{add_ons, build, Options};
     let (games, skip): (Vec<PathBuf>, Vec<Skip>) = i.standalones.into_iter().unzip();
@@ -88,20 +99,30 @@ fn build_game(i: Instance) -> Result<c2_vfs::Vfs, String> {
     let built = build(&i.bases, &games, &i.scratch, &o).map_err(|e| e.to_string())?;
     let mut pack = add_ons(&i.scratch, &i.mods, &built, &o).map_err(|e| e.to_string())?;
     c2_mods::standalone::leave_out::push(&mut pack.vfs, &i.base_skip).map_err(|e| e.to_string())?;
-    Ok(pack.vfs)
+    Ok(Built {
+        vfs: pack.vfs,
+        residents: built.residents(&i.standalone_ids),
+    })
 }
 
-/// The instance's values (areas, animals and weapons with their prices).
+/// The instance's values (areas, animals and weapons with their prices), and
+/// what the map groups are resolved against.
 pub(crate) fn read_instance(i: Instance) -> Result<super::Completion, String> {
-    let values = c2_mods::balance::read(&*game(i)?).map_err(|e| e.to_string())?;
-    Ok(super::Completion::RecipeBalance(Box::new(values)))
+    let built = game(i)?;
+    let values = c2_mods::balance::read(&built.vfs).map_err(|e| e.to_string())?;
+    let game = BuiltGame {
+        maps: c2_mods::balance::area_maps(&built.vfs).map_err(|e| e.to_string())?,
+        menu_animals: values.animals.iter().map(|a| a.name.clone()).collect(),
+        residents: built.residents.clone(),
+    };
+    Ok(super::Completion::RecipeBalance(Box::new((values, game))))
 }
 
 /// The instance's weapons for the hands editor, in menu order, each with
 /// its model file's hash and the game's own hand rules for it.
 #[cfg(feature = "hands-editor")]
 pub(crate) fn read_hands_weapons(i: Instance) -> Result<super::Completion, String> {
-    let list = c2_mods::hands_list::read(&*game(i)?).map_err(|e| e.to_string())?;
+    let list = c2_mods::hands_list::read(&game(i)?.vfs).map_err(|e| e.to_string())?;
     Ok(super::Completion::HandsWeapons(list))
 }
 

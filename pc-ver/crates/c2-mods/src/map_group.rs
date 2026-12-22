@@ -65,6 +65,25 @@ pub struct Game<'a> {
     pub residents: &'a [Resident],
 }
 
+/// [`Game`] kept by itself: what the recipe editors hold of a built game,
+/// so they resolve the groups as the build does.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BuiltGame {
+    pub maps: Vec<(String, String)>,
+    pub menu_animals: Vec<String>,
+    pub residents: Vec<Resident>,
+}
+
+impl BuiltGame {
+    pub fn as_game(&self) -> Game<'_> {
+        Game {
+            maps: &self.maps,
+            menu_animals: &self.menu_animals,
+            residents: &self.residents,
+        }
+    }
+}
+
 fn same(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
@@ -86,13 +105,17 @@ struct Resolved {
     weapons: Vec<String>,
 }
 
-fn resolve(groups: &[MapGroup], g: &Game) -> Vec<Resolved> {
-    let stem = |name: &str| {
-        g.maps
+impl Game<'_> {
+    /// The map name of the area called `name` (its area or map name).
+    fn stem(&self, name: &str) -> Option<&str> {
+        self.maps
             .iter()
             .find(|(n, m)| same(n, name) || same(m, name))
-            .map(|(_, m)| m.clone())
-    };
+            .map(|(_, m)| m.as_str())
+    }
+}
+
+fn resolve(groups: &[MapGroup], g: &Game) -> Vec<Resolved> {
     let mut out: Vec<Resolved> = Vec::new();
     for group in groups.iter().filter(|x| !x.name.trim().is_empty()) {
         let mut r = Resolved {
@@ -106,7 +129,10 @@ fn resolve(groups: &[MapGroup], g: &Game) -> Vec<Resolved> {
         let from_game = game
             .into_iter()
             .flat_map(|x| x.areas.iter().map(|(_, m)| m.clone()));
-        let listed = group.maps.iter().filter_map(|m| stem(m));
+        let listed = group
+            .maps
+            .iter()
+            .filter_map(|m| g.stem(m).map(String::from));
         let taken =
             |m: &str, out: &[Resolved]| out.iter().any(|o| o.maps.iter().any(|x| same(x, m)));
         for m in from_game.chain(listed) {
@@ -175,33 +201,24 @@ pub fn apply(groups: &[MapGroup], g: &Game, file: &mut fmt::Dhc) {
     }
 }
 
-/// The animals of `all` that the groups leave on `area`: every one but those
-/// exclusive to a group whose maps do not include it. The editors use this
-/// to offer only what can appear on a map, so a zone's or mission's list
-/// never contradicts the recipe's World rules. Only what the recipe lists is
-/// known here (`maps` and `animals`); a group's `game` and `game_animals`
-/// are resolved against the built game and are not applied.
-pub fn animals_on(groups: &[MapGroup], area: &str, all: &[String]) -> Vec<String> {
-    let mut claimed: Vec<(&str, usize)> = Vec::new();
-    for (i, g) in groups.iter().enumerate() {
-        for a in &g.animals {
-            if !claimed.iter().any(|(x, _)| same(x, a)) {
-                claimed.push((a.as_str(), i));
-            }
+/// The animals of `all` that the groups leave on `area` (an area or map
+/// name): every one but those exclusive to a group whose maps do not include
+/// it. The editors use this to offer only what can appear on a map, so a
+/// zone's or mission's list never contradicts the recipe's World rules. The
+/// groups are resolved against `g` as [`apply`] does, `game` and
+/// `game_animals` included.
+pub fn animals_on(groups: &[MapGroup], g: &Game, area: &str, all: &[String]) -> Vec<String> {
+    let stem = g.stem(area);
+    let mut here = fmt::Island::default();
+    for r in resolve(groups, g) {
+        let inside = stem.is_some_and(|m| r.maps.iter().any(|x| same(x, m)));
+        if !r.maps.is_empty() && !inside {
+            here.hidden_animals.extend(r.animals);
         }
     }
-    all.iter()
-        .filter(|a| {
-            let Some((_, i)) = claimed.iter().find(|(x, _)| same(x, a)) else {
-                return true;
-            };
-            let g = &groups[*i];
-            // A group without a name or maps hides nothing, as in `apply`.
-            g.name.trim().is_empty()
-                || g.maps.iter().all(|m| m.trim().is_empty())
-                || g.maps.iter().any(|m| same(m, area))
-        })
-        .cloned()
+    (0..all.len())
+        .filter(|&i| !here.hides_animal_at(all, i))
+        .map(|i| all[i].clone())
         .collect()
 }
 
@@ -305,9 +322,51 @@ mod tests {
             },
         ];
         let all = s(&["Rex", "Deer", "Rapt"]);
-        assert_eq!(animals_on(&groups, " ravan", &all), all);
-        assert_eq!(animals_on(&groups, "Vengar", &all), s(&["Deer", "Rapt"]));
-        assert_eq!(animals_on(&[], "Vengar", &all), all);
+        let maps = maps();
+        let g = Game {
+            maps: &maps,
+            menu_animals: &all,
+            residents: &[],
+        };
+        assert_eq!(animals_on(&groups, &g, " ravan", &all), all);
+        assert_eq!(animals_on(&groups, &g, "area2", &all), all);
+        assert_eq!(animals_on(&groups, &g, "Hunt", &all), s(&["Deer", "Rapt"]));
+        assert_eq!(
+            animals_on(&groups, &g, "Not in this game", &all),
+            s(&["Deer", "Rapt"])
+        );
+        assert_eq!(animals_on(&[], &g, "Hunt", &all), all);
+    }
+
+    #[test]
+    fn a_games_maps_and_animals_are_offered_as_the_build_allows_them() {
+        let all: Vec<String> = ["Rex (Lost)", "Raptor", "Trike", "Deer"]
+            .map(String::from)
+            .to_vec();
+        let game = BuiltGame {
+            maps: maps(),
+            menu_animals: all.clone(),
+            residents: residents(),
+        };
+        let g = game.as_game();
+        let on = |area: &str| animals_on(&groups(), &g, area, &all);
+        // Lost A and Lost B join by `game`; its animals by `game_animals`.
+        for area in ["Ravan", "Lost A", "Lost B"] {
+            assert_eq!(on(area), all, "{area}");
+        }
+        for area in ["Hunt", "Isle"] {
+            assert_eq!(on(area), ["Trike", "Deer"], "{area}");
+        }
+        // The editors and the built rules agree on every map.
+        let mut f = fmt::Dhc::default();
+        apply(&groups(), &g, &mut f);
+        for (area, stem) in &game.maps {
+            let built: Vec<String> = (0..all.len())
+                .filter(|&i| f.island(stem).is_none_or(|x| x.allows_animal_at(&all, i)))
+                .map(|i| all[i].clone())
+                .collect();
+            assert_eq!(on(area), built, "{area}");
+        }
     }
 
     fn groups() -> Vec<MapGroup> {

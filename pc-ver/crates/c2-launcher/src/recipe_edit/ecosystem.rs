@@ -491,7 +491,12 @@ impl Extras {
                 .id_salt(("eco-zone", k))
                 .show(ui, |ui| {
                     // Only what the zone's map allows (the Worlds' exclusives).
-                    let here = c2_mods::map_group::animals_on(&groups, &area, &animals);
+                    let here = c2_mods::map_group::animals_on(
+                        &groups,
+                        &self.built.as_game(),
+                        &area,
+                        &animals,
+                    );
                     zone_ui(ui, k, &mut rule, tagged, &here);
                     if let Some(i) = e.zones.iter().position(|z| same(&z.zone, &id)) {
                         let prefix = format!("settings.world.ecosystem.zones[{i}]");

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use c2_mods::balance::Balance;
+use c2_mods::map_group::BuiltGame;
 use c2_mods::recipe::{Recipe, RecipeMod};
 use c2_mods::standalone::Parts;
 use eframe::egui::{self, RichText};
@@ -25,6 +26,8 @@ pub(super) struct Extras {
     balance: crate::balance::Editor,
     /// The instance's own values, and the game they were read for.
     values: Option<Balance>,
+    /// What the recipe's Worlds are resolved against, read with `values`.
+    pub(super) built: BuiltGame,
     read_for: Option<Instance>,
     reading: bool,
     error: Option<String>,
@@ -243,8 +246,9 @@ impl Extras {
         names
     }
 
-    pub(super) fn values_read(&mut self, values: Balance) {
+    pub(super) fn values_read(&mut self, values: Balance, built: BuiltGame) {
         self.values = Some(values);
+        self.built = built;
         self.reading = false;
         self.error = None;
     }

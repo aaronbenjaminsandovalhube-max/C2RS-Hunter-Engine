@@ -15,7 +15,7 @@ use c2_formats::mission as fmt;
 use c2_formats::rules::TIMES;
 use c2_formats::world::valid_id;
 use c2_mods::dhc::EQUIPMENT;
-use c2_mods::map_group::{animals_on, MapGroup};
+use c2_mods::map_group::{animals_on, BuiltGame, MapGroup};
 use c2_mods::mission::{Kill, Mission};
 use c2_mods::recipe::Recipe;
 use c2_mods::validate::Names;
@@ -200,12 +200,21 @@ pub(super) struct Offer<'a> {
     pub(super) extractions: &'a [Marker],
     /// The recipe's Worlds: they decide which animals a map allows.
     pub(super) groups: &'a [MapGroup],
+    /// The built game the Worlds are resolved against.
+    pub(super) game: &'a BuiltGame,
+}
+
+impl Offer<'_> {
+    /// The animals the Worlds leave on `area`.
+    pub(super) fn animals_on(&self, area: &str) -> Vec<String> {
+        animals_on(self.groups, &self.game.as_game(), area, &self.names.animals)
+    }
 }
 
 fn mission_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, o: &Offer) {
     // Only what the mission's area allows: an exclusive animal of another
     // World never appears here, so the mission must not ask for it.
-    let animals_here = animals_on(o.groups, &m.area, &o.names.animals);
+    let animals_here = o.animals_on(&m.area);
     let equipment: Vec<String> = EQUIPMENT.iter().map(|e| e.to_string()).collect();
     egui::Grid::new(("mission-grid", k))
         .num_columns(2)
@@ -415,8 +424,10 @@ impl Extras {
             .map(|d| d.map_groups.clone())
             .unwrap_or_default();
         let inst = instance(r, game, folders).0;
+        let built = self.built.clone();
         let offer = Offer {
             groups: &groups,
+            game: &built,
             names: &names,
             ids: &ids,
             spawns: &spawns,
@@ -582,6 +593,7 @@ mod tests {
             spawns: &w.spawns.clone(),
             extractions: &w.extractions.clone(),
             groups: &[],
+            game: &BuiltGame::default(),
         };
         let ctx = egui::Context::default();
         let before = w.missions.clone();

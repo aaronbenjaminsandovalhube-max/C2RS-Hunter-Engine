@@ -11,7 +11,6 @@ use c2_formats::mission as fmt;
 use c2_formats::rules::TIMES;
 use c2_formats::world::valid_id;
 use c2_mods::dhc::EQUIPMENT;
-use c2_mods::map_group::animals_on;
 use c2_mods::mission::{Kill, Mission};
 use c2_mods::validate::Names;
 use c2_mods::world::World;
@@ -175,7 +174,7 @@ fn picks(
 }
 
 fn editor(ui: &mut egui::Ui, k: usize, m: &mut Mission, o: &Offer) {
-    let animals_here = animals_on(o.groups, &m.area, &o.names.animals);
+    let animals_here = o.animals_on(&m.area);
     let equipment: Vec<String> = EQUIPMENT.iter().map(|e| e.to_string()).collect();
     ui.label(RichText::new("Id").color(theme::text()));
     phone_size(ui, |ui| {
@@ -565,6 +564,7 @@ mod tests {
             spawns: &[],
             extractions: &[],
             groups: &[],
+            game: &c2_mods::map_group::BuiltGame::default(),
         };
         let ctx = egui::Context::default();
         let before = w.missions.clone();

@@ -38,8 +38,9 @@ pub(crate) enum Completion {
     },
     /// Add-ons imported from an APK.
     ApkImported(Box<imports::ApkImport>),
-    /// The recipe editor's instance values (`balance::read_instance`).
-    RecipeBalance(Box<c2_mods::balance::Balance>),
+    /// The recipe editor's instance values and built game
+    /// (`balance::read_instance`).
+    RecipeBalance(Box<(c2_mods::balance::Balance, c2_mods::map_group::BuiltGame)>),
     /// The hands editor's weapons (`balance::read_hands_weapons`).
     #[cfg(feature = "hands-editor")]
     HandsWeapons(Vec<c2_mods::hands_list::HandsWeapon>),

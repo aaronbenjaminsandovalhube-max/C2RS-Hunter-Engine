@@ -107,9 +107,16 @@ added. Existing input must keep producing the same bytes, so a failure means van
 
 HD skins (HDTEX) are covered by: `c2-formats` `hd_skin` and `gltf::tests` (buckets, resampling, UVs, the unchanged
 car); `c2-core` `model::hd` (`from_mesh_hd`, `plan_texture_sides`: dimension, layer and memory limits and the
-downscale fallback); `c2-pc` `render::skins` and `render_skin_tests` (models of three sizes drawn in one frame; the
-last two need a wgpu adapter and are `#[ignore]`: `cargo test -p c2-pc --lib skin -- --include-ignored`); `c2-cook`
-`a_large_model_skin_cooks_to_each_profiles_size`.
+downscale fallback); `c2-pc` `model_file` and `net::hunter_figures` (a `.glb` read with its skin, 256 models prepared
+as before), `render::skins`; `c2-cook` `a_large_model_skin_cooks_to_each_profiles_size`. These need a wgpu adapter and
+are `#[ignore]` (`cargo test -p c2-pc --lib -- --include-ignored skin`):
+
+- `render_skin_tests`: three sizes in one frame, plainly, outlined and with RT MODE at each tier; a 256 model
+  unchanged by an HD skin beside it.
+- `render_skin_load_tests`: a generated `.glb` named in `_RES.TXT`, through the hunt's loader and renderer, with RT
+  MODE off and at each tier: bucket, layer and UV orientation.
+- `render_shadow_map_tests` `hd_skin_cutouts_cast_shadows_by_their_own_texture`: cutout faces of each size in the
+  shadow maps.
 
 ```
 cd pc-ver

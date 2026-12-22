@@ -12246,6 +12246,10 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   (`dinos::load_species`, `load_ship`), the hunter figures and first-person legs (`net::hunter_figures`, which pose
   the mesh by their own rig) and the viewer (`c2-pc model FILE.glb`), on the PC and Android. A glTF metre is 64 model
   units (128 world units, as in `c2_core::frame`), and glTF's front (+z) is a character's front.
+- **Why 128 and not 64.** The original's kill range counts 64 world units as a metre (`Game.cpp`, `range`), but its
+  bodies are built at about 128: the T-Rex model is 1,557 units long for a `_RES.TXT` length of 12 m (130 a metre),
+  the Velociraptor 505 for 4 m (126), and the hunter stands 248 tall. A model follows the bodies. A render test
+  (`render_skin_load_tests.rs`) measures a box of known size in pixels, with RT MODE off and on.
 - **What does not.** A `.CAR` has no place for an HD skin, and a glTF model has no animations yet: a character
   other than a hunter figure stands in its rest pose, without its `_RES.TXT` scale. The view weapons, rounds in
   flight, muzzle flash and held weapons are placed by their animations, so they read `.CAR` only. The menus' previews,

@@ -75,7 +75,10 @@ impl Menu {
                 .collect()
         });
         let inst = crate::instance_rules::get();
-        let plan = setup.plan(i, &rules, &inst, self.save.options.dens, ambients);
+        // The hunt's seed is drawn when it loads: what fits does not depend
+        // on it, the counts here are for the skins in file order.
+        let dens = self.save.options.dens;
+        let plan = setup.plan(i, &rules, &inst, dens, ambients, None);
         // The pick to drop, as the menu lists it.
         let drop = plan.drop.and_then(|c| {
             self.dinos.iter().position(|d| match d.0 {

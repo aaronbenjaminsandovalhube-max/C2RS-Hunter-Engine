@@ -33,6 +33,7 @@ mod settings;
 mod shadow;
 mod shot;
 mod skin_cost;
+mod skin_order;
 mod sound;
 mod stands;
 mod ui;

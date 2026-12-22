@@ -79,6 +79,9 @@ pub struct Herd {
     /// adds none beyond it, at placement or later. `None` (the PC): the
     /// populations the game's own rules give.
     pub caps: Option<Vec<Option<usize>>>,
+    /// Types whose [`Herd::caps`] are one limit between them (a console's
+    /// memory plan: the loaded skins of one pick).
+    pub cap_pools: Vec<Vec<usize>>,
     /// The species registry's skin stream (`variants::SKIN_STREAM`): skin
     /// draws of registry groups, apart from the main sequence so placement
     /// is the same with or without them. Set from the hunt's seed.
@@ -111,6 +114,26 @@ impl Herd {
         self.eco
             .as_ref()
             .is_none_or(|e| e.spot_ok(ctype, p[0], p[2], &self.chars, None, rng))
+    }
+
+    /// Whether [`Herd::caps`] allow no more of `ctype`: its own, or with
+    /// the others of its [`Herd::cap_pools`] pool.
+    pub(crate) fn at_cap(&self, ctype: usize) -> bool {
+        let Some(caps) = &self.caps else {
+            return false;
+        };
+        let pool = self.cap_pools.iter().find(|p| p.contains(&ctype));
+        let pool = pool.map_or(core::slice::from_ref(&ctype), Vec::as_slice);
+        let max = pool.iter().try_fold(0usize, |n, &c| {
+            caps.get(c).copied().flatten().map(|m| n.saturating_add(m))
+        });
+        max.is_some_and(|max| {
+            self.chars
+                .iter()
+                .filter(|c| pool.contains(&c.ctype))
+                .count()
+                >= max
+        })
     }
 
     /// Whether the ecosystem's caps leave room for one more of `ctype`.

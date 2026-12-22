@@ -106,11 +106,7 @@ impl Herd {
             return false;
         }
         // A console's memory plan allows no more of this species.
-        let cap = self
-            .caps
-            .as_ref()
-            .and_then(|c| c.get(ctype).copied().flatten());
-        if cap.is_some_and(|max| self.chars.iter().filter(|c| c.ctype == ctype).count() >= max) {
+        if self.at_cap(ctype) {
             return false;
         }
         if !self.eco_room(ctype) {
@@ -462,11 +458,23 @@ impl Herd {
         // Packs whose leader isn't loaded (the 3DS loads only the picked
         // animals) can't spawn; leaving them out gives their share to the
         // others. With everything loaded, as on PC, nothing changes.
-        let loaded = |ct: usize| {
+        // A skin group's owner also counts when only other skins of it are
+        // loaded: its spawns draw them.
+        let model = |ct: usize| {
             self.species
                 .get(ct)
                 .is_some_and(|s| !s.ani_time.is_empty() && s.info.ai >= 0)
         };
+        let loaded = |ct: usize| {
+            let skins = self.species.get(ct).and_then(|s| s.variant.as_ref());
+            model(ct) || skins.is_some_and(|v| v.choices.iter().any(|c| c.1 > 0.0 && model(c.0)))
+        };
+        // A pack whose leader isn't loaded is led by its members that are.
+        for p in &mut packs {
+            if p.members.first().is_some_and(|m| !loaded(m.0)) {
+                p.members.retain(|m| loaded(m.0));
+            }
+        }
         for l in &mut links {
             l.retain(|&(p, _)| packs[p].members.first().is_some_and(|m| loaded(m.0)));
         }

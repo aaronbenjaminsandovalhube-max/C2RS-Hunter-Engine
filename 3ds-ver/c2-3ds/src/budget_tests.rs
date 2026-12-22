@@ -5,14 +5,14 @@ use super::*;
 use c2_formats::mee::{Character, SpawnLink, Tables};
 use c2_formats::res_txt::{CharacterDef, ResData};
 
-const HUNTER: usize = 0;
-const BRACH: usize = 6;
-const REX: usize = 7;
-const ALLO: usize = 8;
-const VELO: usize = 9;
-const ROAMER: usize = 10;
-const SHARK: usize = 11;
-const FISH: usize = 12;
+pub(super) const HUNTER: usize = 0;
+pub(super) const BRACH: usize = 6;
+pub(super) const REX: usize = 7;
+pub(super) const ALLO: usize = 8;
+pub(super) const VELO: usize = 9;
+pub(super) const ROAMER: usize = 10;
+pub(super) const SHARK: usize = 11;
+pub(super) const FISH: usize = 12;
 
 /// (key, role, AI, linear, heap, per animal).
 fn cast() -> Vec<(&'static str, Role, i32, usize, usize, usize)> {
@@ -35,7 +35,7 @@ fn cast() -> Vec<(&'static str, Role, i32, usize, usize, usize)> {
 
 /// The rules: the original's, or a dialect's whose tables place the
 /// roaming add-on here.
-fn rules(dialect: bool) -> HuntRules {
+pub(super) fn rules(dialect: bool) -> HuntRules {
     let cast = cast();
     let tables = dialect.then(|| Tables {
         characters: (0..cast.len())
@@ -72,7 +72,7 @@ fn rules(dialect: bool) -> HuntRules {
 
 /// A pack with `linear` and `heap` KiB to spend; `planned`: with the
 /// plan's figures.
-fn pack(linear: usize, heap: usize, planned: bool) -> PackInfo {
+pub(super) fn pack(linear: usize, heap: usize, planned: bool) -> PackInfo {
     let mut t = format!(
         "pack = {}\nlinear_kb = {linear}\nheap_kb = {heap}\ncost.hunt = 1000\n\
          cost.AREA1 = 3000\nheap.AREA1 = 21500\ncost.wpn0 = 300\nheap.wpn0 = 100\n\
@@ -92,7 +92,7 @@ fn pack(linear: usize, heap: usize, planned: bool) -> PackInfo {
 }
 
 /// A hunt for the three big animals with one weapon, ambient animals on.
-fn three_picks() -> Request {
+pub(super) fn three_picks() -> Request {
     Request {
         area: "AREA1".into(),
         hunting: true,
@@ -107,11 +107,11 @@ fn three_picks() -> Request {
 }
 
 /// Linear memory the area, the hunter, the weapon and the calls take.
-const FIXED: usize = 1000 + 3000 + 150 + 300 + 150;
+pub(super) const FIXED: usize = 1000 + 3000 + 150 + 300 + 150;
 /// The three picks' models and one animal of each.
-const FLOOR: usize = 1500 + 1200 + 1000 + 60 + 50 + 50;
+pub(super) const FLOOR: usize = 1500 + 1200 + 1000 + 60 + 50 + 50;
 
-fn count(p: &Plan, c: usize) -> usize {
+pub(super) fn count(p: &Plan, c: usize) -> usize {
     p.huntables.iter().find(|h| h.0 == c).map_or(0, |h| h.1)
 }
 
@@ -248,16 +248,20 @@ fn a_secret_animal_never_costs_a_pick_its_place() {
     assert!(p.fits);
     assert_eq!(p.secrets(), 0);
     assert_eq!(p.huntables, vec![(REX, 1), (ALLO, 1), (VELO, 1)]);
-    // Room for one more model: the first secret comes before the picks'
-    // second animals, the instance's before the map's own.
+    // Room for one more model: the picks' population comes before it.
     let p = plan(
         &pack(FIXED + FLOOR + 700 + 60, 30000, true),
         &rules,
         &secret,
     );
+    assert_eq!(p.secrets(), 0);
+    assert!(count(&p, REX) > 1);
+    // With the picks at their population, the first secret is the
+    // instance's, before the map's own.
+    let aimed = FIXED + FLOOR + 3 * (60 + 50 + 50);
+    let p = plan(&pack(aimed + 700 + 60, 30000, true), &rules, &secret);
     assert_eq!(p.rule_secrets, vec![(SHARK, 1)]);
     assert!(p.native_secrets.is_empty());
-    assert_eq!(count(&p, REX), 1);
     // Plenty: every secret asked for, and the map's own roamer.
     let p = plan(&pack(20000, 30000, true), &rules, &secret);
     assert_eq!(p.rule_secrets, vec![(SHARK, 3)]);

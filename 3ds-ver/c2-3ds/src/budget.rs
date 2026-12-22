@@ -9,15 +9,19 @@
 //! 2. One animal of each pick (a menu slot: of one of its characters,
 //!    when a game gives a slot several). A hunt whose picks don't fit is
 //!    refused ([`Plan::fits`]).
-//! 3. One secret animal (an instance rule's, else an unpicked roamer the
-//!    map's tables place), unless secrets are set to none. It never costs
-//!    a pick its place.
-//! 4. More of each pick, in turn, up to the population the hunt aims for.
-//! 5. The other secret animals.
-//! 6. Ambient animals: the first thing to go when memory is short.
-//! 7. Aquatic animals, the cheapest species first.
-//! 8. What is left loads the picks' other characters (a slot's variants)
-//!    and raises the picks' limits.
+//! 3. More of each pick, in turn, up to the population the hunt aims for.
+//! 4. The picks' other characters (a slot's skins) that the map places.
+//! 5. One secret animal (an instance rule's, else an unpicked roamer the
+//!    map's tables place), unless secrets are set to none.
+//! 6. The other secret animals.
+//! 7. Ambient animals: the first thing to go when memory is short.
+//! 8. Aquatic animals, the cheapest species first.
+//! 9. What is left loads the slots' characters the map does not place and
+//!    raises the picks' limits.
+//!
+//! The hunt's seed chooses which of a slot's characters is the first
+//! (`skin_order`); whether a hunt fits does not depend on it. A slot's
+//! loaded characters share their limits (`Plan::pools`).
 //!
 //! A body shared by variant skins is charged once, each further skin its
 //! own remainder (`skin_cost`).
@@ -32,6 +36,7 @@ use c2_formats::bits::Bits;
 use crate::pack_info::PackInfo;
 use crate::rules::{HuntRules, Role};
 use crate::skin_cost::{added, model_kb};
+use crate::skin_order;
 
 /// Main memory one placed animal takes, KiB: its `Character`, its share of
 /// the herd's lists and the allocator's overhead. Not measured on hardware;
@@ -107,6 +112,9 @@ pub struct Request {
     pub huntable_want: usize,
     /// Whether the area has water an aquatic animal can use.
     pub water: bool,
+    /// The hunt's seed, which chooses each slot's starting skin. `None`
+    /// (the menu, the cooker, missions): file order.
+    pub seed: Option<u32>,
 }
 
 /// What a hunt loads and how many animals it may place.
@@ -126,6 +134,9 @@ pub struct Plan {
     pub ambient_models: Vec<usize>,
     /// The picked species and their limits.
     pub huntables: Vec<(usize, usize)>,
+    /// The picks with several characters loaded, which share their limits
+    /// (`Herd::cap_pools`).
+    pub pools: Vec<Vec<usize>>,
     /// Secret animals: the instance rules' (character, count as planned),
     /// then the map's own (character, limit).
     pub rule_secrets: Vec<(usize, usize)>,
@@ -354,6 +365,14 @@ fn pick_groups(rules: &HuntRules, req: &Request) -> Vec<Vec<usize>> {
     groups
 }
 
+/// One animal of each pick: each group's first character that fits.
+fn first_fits(s: &mut Spend, groups: &[Vec<usize>]) -> Vec<Option<usize>> {
+    groups
+        .iter()
+        .map(|g| g.iter().copied().find(|&c| s.add(c)))
+        .collect()
+}
+
 /// Unpicked roaming add-ons the map's tables place here.
 fn natives(rules: &HuntRules, req: &Request) -> Vec<usize> {
     let Some(t) = &rules.tables else {
@@ -422,7 +441,8 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
     // A pick is a menu slot. A game can give one slot several characters
     // (its skin variants, each a model of its own): one of them is the
     // pick's floor, the others come with what memory is left at the end.
-    let groups = pick_groups(rules, req);
+    let in_file_order = pick_groups(rules, req);
+    let groups = skin_order::starting(rules, &in_file_order, req.seed);
     let mut p = Plan {
         planned: true,
         budget,
@@ -431,7 +451,8 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
     };
     // The picks' floor: one animal of each, or the hunt is refused. Each
     // slot's first character that fits; when that leaves a later pick
-    // without room, each slot's cheapest instead.
+    // without room, each slot's cheapest instead. Decided in file order,
+    // so the menu and every seed agree on what fits.
     let cost = |c: usize| {
         let k = model_kb(info, &rules.keys[c]);
         k.linear + k.heap
@@ -441,12 +462,9 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
         .filter_map(|g| g.iter().copied().min_by_key(|&c| (cost(c), c)))
         .collect();
     let before = s.clone();
-    let mut floor: Vec<Option<usize>> = groups
-        .iter()
-        .map(|g| g.iter().copied().find(|&c| s.add(c)))
-        .collect();
+    let mut floor = first_fits(&mut s, &in_file_order);
     if floor.contains(&None) {
-        s = before;
+        s = before.clone();
         floor = cheapest.iter().map(|&c| s.add(c).then_some(c)).collect();
     }
     if floor.contains(&None) || !s.used.within(budget) {
@@ -481,9 +499,25 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
         }
         return p;
     }
+    // The seed's starting skins, when they all fit.
+    if groups != in_file_order {
+        let mut seeded = before;
+        let first = first_fits(&mut seeded, &groups);
+        if !first.contains(&None) && seeded.used.within(budget) {
+            (s, floor) = (seeded, first);
+        }
+    }
     let picks: Vec<usize> = floor.into_iter().flatten().collect();
     let mut pick_n = vec![1usize; picks.len()];
     p.fits = true;
+    // The picks up to the population the hunt aims for.
+    let each = req.huntable_want.div_ceil(picks.len().max(1)).max(1);
+    let aimed: Vec<(usize, usize)> = picks.iter().map(|&c| (c, each)).collect();
+    s.grow(&aimed, &mut pick_n, usize::MAX);
+    // Their other skins, before any animal the player did not pick.
+    let (skins, elsewhere) = skin_order::others(rules, &groups, &picks);
+    let mut skin_n = vec![0usize; skins.len()];
+    s.grow(&skins, &mut skin_n, usize::MAX);
     // One secret animal: the first that fits.
     let natives = if req.secret_max > 0 {
         natives(rules, req)
@@ -504,10 +538,6 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
     } else if let Some(i) = (0..native.len()).find(|&i| s.add(native[i].0)) {
         native_n[i] = 1;
     }
-    // The picks up to the population the hunt aims for.
-    let each = req.huntable_want.div_ceil(picks.len().max(1)).max(1);
-    let aimed: Vec<(usize, usize)> = picks.iter().map(|&c| (c, each)).collect();
-    s.grow(&aimed, &mut pick_n, usize::MAX);
     // The other secrets: the instance's, then the map's own.
     s.grow(&rule, &mut rule_n, usize::MAX);
     s.grow(&native, &mut native_n, req.secret_max);
@@ -555,18 +585,13 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
     let mut aquatic_n = vec![0usize; aquatic.len()];
     s.grow(&aquatic, &mut aquatic_n, AQUATIC_MAX);
     p.spare = budget.left(s.used);
-    // What is left: the picks' other characters (a slot's variants), one
-    // of each in turn, then every loaded pick's limit as far as it goes.
-    let longest = groups.iter().map(Vec::len).max().unwrap_or(0);
-    let variants: Vec<(usize, usize)> = (0..longest)
-        .flat_map(|k| groups.iter().filter_map(move |g| g.get(k).copied()))
-        .filter(|c| !picks.contains(c))
-        .map(|c| (c, 1))
-        .collect();
-    let mut variant_n = vec![0usize; variants.len()];
-    s.grow(&variants, &mut variant_n, usize::MAX);
+    // What is left: the slots' characters the map does not place, then
+    // every loaded pick's limit as far as it goes.
+    let mut elsewhere_n = vec![0usize; elsewhere.len()];
+    s.grow(&elsewhere, &mut elsewhere_n, usize::MAX);
     let mut free: Vec<(usize, usize)> = picks.iter().map(|&c| (c, usize::MAX)).collect();
-    for (v, &k) in variants.iter().zip(&variant_n) {
+    let others = skins.iter().chain(&elsewhere);
+    for (v, &k) in others.zip(skin_n.iter().chain(&elsewhere_n)) {
         if k > 0 {
             free.push((v.0, usize::MAX));
             pick_n.push(k);
@@ -582,6 +607,7 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
             .collect()
     };
     p.huntables = counted(&free, &pick_n);
+    p.pools = skin_order::pools(&groups, &p.huntables);
     p.rule_secrets = counted(&rule, &rule_n);
     p.native_secrets = counted(&native, &native_n);
     p.aquatic = counted(&aquatic, &aquatic_n);
@@ -717,6 +743,7 @@ fn unplanned(info: &PackInfo, rules: &HuntRules, req: &Request, budget: Kb) -> P
         ambients_max: req.ambient_max,
         ambient_models,
         huntables,
+        pools: Vec::new(),
         rule_secrets,
         native_secrets,
         aquatic: Vec::new(),
@@ -734,3 +761,7 @@ mod tests;
 #[cfg(test)]
 #[path = "hunter_tests.rs"]
 mod hunter_tests;
+
+#[cfg(test)]
+#[path = "skin_order_tests.rs"]
+mod skin_order_tests;

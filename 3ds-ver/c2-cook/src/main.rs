@@ -80,6 +80,10 @@ mod script;
 #[path = "../../c2-3ds/src/skin_cost.rs"]
 #[allow(dead_code)]
 mod skin_cost;
+/// The order a 3DS hunt loads a pick's skins in.
+#[path = "../../c2-3ds/src/skin_order.rs"]
+#[allow(dead_code)]
+mod skin_order;
 /// The 3DS title page's layout, tested here on the host.
 #[cfg(test)]
 #[path = "../../c2-3ds/src/menu/title_layout.rs"]

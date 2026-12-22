@@ -206,6 +206,7 @@ impl Setup {
         inst: &InstRules,
         density: i32,
         ambient_only: Option<Vec<usize>>,
+        seed: Option<u32>,
     ) -> Plan {
         let secrets = self.rule_secrets(rules, inst);
         crate::budget::plan(
@@ -224,6 +225,9 @@ impl Setup {
                 // `PlaceCharacters`: 8 + density / 30 and up to 5 more.
                 huntable_want: usize::try_from(8 + density / 30 + 5).unwrap_or(8),
                 water: info.has_water(&self.area),
+                // A mission names its animals: file order, as the cooker
+                // checked it.
+                seed: seed.filter(|_| self.mission.is_none()),
             },
         )
     }
@@ -400,6 +404,7 @@ fn new_hunt(
     // The memory plan's limits: no more of a species than was planned
     // for, at placement or later.
     herd.caps = plan.caps();
+    herd.cap_pools.clone_from(&plan.pools);
     if trophy {
         herd.place_trophies(area, &room, &mut rng);
     } else if let Some(t) = tables {
@@ -581,7 +586,8 @@ impl Game {
         // aquatic ones as far as memory goes (`budget.rs`).
         let mut inst = load::rules(vfs);
         let hunting = !setup.trophy() && setup.survival.is_none();
-        let plan = setup.plan(&info, &rules, &inst, room.options.dens, ambients);
+        let dens = room.options.dens;
+        let plan = setup.plan(&info, &rules, &inst, dens, ambients, Some(seed));
         let (mut species, cars) = bodies::species(vfs, &rules.res, &info, &rules.keys, &|i| {
             if setup.trophy() {
                 return trophies.contains(&i) || rules.roles.get(i) == Some(&Role::Hunter);

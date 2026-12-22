@@ -1093,3 +1093,70 @@ fn mee_char_cap_clamps_and_stops_placement_exactly() {
     assert_eq!(placed(9999), 1000, "the herd, under the 1014 ceiling");
     assert_eq!(placed(700), 700);
 }
+
+/// A flat map's herd of the hunter, parasaurs and two raptor skins, `loaded`
+/// saying which raptor has a model.
+fn raptor_skins(loaded: [bool; 2]) -> (Herd, c2_formats::mee::Tables) {
+    let mut t = mee_tables();
+    let raptor = t.characters[2].clone();
+    t.characters.push(raptor);
+    let mut herd = Herd {
+        species: vec![
+            species(ai::HUNTER, 2),
+            species(ai::PARA, 8),
+            species(ai::VELO, 8),
+            species(ai::VELO, 8),
+        ],
+        ..Default::default()
+    };
+    for (i, loaded) in loaded.into_iter().enumerate() {
+        if !loaded {
+            herd.species[2 + i].ani_time = Vec::new();
+        }
+    }
+    (herd, t)
+}
+
+fn placed(herd: &mut Herd, t: &c2_formats::mee::Tables) -> [usize; 2] {
+    let hunter = (50.0 * 256.0, 50.0 * 256.0);
+    herd.place_mee(&Area::flat(10), hunter, &mut MsRand::new(7), t, 128);
+    [2, 3].map(|ct| herd.chars.iter().filter(|c| c.ctype == ct).count())
+}
+
+#[test]
+fn a_skin_groups_spawns_draw_a_loaded_skin_without_its_owner() {
+    let (mut herd, t) = raptor_skins([false, true]);
+    for (ct, choices) in [(2, vec![(3, 1.0)]), (3, Vec::new())] {
+        herd.species[ct].variant = Some(variants::Variant {
+            owner: 2,
+            token: ct as _,
+            skin: String::new(),
+            choices,
+            registry: true,
+            own_spawns: false,
+        });
+    }
+    assert_eq!(placed(&mut herd, &t), [0, 6]);
+}
+
+#[test]
+fn a_pack_whose_leader_is_not_loaded_is_led_by_a_loaded_member() {
+    let (mut herd, t) = raptor_skins([false, true]);
+    assert_eq!(placed(&mut herd, &t)[0], 0);
+    assert!(placed(&mut herd, &t)[1] > 0);
+}
+
+#[test]
+fn pooled_caps_are_one_limit_between_their_species() {
+    let (mut herd, t) = raptor_skins([true, true]);
+    let all: usize = placed(&mut herd, &t).iter().sum();
+    assert!(all > 4);
+    herd.caps = Some(vec![None, None, Some(3), Some(1)]);
+    herd.cap_pools = vec![vec![2, 3]];
+    let n = placed(&mut herd, &t);
+    assert_eq!(n[0] + n[1], 4, "{n:?}");
+    // Apart, each keeps to its own.
+    herd.cap_pools.clear();
+    let n = placed(&mut herd, &t);
+    assert!(n[0] <= 3 && n[1] <= 1, "{n:?}");
+}

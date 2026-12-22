@@ -402,11 +402,16 @@ per animal in each hunt. It is not drawn otherwise, and it can still attack.
 - **The memory plan.** From those figures the app plans each hunt
   (`c2-3ds/src/budget.rs`). Memory goes, in order, to: the area, hunter,
   weapons and calls; one animal of each pick (a hunt is refused only when
-  this does not fit); one secret animal; the picks up to the population the
-  density option aims for; the other secret animals; ambient animals;
-  aquatic animals; and what is left raises the picks' limits. So ambient
-  animals are the first to go, and no animal is placed for a model that is
-  not loaded. A pack cooked before these figures (pack 4) loads as before.
+  this does not fit); the picks up to the population the density option aims
+  for; the picks' other skins; one secret animal; the other secret animals;
+  ambient animals; aquatic animals; and what is left raises the picks'
+  limits. So ambient animals are the first to go, and no animal is placed
+  for a model that is not loaded. A pack cooked before these figures (pack 4) loads as before.
+- **Starting skin.** The hunt's seed (the system tick when it starts) chooses
+  which of a pick's skins loads first, so hunts with the same pick differ; the
+  same seed gives the same skins. Whether a hunt fits does not depend on it,
+  and the menu's counts are for file order. Missions, and games without spawn
+  tables, keep file order. The loaded skins share the pick's animal limit.
 - **Weapon models by hunt.** A Modder's Edition game can give a weapon another
   model on some maps, at some times of day or with some animals picked (Fallen
   Kings, Triassic MEE, Dangergrounds). The pack keeps each such model once

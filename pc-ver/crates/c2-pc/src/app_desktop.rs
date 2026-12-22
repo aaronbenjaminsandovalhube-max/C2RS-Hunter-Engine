@@ -266,8 +266,12 @@ impl ApplicationHandler for App {
                 let at = (t.location.x as f32, t.location.y as f32);
                 r.input.touch(t.id, t.phase, at);
             }
-            WindowEvent::Focused(false) if r.input.grabbed => {
-                r.input.grabbed = grab(&r.window, false);
+            WindowEvent::Focused(false) => {
+                // The keys' releases go to another window.
+                r.input.release_all();
+                if r.input.grabbed {
+                    r.input.grabbed = grab(&r.window, false);
+                }
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 r.input.touch_mode = false;

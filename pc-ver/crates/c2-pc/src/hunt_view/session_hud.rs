@@ -2,7 +2,8 @@
 //! (F2), the extraction rule and the results the hunter waits for after
 //! leaving (`multiplayer` feature).
 
-use c2_core::game::Outcome;
+use c2_core::game::{Hunt, Outcome};
+use c2_multiplayer::extraction::ExtractionPoints;
 use c2_multiplayer::feed::{FeedKind, HuntResults, KillFeed, Names, ScoreRow, SessionEvent};
 use winit::keyboard::KeyCode;
 
@@ -45,9 +46,17 @@ pub(super) fn death_step(death_pending: bool, results_in: bool, held: bool) -> D
     }
 }
 
-/// Whether a hunter who has left alive waits for the others' results.
-pub(super) fn holds_for_results(left_alive: bool, results_in: bool, leave: bool) -> bool {
-    left_alive && !results_in && !leave
+/// Whether a hunter who has left alive waits for the others' results. An
+/// observer has none of its own and its session never receives any.
+pub(super) fn holds_for_results(hunt: &Hunt, results_in: bool, leave: bool) -> bool {
+    !hunt.opts.observer && hunt.outcome() == Some(Outcome::Exited) && !results_in && !leave
+}
+
+/// Whether an evacuation starting where the hunter stands is called off:
+/// too far from the map's extraction points. An observer leaves from anywhere.
+pub(super) fn refuses_extraction(hunt: &Hunt, points: &ExtractionPoints) -> bool {
+    let p = &hunt.player;
+    !hunt.opts.observer && !points.allows([p.x, p.y, p.z])
 }
 
 pub(super) const WHITE: [f32; 4] = [0.92, 0.95, 0.9, 1.0];
@@ -201,11 +210,7 @@ impl HuntView {
     /// Whether `check_outcome` holds the end of the hunt back for the results.
     pub(super) fn holds_end_for_results(&self) -> bool {
         self.observer.is_some()
-            && holds_for_results(
-                self.left_alive(),
-                self.mp_hud.results.is_some(),
-                self.mp_hud.leave,
-            )
+            && holds_for_results(&self.hunt, self.mp_hud.results.is_some(), self.mp_hud.leave)
     }
 
     /// An evacuation that starts away from the map's extraction points is
@@ -221,11 +226,11 @@ impl HuntView {
         if std::mem::replace(&mut self.mp_hud.evac_judged, true) {
             return;
         }
-        let p = &self.hunt.player;
-        let here = [p.x, p.y, p.z];
-        if obs.extraction().allows(here) {
+        if !refuses_extraction(&self.hunt, obs.extraction()) {
             return;
         }
+        let p = &self.hunt.player;
+        let here = [p.x, p.y, p.z];
         let cells = obs
             .extraction()
             .nearest(here)
@@ -373,7 +378,12 @@ impl HuntView {
 
 #[cfg(test)]
 mod tests {
-    use super::{death_step, holds_for_results, DeathStep};
+    use c2_core::game::HuntInput;
+    use c2_multiplayer::extraction::ExtractionPoints;
+    use c2_multiplayer::hnet_proto::types::Pos;
+
+    use super::{death_step, holds_for_results, refuses_extraction, DeathStep};
+    use crate::hunt_view::flow::tests::hunt;
 
     #[test]
     fn a_session_death_waits_then_revives_and_never_ends_the_hunt() {
@@ -384,10 +394,39 @@ mod tests {
     }
 
     #[test]
-    fn a_hunter_who_left_waits_until_the_results_or_its_own_leave() {
-        assert!(holds_for_results(true, false, false));
-        assert!(!holds_for_results(true, true, false));
-        assert!(!holds_for_results(true, false, true));
-        assert!(!holds_for_results(false, false, false));
+    fn a_hunter_who_left_waits_for_the_results_and_an_observer_does_not() {
+        for observer in [false, true] {
+            let (area, mut hunt) = hunt();
+            hunt.opts.session = true;
+            hunt.opts.observer = observer;
+            assert!(!holds_for_results(&hunt, false, false), "still hunting");
+            hunt.leave_now();
+            for _ in 0..410 {
+                hunt.tick(&area, &[], &HuntInput::default(), 10, &mut Vec::new());
+            }
+            assert!(hunt.outcome().is_some());
+            assert_eq!(holds_for_results(&hunt, false, false), !observer);
+            assert!(!holds_for_results(&hunt, true, false), "the results are in");
+            assert!(!holds_for_results(&hunt, false, true), "asked to leave");
+        }
+    }
+
+    #[test]
+    fn only_a_hunter_is_kept_from_leaving_away_from_the_extraction_points() {
+        let (_, mut hunt) = hunt();
+        hunt.opts.session = true;
+        let p = &hunt.player;
+        let at = |cells: f32| {
+            let s = c2_core::frame::shared([p.x + cells * c2_core::CELL, p.y, p.z]);
+            ExtractionPoints {
+                points: vec![Pos::from_units(s[0], s[1], s[2])],
+                fixed_exit: true,
+            }
+        };
+        let (near, far) = (at(2.0), at(20.0));
+        assert!(!refuses_extraction(&hunt, &near));
+        assert!(refuses_extraction(&hunt, &far));
+        hunt.opts.observer = true;
+        assert!(!refuses_extraction(&hunt, &far));
     }
 }

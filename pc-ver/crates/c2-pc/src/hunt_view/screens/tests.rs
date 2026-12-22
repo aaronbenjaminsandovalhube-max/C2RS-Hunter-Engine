@@ -480,3 +480,29 @@ fn another_hunts_failed_save_does_not_hold_this_recap_back() {
     assert!(matches!(page, Page::Recap { .. }), "{page:?}");
     assert!(dir.saved() && lock(&dir.1).failing());
 }
+
+/// A key whose release another window got (the app calls `release_all` when
+/// it loses the focus) must not keep the menu from taking answers.
+#[test]
+fn a_key_held_as_the_window_lost_the_focus_does_not_block_the_menu() {
+    let dir = Dir::new("focus-lost");
+    let (_, mut h) = hunt();
+    let mut flow = dhc_flow(&dir);
+    let mut p = Pointer::default();
+    let mut input = key(KeyCode::KeyW);
+    input.mouse_down = true;
+    h.press_escape();
+    flow.after_ticks(&mut h, true, true);
+    let armed = |flow: &Flow| flow.screens.dialog().expect("open").armed();
+    for _ in 0..100 {
+        input.end_frame();
+        frame(&mut flow, &mut p, &mut h, &input);
+    }
+    assert!(!armed(&flow), "a held key keeps it waiting");
+    input.release_all();
+    assert!(!held(&input));
+    frame(&mut flow, &mut p, &mut h, &input);
+    assert!(armed(&flow));
+    frame(&mut flow, &mut p, &mut h, &key(KeyCode::Escape));
+    assert!(flow.screens.dialog().is_none() && !h.show_exit(), "resumed");
+}

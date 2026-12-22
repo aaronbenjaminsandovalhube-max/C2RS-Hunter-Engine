@@ -591,3 +591,33 @@ fn the_options_hexagon_sits_furthest_right() {
         );
     }
 }
+
+/// Online, a hunt left alive is saved first (`bank`) and its end held back
+/// for the results; once the player leaves them the view must close, as it
+/// does in the original look.
+#[cfg(feature = "multiplayer")]
+#[test]
+fn a_session_hunt_already_saved_for_the_results_still_closes_in_both_looks() {
+    for observer in [false, true] {
+        for dhc in [false, true] {
+            let dir = Dir::new("session-leave");
+            let (area, mut hunt) = hunt();
+            hunt.opts.session = true;
+            hunt.opts.observer = observer;
+            let mut flow = Flow::new(dir.books());
+            hunt.leave_now();
+            run(&area, &mut hunt, 4_100);
+            assert_eq!(hunt.outcome(), Some(Outcome::Exited));
+            // What `check_outcome` does while it holds for the results.
+            flow.bank(&mut hunt);
+            assert!(hunt.finished() && dir.saved() && !flow.done);
+            // Enter: the hold is over.
+            assert_eq!(
+                flow.after_ticks(&mut hunt, dhc, true),
+                Some(Step::Over),
+                "observer {observer}, DHC OS {dhc}"
+            );
+            assert!(flow.done);
+        }
+    }
+}

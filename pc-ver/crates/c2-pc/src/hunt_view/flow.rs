@@ -49,6 +49,9 @@ pub(super) struct Flow {
     books: Books,
     /// The hunt is over (saved if left alive).
     pub done: bool,
+    /// The hunt was finished and saved while its end was held back for a
+    /// session's results ([`bank`](Self::bank)): no screen follows it.
+    banked: bool,
     /// This hunt's writes in the queue.
     queued: Vec<u64>,
     /// The DHC OS screens (never opened with DHC OS off).
@@ -62,6 +65,7 @@ impl Flow {
         Flow {
             books,
             done: false,
+            banked: false,
             queued: Vec::new(),
             screens: Self::field_screens(),
             after: None,
@@ -147,6 +151,7 @@ impl Flow {
         if self.done || hunt.outcome().is_none() {
             return;
         }
+        self.banked = true;
         self.finish(hunt, false);
         self.save_quietly();
     }
@@ -155,6 +160,7 @@ impl Flow {
     pub fn next_hunt(&mut self) {
         self.release();
         self.done = false;
+        self.banked = false;
         self.screens = Self::field_screens();
         self.after = None;
     }
@@ -164,6 +170,10 @@ impl Flow {
     fn watch(&mut self, hunt: &mut Hunt, from_menu: bool) -> Option<Step> {
         if self.done {
             return None;
+        }
+        // The screens ignore a hunt already finished, so nothing else ends it.
+        if self.banked {
+            return Some(self.over());
         }
         let due = self.screens.watch(hunt)?;
         let summary = self.finish(hunt, true)?;

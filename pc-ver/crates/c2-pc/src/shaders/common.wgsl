@@ -13,14 +13,16 @@ struct Globals {
     // xyz: camera forward, w: flashlight mode (0 off, 1 broad, 2 narrow).
     torch: vec4<f32>,
     // xyz: what the water over the camera lets through of the ground's colour
-    // (PC option `modern_water_tint`; ones otherwise).
+    // (PC option `modern_water_tint`; ones otherwise), w: Overhauled
+    // graphics' water look on (`pretty_water`).
     water: vec4<f32>,
     // xyz: direction to the sun (world), w: sky glow on (PC option
     // `modern_sky_glow`).
     sun: vec4<f32>,
-    // xyz: direction to the moon.
+    // xyz: direction to the moon, w: Overhauled graphics' look on
+    // (`overhauled`).
     moon: vec4<f32>,
-    // The water's mirror (PC option `modern_reflections`). x: the water
+    // The water's mirror (PC option `pretty_water`). x: the water
     // level mirrored, y: on, zw: one over the frame's size in pixels.
     reflect: vec4<f32>,
     // Script mods' weather (c2-pc look.rs), all zero without one.
@@ -40,6 +42,17 @@ fn look_on() -> bool {
 }
 
 @group(0) @binding(0) var<uniform> g: Globals;
+
+// Overhauled graphics' look (c2-pc rt.rs: `Look`). Off, the shaders give the
+// output they gave without it. Uniform, so derivatives are allowed under it.
+fn overhauled() -> bool {
+    return g.moon.w > 0.5;
+}
+
+// Its water look, which needs the Pretty water setting as well.
+fn pretty_water() -> bool {
+    return g.water.w > 0.5;
+}
 
 // RT MODE's cascaded shadow maps (`render/shadow_map.rs`); strength 0 (the
 // default, and in the shadow passes themselves) leaves the light as it is.
@@ -89,9 +102,13 @@ struct DetailMod {
 
 // Samples the tiled seamless noise texture and uses its screen-space gradient
 // to gently perturb the surface normal toward the sun before `surface_light()`.
-// Note: `textureSample`, `dpdx`, and `dpdy` are called unconditionally so this
-// helper remains valid in WGSL uniform control flow on all backends.
+// Overhauled graphics only; otherwise the colour and light pass unchanged.
+// Note: `textureSample`, `dpdx`, and `dpdy` depend on no per-pixel condition
+// so this helper stays valid in WGSL uniform control flow on all backends.
 fn apply_detail(rgb: vec3<f32>, light: f32, world: vec3<f32>, uv: vec2<f32>, dist: f32) -> DetailMod {
+    if (!overhauled()) {
+        return DetailMod(rgb, light);
+    }
     let d0 = textureSample(detail_tex, detail_samp, uv).r;
     let dx = textureSample(detail_tex, detail_samp, uv + vec2<f32>(DETAIL_TEXEL, 0.0)).r - d0;
     let dy = textureSample(detail_tex, detail_samp, uv + vec2<f32>(0.0, DETAIL_TEXEL)).r - d0;

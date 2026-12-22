@@ -6,6 +6,7 @@
 //! surface seen from under the water (2026-11-15).
 
 use super::*;
+use crate::rt::Look;
 use crate::scene::Scene;
 use c2_core::area::{cell_flags, Area};
 use c2_formats::rsc::Water;
@@ -26,6 +27,7 @@ struct Shallows {
     waves: bool,
     /// What the water over the camera lets through (ones: no depth tint).
     absorb: [f32; 3],
+    look: Look,
 }
 
 impl Scene for Shallows {
@@ -40,7 +42,7 @@ impl Scene for Shallows {
         let eye = Vec3::new(512.5 * 256.0, EYE_Y, 512.5 * 256.0);
         let forward = Vec3::new(0.0, self.pitch.sin(), -self.pitch.cos());
         let view = glam::camera::rh::view::look_at_mat4(eye, eye + forward, Vec3::Y);
-        let frustum = write_globals(gpu, &self.globals, view, eye, self.absorb);
+        let frustum = write_globals(gpu, &self.globals, view, eye, self.absorb, self.look);
         self.terrain
             .set_window(gpu, (512, 512), 48, false, 2, 0, self.waves, &frustum);
         self.terrain.draw_ground(pass, &self.globals);
@@ -51,7 +53,14 @@ impl Scene for Shallows {
 }
 
 /// Unfogged full daylight from `eye` with `view`; the frame's frustum.
-fn write_globals(gpu: &Gpu, globals: &Globals, view: Mat4, eye: Vec3, absorb: [f32; 3]) -> Frustum {
+fn write_globals(
+    gpu: &Gpu,
+    globals: &Globals,
+    view: Mat4,
+    eye: Vec3,
+    absorb: [f32; 3],
+    look: Look,
+) -> Frustum {
     let proj = crate::camera::projection(1.0, 64.0 * 256.0, 1.0);
     globals.write(
         gpu,
@@ -73,6 +82,7 @@ fn write_globals(gpu: &Gpu, globals: &Globals, view: Mat4, eye: Vec3, absorb: [f
             absorb,
             sky: Default::default(),
             mirror: None,
+            look,
         },
     );
     Frustum::new(proj * view)
@@ -127,6 +137,7 @@ fn shallow_low_coefficient_water_is_visible() -> anyhow::Result<()> {
         pitch: 0.0,
         waves: false,
         absorb: [1.0; 3],
+        look: Look::default(),
     };
     let mut render = |water, pitch| -> anyhow::Result<Vec<u8>> {
         scene.water = water;
@@ -189,7 +200,7 @@ impl Scene for Channel {
             512.5 * 256.0,
         );
         let view = glam::camera::rh::view::look_at_mat4(eye, eye - Vec3::Y, Vec3::NEG_Z);
-        let frustum = write_globals(gpu, &self.globals, view, eye, [1.0; 3]);
+        let frustum = write_globals(gpu, &self.globals, view, eye, [1.0; 3], Look::default());
         self.terrain
             .set_window(gpu, (512, 512), 384, true, 2, 0, false, &frustum);
         self.terrain.draw_ground(pass, &self.globals);
@@ -277,7 +288,7 @@ impl Scene for Swell {
     fn draw(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, _: (u32, u32)) {
         let eye = Vec3::new(512.5 * 256.0, LEVEL as f32 * 64.0 + 500.0, 512.5 * 256.0);
         let view = glam::camera::rh::view::look_at_mat4(eye, eye - Vec3::Y, Vec3::NEG_Z);
-        let frustum = write_globals(gpu, &self.globals, view, eye, [1.0; 3]);
+        let frustum = write_globals(gpu, &self.globals, view, eye, [1.0; 3], Look::default());
         self.terrain
             .set_window(gpu, (512, 512), 48, false, 2, 1000, self.waves, &frustum);
         self.terrain.draw_ground(pass, &self.globals);
@@ -358,6 +369,7 @@ fn depth_tint_absorbs_the_ground_not_the_surface() -> anyhow::Result<()> {
         pitch: -0.3,
         waves: false,
         absorb: [1.0; 3],
+        look: Look::default(),
     };
     let mut render = |water, absorb| -> anyhow::Result<Vec<u8>> {
         scene.water = water;
@@ -406,6 +418,7 @@ struct Cove {
     globals: Globals,
     mirror: bool,
     drawn: Option<(f32, (u32, u32))>,
+    look: Look,
 }
 
 impl Cove {
@@ -438,6 +451,7 @@ impl Cove {
                 absorb: [1.0; 3],
                 sky: Default::default(),
                 mirror: self.drawn,
+                look: self.look,
             },
         );
         Frustum::new(proj * view)
@@ -529,6 +543,7 @@ fn reflections_mirror_what_stands_over_the_water() -> anyhow::Result<()> {
         globals,
         mirror: false,
         drawn: None,
+        look: Look::default(),
     };
     let mut render = |mirror| -> anyhow::Result<Vec<u8>> {
         scene.mirror = mirror;
@@ -562,6 +577,136 @@ fn reflections_mirror_what_stands_over_the_water() -> anyhow::Result<()> {
     Ok(())
 }
 
+// Overhauled graphics' look (2026-12-21): the water's needs that setting
+// and Pretty water; with either off, the water is the plain one.
+#[test]
+#[ignore = "requires an available wgpu adapter; run with --test-threads=1"]
+fn the_water_look_needs_overhauled_graphics_and_pretty_water() -> anyhow::Result<()> {
+    let (gpu, target) = Gpu::offscreen((SIZE, SIZE))?;
+    let crate::gpu::Target::Offscreen { texture } = target else {
+        unreachable!()
+    };
+    let output = texture.create_view(&Default::default());
+    let frame = crate::gpu::Frame::new(&gpu, (SIZE, SIZE));
+    let globals = Globals::new(&gpu);
+    let terrain = TerrainRenderer::new(&gpu, &globals, &cove());
+    let mut scene = Cove {
+        terrain,
+        globals,
+        mirror: false,
+        drawn: None,
+        look: Look::default(),
+    };
+    let mut render = |mirror, look| -> anyhow::Result<Vec<u8>> {
+        scene.mirror = mirror;
+        scene.look = look;
+        crate::scene::render(&gpu, &mut scene, &output, &frame);
+        gpu.read_rgba(&texture)
+    };
+    // The opaque water below the cliff's foot; the land takes the surface
+    // detail with Overhauled graphics alone.
+    let rows = |p: &[u8]| p[(37 * SIZE * 4) as usize..(42 * SIZE * 4) as usize].to_vec();
+    for mirror in [false, true] {
+        let plain = render(mirror, Look::default())?;
+        assert_eq!(plain, render(mirror, Look::new(false, true))?);
+        let dry = render(mirror, Look::new(true, false))?;
+        assert_eq!(
+            rows(&plain),
+            rows(&dry),
+            "Pretty water off, mirror {mirror}"
+        );
+        let pretty = render(mirror, Look::new(true, true))?;
+        assert_ne!(rows(&plain), rows(&pretty), "no look, mirror {mirror}");
+    }
+    // Still water, and still a mirror: blue without it, the cliff's green
+    // with it, and the red bed only through the soft shallows.
+    let seen = mean(&render(false, Look::new(true, true))?, 37..42);
+    assert!(seen[2] > 120.0 && seen[0] < 20.0, "water {seen:?}");
+    let seen = mean(&render(true, Look::new(true, true))?, 37..42);
+    assert!(seen[1] > seen[2] && seen[0] < seen[1] * 0.5, "{seen:?}");
+    Ok(())
+}
+
+// The look's own colours: shallows show the bed under a pale foam, deep
+// water is darkened by its depth, red first, and hides the bed.
+#[test]
+#[ignore = "requires an available wgpu adapter; run with --test-threads=1"]
+fn the_water_look_follows_the_depth() -> anyhow::Result<()> {
+    let (gpu, target) = Gpu::offscreen((SIZE, SIZE))?;
+    let crate::gpu::Target::Offscreen { texture } = target else {
+        unreachable!()
+    };
+    let output = texture.create_view(&Default::default());
+    let frame = crate::gpu::Frame::new(&gpu, (SIZE, SIZE));
+    let render = |bed: u8, look, absorb| -> anyhow::Result<[f32; 3]> {
+        let globals = Globals::new(&gpu);
+        let mut area = shallows();
+        area.map.height.fill(bed);
+        area.rsc.textures[1] = vec![0x7fff; 128 * 128]; // white water
+        area.rsc.waters[0].transp = 400.0;
+        let terrain = TerrainRenderer::new(&gpu, &globals, &area);
+        let mut scene = Shallows {
+            terrain,
+            globals,
+            water: true,
+            pitch: -0.3,
+            waves: false,
+            absorb,
+            look,
+        };
+        crate::scene::render(&gpu, &mut scene, &output, &frame);
+        Ok(mean(&gpu.read_rgba(&texture)?, 24..40))
+    };
+    let on = Look::new(true, true);
+    let plain = render(20, Look::default(), [1.0; 3])?;
+    assert!((plain[0] - plain[2]).abs() < 2.0, "white water {plain:?}");
+    let deep = render(20, on, [1.0; 3])?;
+    assert!(
+        deep[0] < deep[1] && deep[1] < deep[2] && deep[2] < plain[2] * 0.9,
+        "no absorption: {deep:?} from {plain:?}"
+    );
+    // The depth tint reaches the bed only, which deep water hides.
+    assert_eq!(deep, render(20, on, [0.5, 1.0, 1.0])?);
+    let shallow = render(SEABED, on, [1.0; 3])?;
+    assert!(shallow[0] > deep[0] * 1.5, "{shallow:?} over {deep:?}");
+    Ok(())
+}
+
+// The ground: one flat colour without Overhauled graphics, whose surface
+// detail gives it grain.
+#[test]
+#[ignore = "requires an available wgpu adapter; run with --test-threads=1"]
+fn the_ground_has_grain_with_overhauled_graphics_only() -> anyhow::Result<()> {
+    let (gpu, target) = Gpu::offscreen((SIZE, SIZE))?;
+    let crate::gpu::Target::Offscreen { texture } = target else {
+        unreachable!()
+    };
+    let output = texture.create_view(&Default::default());
+    let frame = crate::gpu::Frame::new(&gpu, (SIZE, SIZE));
+    let globals = Globals::new(&gpu);
+    let terrain = TerrainRenderer::new(&gpu, &globals, &shallows());
+    let mut scene = Shallows {
+        terrain,
+        globals,
+        water: false,
+        pitch: -1.2,
+        waves: false,
+        absorb: [1.0; 3],
+        look: Look::default(),
+    };
+    let mut shades = |look| -> anyhow::Result<usize> {
+        scene.look = look;
+        crate::scene::render(&gpu, &mut scene, &output, &frame);
+        let px = gpu.read_rgba(&texture)?;
+        let reds: std::collections::BTreeSet<u8> = px.chunks(4).map(|p| p[0]).collect();
+        Ok(reds.len())
+    };
+    assert_eq!(shades(Look::default())?, 1);
+    assert_eq!(shades(Look::new(false, true))?, 1);
+    assert!(shades(Look::new(true, false))? > 1, "no grain");
+    Ok(())
+}
+
 /// Looking up at the surface from just over the bed.
 struct Dive {
     terrain: TerrainRenderer,
@@ -579,7 +724,7 @@ impl Scene for Dive {
     fn draw(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, _: (u32, u32)) {
         let eye = Vec3::new(512.5 * 256.0, SEABED as f32 * 64.0 + 40.0, 512.5 * 256.0);
         let view = glam::camera::rh::view::look_at_mat4(eye, eye + Vec3::Y, Vec3::NEG_Z);
-        let frustum = write_globals(gpu, &self.globals, view, eye, [1.0; 3]);
+        let frustum = write_globals(gpu, &self.globals, view, eye, [1.0; 3], Look::default());
         self.terrain
             .set_window(gpu, (512, 512), 48, false, 2, 0, false, &frustum);
         self.terrain.draw_ground(pass, &self.globals);

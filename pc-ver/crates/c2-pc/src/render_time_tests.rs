@@ -31,6 +31,7 @@ fn time_blending_pipelines_validate() -> anyhow::Result<()> {
             absorb: [1.0; 3],
             sky: Default::default(),
             mirror: None,
+            look: Default::default(),
         },
     );
     if let Some(error) = pollster::block_on(errors.pop()) {
@@ -80,6 +81,7 @@ fn sky_pixels_blend_at_midpoint_and_return_to_day() -> anyhow::Result<()> {
                     absorb: [1.0; 3],
                     sky: Default::default(),
                     mirror: None,
+                    look: Default::default(),
                 },
             );
             self.sky.draw(
@@ -192,6 +194,7 @@ fn flashlight_and_manual_night_vision_change_actual_pixels() -> anyhow::Result<(
                 absorb: [1.0; 3],
                 sky: Default::default(),
                 mirror: None,
+                look: Default::default(),
             },
         );
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
@@ -310,6 +313,7 @@ fn dynamic_stars_fade_and_stay_fixed_when_walking() -> anyhow::Result<()> {
                     absorb: [1.0; 3],
                     sky: Default::default(),
                     mirror: None,
+                    look: Default::default(),
                 },
             );
             self.sky.draw(
@@ -397,6 +401,7 @@ fn sky_glow_lights_the_sky_around_the_sun_and_moon() -> anyhow::Result<()> {
         globals: Globals,
         night: f32,
         light: SkyLight,
+        look: crate::rt::Look,
     }
     impl Scene for GlowScene {
         fn title(&self) -> String {
@@ -428,6 +433,7 @@ fn sky_glow_lights_the_sky_around_the_sun_and_moon() -> anyhow::Result<()> {
                     absorb: [1.0; 3],
                     sky: self.light,
                     mirror: None,
+                    look: self.look,
                 },
             );
             self.sky.draw(
@@ -454,16 +460,19 @@ fn sky_glow_lights_the_sky_around_the_sun_and_moon() -> anyhow::Result<()> {
         globals,
         night: 0.0,
         light: SkyLight::default(),
+        look: Default::default(),
     };
     // The red of the middle pixel (the zenith) and of a corner's.
-    let mut sample = |night, light| -> anyhow::Result<([u8; 2], Vec<u8>)> {
+    let mut sample_with = |night, light, look| -> anyhow::Result<([u8; 2], Vec<u8>)> {
         scene.night = night;
         scene.light = light;
+        scene.look = look;
         crate::scene::render(&gpu, &mut scene, &view, &frame);
         let pixels = gpu.read_rgba(&texture)?;
         let middle = ((SIZE / 2 * SIZE + SIZE / 2) * 4) as usize;
         Ok(([pixels[middle], pixels[0]], pixels))
     };
+    let mut sample = |night, light| sample_with(night, light, Default::default());
     let (up, away) = ([0.0, 1.0, 0.0], [1.0, 0.0, 0.0]);
     let light = |sun, moon, glow| SkyLight { sun, moon, glow };
 
@@ -484,5 +493,12 @@ fn sky_glow_lights_the_sky_around_the_sun_and_moon() -> anyhow::Result<()> {
     let (moonless, _) = sample(1.0, light(up, away, true))?;
     assert!(moonlit[0] > moonless[0] + 12, "{moonlit:?} {moonless:?}");
     assert!(moonlit[0] < day[0]);
+
+    // Overhauled graphics' halo at the sun is weaker, and only its.
+    let look = crate::rt::Look::new;
+    let (soft, _) = sample_with(0.0, light(up, away, true), look(true, false))?;
+    assert!(soft[0] > off[0] && soft[0] + 5 < day[0], "{soft:?} {day:?}");
+    let (pretty, _) = sample_with(0.0, light(up, away, true), look(false, true))?;
+    assert_eq!(pretty, day);
     Ok(())
 }

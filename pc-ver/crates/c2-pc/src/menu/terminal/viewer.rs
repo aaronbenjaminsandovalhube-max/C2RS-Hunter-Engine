@@ -239,6 +239,7 @@ impl Viewer {
                 absorb: [1.0; 3],
                 sky: Default::default(),
                 mirror: None,
+                look: Default::default(),
             },
         );
         pass.set_viewport(x0, y0, w, h, 0.0, 1.0);

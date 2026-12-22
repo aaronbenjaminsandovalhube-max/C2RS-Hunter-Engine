@@ -251,8 +251,9 @@ impl HuntView {
         let (dinos, hunt, tints) = (&mut self.dinos, &self.hunt, &self.look.tints);
         #[cfg(feature = "multiplayer")]
         let (observer, mp_figures) = (self.observer.as_ref(), &mut self.mp_figures);
+        // Other hunters are mirrored with Overhauled graphics only.
         #[cfg(feature = "multiplayer")]
-        let figure_range = crate::net::hunter_figures::figure_range(self.view.radius);
+        let overhauled = self.view.rt_sky;
         #[cfg(feature = "multiplayer")]
         let sun_pos = self.view.sun_pos();
         let eye = self.view.cam.pos.to_array();
@@ -274,8 +275,7 @@ impl HuntView {
                 // or hides under water.
                 dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen, None);
                 #[cfg(feature = "multiplayer")]
-                if let Some((obs, f)) = observer.zip(mp_figures.as_mut()) {
-                    f.set_range(figure_range);
+                if let Some((obs, f)) = observer.zip(mp_figures.as_mut()).filter(|_| overhauled) {
                     let refs = obs
                         .hunter()
                         .map(|h| h.weapon_refs())
@@ -310,8 +310,6 @@ impl HuntView {
         let (dinos, hunt, tints) = (&mut self.dinos, &self.hunt, &self.look.tints);
         #[cfg(feature = "multiplayer")]
         let (observer, mp_figures) = (self.observer.as_ref(), &mut self.mp_figures);
-        #[cfg(feature = "multiplayer")]
-        let figure_range = crate::net::hunter_figures::figure_range(self.view.radius);
         let eye = self.view.cam.pos.to_array();
         let max = self.view.radius as f32 * c2_core::CELL;
         self.view
@@ -328,7 +326,6 @@ impl HuntView {
                 dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen, None);
                 #[cfg(feature = "multiplayer")]
                 if let Some((obs, f)) = observer.zip(mp_figures.as_mut()) {
-                    f.set_range(figure_range);
                     let refs = obs
                         .hunter()
                         .map(|h| h.weapon_refs())
@@ -368,7 +365,12 @@ impl HuntView {
             &mut self.effects,
         );
         #[cfg(feature = "multiplayer")]
-        let figure_range = crate::net::hunter_figures::figure_range(self.view.radius);
+        if let Some(f) = self.mp_figures.as_mut() {
+            f.set_view(
+                crate::net::hunter_figures::figure_range(self.view.radius),
+                self.view.rt_sky,
+            );
+        }
         #[cfg(feature = "multiplayer")]
         let (observer, mp_streaks, mp_shots, mp_figures, debug_rig_gizmo) = (
             self.observer.as_ref(),
@@ -406,7 +408,8 @@ impl HuntView {
             self.view.rt_shadows_active(),
         );
         // The player's own legs, looking down on foot in both single player
-        // and multiplayer (when built with the `multiplayer` feature that provides the rig).
+        // (with Overhauled graphics, `load.rs`) and multiplayer (when built with the
+        // `multiplayer` feature that provides the rig).
         #[cfg(feature = "multiplayer")]
         let legs_shown = first_person
             && hunt.death.is_none()
@@ -441,7 +444,6 @@ impl HuntView {
                 #[cfg(feature = "multiplayer")]
                 let drawn_hunters = observer.map_or_else(Vec::new, |obs| {
                     mp_figures.as_mut().map_or_else(Vec::new, |f| {
-                        f.set_range(figure_range);
                         let refs = obs
                             .hunter()
                             .map(|h| h.weapon_refs())

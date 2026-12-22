@@ -84,6 +84,7 @@ impl Scene for Ground {
                 absorb: [1.0; 3],
                 sky: Default::default(),
                 mirror: None,
+                look: Default::default(),
             },
         );
         let frustum = Frustum::new(proj * view);

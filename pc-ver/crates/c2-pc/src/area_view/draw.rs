@@ -107,7 +107,7 @@ impl AreaView {
         here.or_else(|| self.terrain.main_water((cx, cy), self.radius))
     }
 
-    /// Water reflections (PC option): before the frame's pass, draws the
+    /// Pretty water's mirror (PC option): before the frame's pass, draws the
     /// world mirrored in the water into the terrain's mirror target, in a
     /// pass and submission of its own (each pass writes the shared buffers
     /// anew). `extra` draws what else should be mirrored. Nothing is drawn
@@ -314,6 +314,7 @@ impl AreaView {
                     glow: self.modern_sky_glow,
                 },
                 mirror: shot.mirror,
+                look: crate::rt::Look::new(self.rt_sky, self.modern_reflections),
             },
         );
         // Hunt2.cpp: under water the original fogs with the water's colour

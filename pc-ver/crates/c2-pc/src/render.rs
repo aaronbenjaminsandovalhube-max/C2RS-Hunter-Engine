@@ -73,6 +73,55 @@ pub struct LookGlobals {
     pub clouds: [f32; 4],
 }
 
+impl GlobalsData {
+    /// The shaders' view of a frame.
+    fn new(f: &FrameParams) -> Self {
+        Self {
+            view_proj: (f.proj * f.view).to_cols_array_2d(),
+            proj: f.proj.to_cols_array_2d(),
+            cam_pos: f.eye.extend(1.0).to_array(),
+            fog_color: [f.fog_rgb[0], f.fog_rgb[1], f.fog_rgb[2], 1.0],
+            fog: [f.fog.0, f.fog.1, f.night_grey, 0.0],
+            daylight: [
+                f.daylight[0],
+                f.daylight[1],
+                f.daylight[2],
+                f32::from(f.stars),
+            ],
+            misc: [f.night_vision, f.time_s, f.brightness, f.ambient],
+            torch: f
+                .view
+                .inverse()
+                .transform_vector3(Vec3::NEG_Z)
+                .extend(if !f.flashlight {
+                    0.0
+                } else if f.narrow_flashlight {
+                    2.0
+                } else {
+                    1.0
+                })
+                .to_array(),
+            water: [
+                f.absorb[0],
+                f.absorb[1],
+                f.absorb[2],
+                f32::from(f.look.water),
+            ],
+            sun: Vec3::from(f.sky.sun)
+                .normalize_or_zero()
+                .extend(f32::from(f.sky.glow))
+                .to_array(),
+            moon: Vec3::from(f.sky.moon)
+                .normalize_or_zero()
+                .extend(f32::from(f.look.on))
+                .to_array(),
+            reflect: f.mirror.map_or([0.0; 4], |(level, (w, h))| {
+                [level, 1.0, 1.0 / w.max(1) as f32, 1.0 / h.max(1) as f32]
+            }),
+        }
+    }
+}
+
 /// Per-frame values shared by every shader.
 pub struct FrameParams {
     pub view: Mat4,
@@ -97,10 +146,13 @@ pub struct FrameParams {
     /// colour, per channel (`water_tint`); ones: nothing absorbed.
     pub absorb: [f32; 3],
     pub sky: SkyLight,
-    /// The water's mirror for this frame (PC option `modern_reflections`):
+    /// The water's mirror for this frame (PC option `pretty_water`):
     /// the level mirrored, and the size in pixels of the target the water
     /// is drawn to. `None`: the water reflects nothing.
     pub mirror: Option<(f32, (u32, u32))>,
+    /// Which parts of Overhauled graphics' look are drawn; the default is
+    /// none of them.
+    pub look: crate::rt::Look,
 }
 
 /// Where the sun and moon are, for the sky's glow (PC option
@@ -463,44 +515,7 @@ impl Globals {
     }
 
     pub fn write(&self, gpu: &Gpu, f: &FrameParams) {
-        let d = GlobalsData {
-            view_proj: (f.proj * f.view).to_cols_array_2d(),
-            proj: f.proj.to_cols_array_2d(),
-            cam_pos: f.eye.extend(1.0).to_array(),
-            fog_color: [f.fog_rgb[0], f.fog_rgb[1], f.fog_rgb[2], 1.0],
-            fog: [f.fog.0, f.fog.1, f.night_grey, 0.0],
-            daylight: [
-                f.daylight[0],
-                f.daylight[1],
-                f.daylight[2],
-                f32::from(f.stars),
-            ],
-            misc: [f.night_vision, f.time_s, f.brightness, f.ambient],
-            torch: f
-                .view
-                .inverse()
-                .transform_vector3(Vec3::NEG_Z)
-                .extend(if !f.flashlight {
-                    0.0
-                } else if f.narrow_flashlight {
-                    2.0
-                } else {
-                    1.0
-                })
-                .to_array(),
-            water: [f.absorb[0], f.absorb[1], f.absorb[2], 0.0],
-            sun: Vec3::from(f.sky.sun)
-                .normalize_or_zero()
-                .extend(f32::from(f.sky.glow))
-                .to_array(),
-            moon: Vec3::from(f.sky.moon)
-                .normalize_or_zero()
-                .extend(0.0)
-                .to_array(),
-            reflect: f.mirror.map_or([0.0; 4], |(level, (w, h))| {
-                [level, 1.0, 1.0 / w.max(1) as f32, 1.0 / h.max(1) as f32]
-            }),
-        };
+        let d = GlobalsData::new(f);
         let target = match (self.casting.get(), &self.cascade) {
             (Some(i), Some((bufs, _))) => &bufs[i],
             _ => &self.buf,

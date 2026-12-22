@@ -50,6 +50,48 @@ fn world_shaders_validate_and_read_no_storage_buffers() {
     }
 }
 
+/// The look's gates (`common.wgsl`: `overhauled`, `pretty_water`) reach the
+/// shaders only with their settings on, and change no other field.
+#[test]
+fn the_look_flags_are_off_unless_their_settings_are_on() {
+    use crate::rt::Look;
+
+    let of = |active, pretty| {
+        GlobalsData::new(&FrameParams {
+            view: Mat4::IDENTITY,
+            proj: Mat4::IDENTITY,
+            eye: Vec3::ZERO,
+            fog_rgb: [0.0; 3],
+            fog: (0.0, 1.0),
+            daylight: [0.0, 1.0, 0.0],
+            stars: false,
+            night_vision: 0.0,
+            ambient: 1.0,
+            flashlight: false,
+            narrow_flashlight: false,
+            time_s: 0.0,
+            brightness: 1.0,
+            night_grey: 0.0,
+            absorb: [1.0; 3],
+            sky: Default::default(),
+            mirror: None,
+            look: Look::new(active, pretty),
+        })
+    };
+    let flags = |d: &GlobalsData| (d.moon[3], d.water[3]);
+    let off = of(false, false);
+    assert_eq!(flags(&off), (0.0, 0.0));
+    assert_eq!(
+        bytemuck::bytes_of(&off),
+        bytemuck::bytes_of(&of(false, true))
+    );
+    assert_eq!(flags(&of(true, false)), (1.0, 0.0));
+    let mut on = of(true, true);
+    assert_eq!(flags(&on), (1.0, 1.0));
+    (on.moon[3], on.water[3]) = (0.0, 0.0);
+    assert_eq!(bytemuck::bytes_of(&off), bytemuck::bytes_of(&on));
+}
+
 /// The GL backend translates each entry point to GLSL ES when the pipeline is
 /// built, and GLSL lacks some of WGSL (`textureLoad` from a depth texture).
 #[test]

@@ -135,8 +135,11 @@ impl HuntView {
         #[cfg(feature = "multiplayer")]
         let mp_figures = if session.is_some() {
             crate::net::hunter_figures::HunterFigures::load(&huntdat, &res)
-        } else {
+        } else if crate::rt::active(&setup.pc, view.rt_ok) {
+            // Without a session, only Overhauled graphics shows the legs.
             crate::net::hunter_figures::HunterFigures::load_local_legs(&huntdat, &res)
+        } else {
+            None
         };
         let menu = crate::menu::menu_data(&huntdat)?;
         c2_core::game::price_species(&mut species, &menu);

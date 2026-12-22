@@ -57,6 +57,7 @@ fn params(view: Mat4, proj: Mat4) -> FrameParams {
         absorb: [1.0; 3],
         sky: Default::default(),
         mirror: None,
+        look: Default::default(),
     }
 }
 

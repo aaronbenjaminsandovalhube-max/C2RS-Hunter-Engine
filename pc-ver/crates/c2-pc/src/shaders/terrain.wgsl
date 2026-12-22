@@ -303,9 +303,9 @@ fn vs_water(@builtin(vertex_index) vid: u32, @location(0) chunk: vec4<i32>) -> V
     // Keep signed depth at the vertex so coarser LOD quads spanning dry
     // corners interpolate through zero at the actual shoreline intersection.
     o.water_depth = wt.x - ground_height(v, l);
-    // Tiny distance-aware depth bias (standard [0, 1] Less depth) so far-off
+    // The Pretty water look: tiny distance-aware depth bias (standard [0, 1] Less depth) so far-off
     // water doesn't z-fight against coarse terrain triangles along shorelines.
-    if (g.cam_pos.y > p.y && o.clip.w > 0.0) {
+    if (pretty_water() && g.cam_pos.y > p.y && o.clip.w > 0.0) {
         let bias_t = smoothstep(2048.0, 16384.0, o.dist);
         o.clip.z = min(o.clip.z + bias_t * 1.5e-6 * o.clip.w, o.clip.w);
     }
@@ -418,7 +418,8 @@ fn mirror_uv(frag: vec2<f32>, world: vec3<f32>, dist: f32) -> vec2<f32> {
 // matching water_tint.rs REFERENCE_DEPTH = 16 height steps).
 const WATER_DEPTH_REF: f32 = 1024.0;
 
-// The water's surface. With the camera above water, applies shallow-to-deep
+// The water's surface. With Overhauled graphics and Pretty water both on
+// (`pretty_water`) and the camera above water, applies shallow-to-deep
 // Beer-Lambert colour absorption and subtle animated shoreline foam using the
 // vertex-interpolated lake-bed depth (`i.water_depth`). With reflections on
 // (PC option, not in the original): a mirror by Fresnel's rule (Schlick,
@@ -434,7 +435,7 @@ fn fs_water(i: VOut) -> @location(0) vec4<f32> {
     var alpha = i.alpha;
     var surface_rgb = c.rgb;
     var edge_feather = 1.0;
-    if (g.cam_pos.y > i.world.y) {
+    if (pretty_water() && g.cam_pos.y > i.world.y) {
         let depth = max(i.water_depth, 0.0);
         let t = g.misc.y;
         let wpos = i.world.xz * 0.025;

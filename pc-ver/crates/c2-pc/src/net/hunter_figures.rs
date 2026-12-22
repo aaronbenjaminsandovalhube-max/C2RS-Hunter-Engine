@@ -121,6 +121,18 @@ pub struct HunterDrawEnv<'a> {
     pub update_state: bool,
 }
 
+impl HunterDrawEnv<'_> {
+    /// The sun shading and blob shadows belong to Overhauled graphics' look:
+    /// without it figures are lit evenly and cast no shadow.
+    fn for_look(self, overhauled: bool) -> Self {
+        Self {
+            sun_pos: self.sun_pos.filter(|_| overhauled),
+            blob_shadows: self.blob_shadows && overhauled,
+            ..self
+        }
+    }
+}
+
 /// Computes continuous-heading per-vertex sun shading in `c2_core::model::vertex_lights`
 /// units (`0..255` scale, dot product * 64) for a posed model rotated by `turns`
 /// quarter-turns around Y. Every rotation slot receives the exact value so `model.wgsl`'s
@@ -191,7 +203,8 @@ pub(super) fn posed_vertex_lights(
         .collect()
 }
 
-/// Ground-modulated base light matching dino brightness in sunlit areas while
+/// [`LIGHT`] without `area` (Overhauled graphics off); with it, the
+/// ground-modulated base light matching dino brightness in sunlit areas while
 /// dimming inside baked terrain shadows.
 fn hunter_light(area: Option<&Area>, pos: [f32; 3]) -> f32 {
     match area {
@@ -264,6 +277,8 @@ pub struct HunterFigures {
     noted: BTreeSet<(u8, &'static str)>,
     /// Per-player posed world-space anchors (head, hand, weapon grip).
     anchors: BTreeMap<u8, HunterAnchors>,
+    /// Overhauled graphics' look is on ([`Self::set_view`]).
+    overhauled: bool,
     /// Per-frame pre-posed remote hunters shared identically across mirror, shadow, and world passes.
     frame_hunters: Vec<FrameHunter>,
     /// Whether [`Self::prepare_frame`] has already run for the current frame.
@@ -327,9 +342,11 @@ impl HunterFigures {
         Some(figures)
     }
 
-    /// Follows the view distance (see [`figure_range`]).
-    pub fn set_range(&mut self, range: f32) {
+    /// Follows the view: how far figures are drawn (see [`figure_range`]),
+    /// and whether they take Overhauled graphics' look (`rt::Look::on`).
+    pub fn set_view(&mut self, range: f32, overhauled: bool) {
         self.range = range;
+        self.overhauled = overhauled;
     }
 
     /// World-space position of `player`'s posed head bone (`CarBone_3`), if
@@ -387,6 +404,7 @@ impl HunterFigures {
             legs: None,
             noted: BTreeSet::new(),
             anchors: BTreeMap::new(),
+            overhauled: false,
             frame_hunters: Vec::new(),
             frame_prepared: false,
             interpolator: RemoteInterpolator::default(),
@@ -486,7 +504,7 @@ impl HunterFigures {
                 .rig
                 .pose_rig_gripped_into(clip, clip_time, beta, grip, backward, &mut pose);
             let turns = quarter_turns(alpha);
-            let light = hunter_light(area, pos);
+            let light = hunter_light(area.filter(|_| self.overhauled), pos);
             let held = hold.then_some(HeldAt {
                 player: h.player,
                 weapon: h.weapon,
@@ -547,6 +565,7 @@ impl HunterFigures {
         frustum: &Frustum,
         env: HunterDrawEnv<'_>,
     ) -> Vec<u8> {
+        let env = env.for_look(self.overhauled);
         if env.update_state && !self.frame_prepared {
             self.prepare_frame(hunters, weapon_refs, env.area, eye);
         }
@@ -717,7 +736,7 @@ impl HunterFigures {
             // Back along the heading (forward is `(sin a, -cos a)`).
             offset: [x - sa * nudge, y, z + ca * nudge],
             turns: quarter_turns(legs.player.alpha),
-            light: hunter_light(legs.area, [x, y, z]),
+            light: hunter_light(legs.area.filter(|_| self.overhauled), [x, y, z]),
             layer: 0,
         }];
         renderer.draw(gpu, pass, globals, &[(&*model, &inst[..])]);
@@ -809,6 +828,27 @@ mod tests {
     fn heading_zero_is_a_quarter_turn() {
         assert!((quarter_turns(0.0) - 1.0).abs() < 1e-6);
         assert!((quarter_turns(std::f32::consts::FRAC_PI_2)).abs() < 1e-6);
+    }
+
+    // Overhauled graphics off keeps the figures' even light and no shadows.
+    #[test]
+    fn figure_shading_needs_the_overhauled_look() {
+        let mut area = Area::flat(10);
+        area.map.light.iter_mut().for_each(|l| l.fill(0));
+        let env = HunterDrawEnv {
+            area: Some(&area),
+            sun_pos: Some([1.0; 3]),
+            blob_shadows: true,
+            shadow_max: 1.0,
+            update_state: true,
+        };
+        let off = env.for_look(false);
+        assert!(off.sun_pos.is_none() && !off.blob_shadows);
+        assert!(off.area.is_some() && off.update_state, "grounding stays");
+        let on = env.for_look(true);
+        assert!(on.sun_pos.is_some() && on.blob_shadows);
+        assert_eq!(hunter_light(None, [0.0; 3]), LIGHT);
+        assert!(hunter_light(Some(&area), [0.0; 3]) < LIGHT);
     }
 
     #[test]

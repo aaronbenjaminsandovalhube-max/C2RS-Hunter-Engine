@@ -55,6 +55,7 @@ struct Run {
     underwater_reach: f32,
     /// Desaturated night's strength.
     night_grey: f32,
+    look: crate::rt::Look,
 }
 
 impl Default for Run {
@@ -66,6 +67,7 @@ impl Default for Run {
             underwater: None,
             underwater_reach: 1.0,
             night_grey: 0.0,
+            look: Default::default(),
         }
     }
 }
@@ -113,6 +115,7 @@ impl Scene for Hollow {
                     ..Default::default()
                 },
                 mirror: None,
+                look: self.run.look,
             },
         );
         let camera = Zones::new(&self.area.map, &self.area.rsc.fogs).camera_zone(eye.to_array());
@@ -213,6 +216,24 @@ fn ground_in_a_fog_zone_takes_its_colour_by_the_original_amount() -> anyhow::Res
             "fogged {on:?}, expected about {want:?} (amount {a})"
         );
     }
+    Ok(())
+}
+
+// The uneven fog tops are Overhauled graphics' only; the tests above hold
+// the plain ones to the original's amount.
+#[test]
+#[ignore = "requires an available wgpu adapter; run with --test-threads=1"]
+fn the_fog_top_is_uneven_with_overhauled_graphics_only() -> anyhow::Result<()> {
+    let look = |on, water| Run {
+        look: crate::rt::Look::new(on, water),
+        ..Run::default()
+    };
+    let [plain, pretty, overhauled] = render_runs(
+        foggy(1),
+        [look(false, false), look(false, true), look(true, false)],
+    )?;
+    assert_eq!(plain, pretty);
+    assert_ne!(plain, overhauled);
     Ok(())
 }
 

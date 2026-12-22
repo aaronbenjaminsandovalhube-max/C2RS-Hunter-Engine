@@ -1,4 +1,4 @@
-//! Planar water reflections (PC option `modern_reflections`, not in the
+//! Planar water reflections (PC option `pretty_water`, not in the
 //! original): the world mirrored in the water's plane, drawn into a
 //! half-size target before the frame, and read back by the water's fragment
 //! shader (`shaders/terrain.wgsl: fs_water`).

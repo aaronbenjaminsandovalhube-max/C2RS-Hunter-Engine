@@ -1162,7 +1162,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             // --foliage CELLS: objects as models out to CELLS; --high-end:
             // the far ground in levels and the model/sprite fade; --waves:
             // animated waves; --sky-glow: sun and moon glow; --reflections:
-            // water reflections; --fog-glow: sun through fog.
+            // Pretty water; --fog-glow: sun through fog.
             let foliage = o.value("foliage").map(str::parse::<f32>).transpose()?;
             let high_end = o.has("high-end");
             let waves = o.has("waves");

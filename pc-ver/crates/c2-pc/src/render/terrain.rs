@@ -243,7 +243,7 @@ pub struct TerrainRenderer {
     instances: wgpu::Buffer,
     capacity: usize,
     shadow: Option<Box<[ShadowSlot; shadow_map::CASCADES]>>,
-    /// The mirror the water's shader reads (PC option `modern_reflections`).
+    /// The mirror the water's shader reads (PC option `pretty_water`).
     pub reflection: Reflection,
     /// The RSC's waters as uploaded (`water_at` in terrain.wgsl), and the
     /// texture holding them, which script mods' waters rewrite.

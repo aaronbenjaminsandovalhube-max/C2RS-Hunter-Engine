@@ -605,6 +605,7 @@ impl Scene for HandsEdit {
                 absorb: [1.0; 3],
                 sky: Default::default(),
                 mirror: None,
+                look: Default::default(),
             },
         );
         let inst = |layer: u32| Instance {

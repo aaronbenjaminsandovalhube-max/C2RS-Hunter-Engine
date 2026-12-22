@@ -127,6 +127,31 @@ pub fn active(pc: &PcSettings, backend_ok: bool) -> bool {
     pc.rt_mode != 0 && backend_ok
 }
 
+/// The parts of Overhauled graphics' look that the world shaders draw
+/// (`common.wgsl`: `overhauled`, `pretty_water`). The default is the look
+/// with the setting off. The one place that decides which settings a part
+/// needs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    /// Surface detail, the fog zones' uneven tops, the softer sky glow and
+    /// the shading of other hunters.
+    pub on: bool,
+    /// The water's depth colour, foam and soft shoreline: needs Pretty
+    /// water (`PcSettings::modern_reflections`) as well.
+    pub water: bool,
+}
+
+impl Look {
+    /// `active`: Overhauled graphics runs ([`active`]); `pretty_water`: the
+    /// Pretty water setting.
+    pub fn new(active: bool, pretty_water: bool) -> Self {
+        Self {
+            on: active,
+            water: active && pretty_water,
+        }
+    }
+}
+
 /// Whether the menus hide the rows RT MODE covers (3D shadows, Sun and moon glow, Sun
 /// through fog): the setting is on and the platform runs it. The backend is
 /// not known to a menu, so on GL the rows are hidden although RT MODE is
@@ -138,6 +163,16 @@ pub fn hides_covered_rows(pc: &PcSettings) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_water_look_needs_both_settings() {
+        assert_eq!(Look::new(false, false), Look::default());
+        assert_eq!(Look::new(false, true), Look::default());
+        let dry = Look::new(true, false);
+        assert!(dry.on && !dry.water);
+        let both = Look::new(true, true);
+        assert!(both.on && both.water);
+    }
 
     #[test]
     fn tiers_grow_in_cost_and_the_setting_round_trips() {

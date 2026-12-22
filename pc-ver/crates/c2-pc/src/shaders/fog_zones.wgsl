@@ -99,10 +99,16 @@ fn zone_fog(p: vec3<f32>) -> vec4<f32> {
     let c = fog_zones.colour[zone];
     let s = fog_zones.shape[zone];
     let eye = g.cam_pos.xyz;
-    // Modulate the fog top with subtle low-frequency world-space noise (skip
-    // when underwater so the original's flat water plane is unchanged).
-    let point_top = select(c.w + fog_zone_top_offset(p.xz), c.w, under);
-    let eye_top = select(c.w + fog_zone_top_offset(eye.xz), c.w, under);
+    // Overhauled graphics: modulate the fog top with subtle low-frequency
+    // world-space noise (skip when underwater so the original's flat water
+    // plane is unchanged).
+    let uneven = overhauled() && !under;
+    var point_top = c.w;
+    var eye_top = c.w;
+    if (uneven) {
+        point_top += fog_zone_top_offset(p.xz);
+        eye_top += fog_zone_top_offset(eye.xz);
+    }
     var d = distance(p, eye);
     var fla = (point_top - p.y) / 64.0;
     if (!point_in) {
@@ -131,7 +137,7 @@ fn zone_fog(p: vec3<f32>) -> vec4<f32> {
     // Feather the upper vertical boundary when looking down from above the fog
     // top so ridges do not see a razor-sharp horizontal lid. Inside the fog
     // looking up at peaks (`above` -> 0), keep the full intervening fog.
-    if (!under) {
+    if (uneven) {
         let above = smoothstep(eye_top - 128.0, eye_top + 64.0, eye.y);
         let top_feather = smoothstep(0.0, FOG_TOP_FEATHER, point_top - p.y);
         a *= mix(1.0, top_feather, above);

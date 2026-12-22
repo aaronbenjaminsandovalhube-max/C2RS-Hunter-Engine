@@ -189,6 +189,7 @@ mod tests {
                         absorb: [1.0; 3],
                         sky: Default::default(),
                         mirror: None,
+                        look: Default::default(),
                     },
                 );
                 self.renderer.draw(gpu, pass, &self.globals, &self.fx, None);

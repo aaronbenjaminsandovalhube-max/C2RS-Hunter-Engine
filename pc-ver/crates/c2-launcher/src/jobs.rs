@@ -58,6 +58,8 @@ pub(crate) enum Completion {
     Sources(Box<crate::sources::Report>),
     ApkBase {
         out: PathBuf,
+        /// The APK it was built from.
+        apk: PathBuf,
         for_recipe: bool,
     },
     /// The phone's menus and touch art extracted as an overlay folder.

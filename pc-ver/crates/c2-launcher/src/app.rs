@@ -431,9 +431,11 @@ impl Launcher {
                         editor.overview_read(area, rgba);
                     }
                 }
-                Ok(crate::jobs::Completion::ApkBase { out, for_recipe }) => {
-                    self.apk_base_done(out, for_recipe)
-                }
+                Ok(crate::jobs::Completion::ApkBase {
+                    out,
+                    apk,
+                    for_recipe,
+                }) => self.apk_base_done(out, &apk, for_recipe),
                 Ok(crate::jobs::Completion::ApkUi { out }) => self.apk_ui_done(out),
                 Ok(crate::jobs::Completion::Pinned(pinned)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {

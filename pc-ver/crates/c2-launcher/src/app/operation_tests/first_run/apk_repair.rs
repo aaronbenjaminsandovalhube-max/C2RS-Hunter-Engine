@@ -1,6 +1,7 @@
 //! Fix missing for an instance built from an APK, on small made-up APKs
 //! and game folders.
 use super::*;
+use crate::sources::Title;
 
 /// The recipe `r.toml` on a base built from the APK holding `apk`.
 fn apk_recipe(dir: &Path, apk: &[u8]) -> PathBuf {
@@ -51,4 +52,30 @@ fn a_gone_apk_folder_is_found_again_among_the_built_games() {
             assert_eq!(remembered_game(&w, &path), Some(copy));
         },
     );
+}
+
+#[test]
+fn building_from_an_apk_assigns_it() {
+    isolated("apk_repair::building_from_an_apk_assigns_it", |scratch| {
+        let apk = scratch.join("Dino Hunter.apk");
+        std::fs::write(&apk, b"apk").unwrap();
+        for (id, title) in [
+            ("dinohunter-apk", Title::DhcApk),
+            ("iceage-apk", Title::IceAgeApk),
+        ] {
+            let out = built(&scratch.join(id), b"apk");
+            let marker = out.join(c2_mods::mobile_base::SOURCE_APK);
+            std::fs::write(marker, format!("sha256:00\ngame_id {id}\n")).unwrap();
+            let mut w = Window::past_notices(scratch);
+            w.app.apk_base_done(out, &apk, false);
+            assert_eq!(w.app.cfg.sources.path(title), Some(apk.as_path()));
+            let size = w.app.cfg.sources.paths[&title].size;
+            assert_eq!(size, Some(3));
+            // Kept in the settings file.
+            assert_eq!(
+                Window::start().app.cfg.sources.path(title),
+                Some(apk.as_path())
+            );
+        }
+    });
 }

@@ -30,6 +30,7 @@ pub(crate) fn build(
     }
     Ok(Completion::ApkBase {
         out: to,
+        apk,
         for_recipe,
     })
 }

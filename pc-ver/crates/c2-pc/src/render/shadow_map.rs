@@ -153,6 +153,21 @@ pub fn map_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
+/// The maps bound a second time for `textureLoad` (`shadow_depth`): a depth
+/// view may be read as unfilterable float, which GLSL supports.
+pub fn depth_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2Array,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
 pub fn sampler_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,

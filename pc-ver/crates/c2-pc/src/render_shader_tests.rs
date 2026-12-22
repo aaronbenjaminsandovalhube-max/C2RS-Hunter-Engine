@@ -46,6 +46,49 @@ fn world_shaders_validate_and_read_no_storage_buffers() {
     }
 }
 
+/// The GL backend translates each entry point to GLSL ES when the pipeline is
+/// built, and GLSL lacks some of WGSL (`textureLoad` from a depth texture).
+#[test]
+fn world_shaders_translate_to_glsl() {
+    use naga::back::glsl;
+
+    for (label, src) in world_shaders() {
+        let module = naga::front::wgsl::parse_str(&src)
+            .unwrap_or_else(|e| panic!("{label}: {}", e.emit_to_string(&src)));
+        let info = naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        let options = glsl::Options {
+            version: glsl::Version::Embedded {
+                version: 310,
+                is_webgl: false,
+            },
+            ..Default::default()
+        };
+        for entry in &module.entry_points {
+            let pipeline = glsl::PipelineOptions {
+                shader_stage: entry.stage,
+                entry_point: entry.name.clone(),
+                multiview: None,
+            };
+            let mut out = String::new();
+            glsl::Writer::new(
+                &mut out,
+                &module,
+                &info,
+                &options,
+                &pipeline,
+                Default::default(),
+            )
+            .and_then(|mut writer| writer.write())
+            .unwrap_or_else(|e| panic!("{label}: {}: {e}", entry.name));
+        }
+    }
+}
+
 #[test]
 #[ignore = "requires an available wgpu adapter"]
 fn guarded_turns_a_shader_error_into_an_error() -> anyhow::Result<()> {

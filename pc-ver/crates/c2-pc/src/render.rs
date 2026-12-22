@@ -308,6 +308,7 @@ impl Globals {
                         ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                         count: None,
                     },
+                    shadow_map::depth_entry(8),
                 ],
             });
         let off = shadow_map::Off::new(gpu);
@@ -383,6 +384,10 @@ impl Globals {
                 wgpu::BindGroupEntry {
                     binding: 7,
                     resource: wgpu::BindingResource::Sampler(detail_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::TextureView(map),
                 },
             ],
         })

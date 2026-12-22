@@ -55,4 +55,4 @@ raw-window-handle = "0.6"
 
 # The PC's shaders parsed and checked without a GPU (render_shader_tests.rs).
 [dev-dependencies]
-naga.workspace = true
+naga = { workspace = true, features = ["glsl-out"] }

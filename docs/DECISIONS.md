@@ -12218,3 +12218,12 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - **Not changed.** PCSS rotation (hashed on the receiver's world position, which a turning billboard caster does not
   move) and the per-cascade bias were left alone: no evidence they contribute. Only the RT path and shadow casters
   are affected; non-RT shaders are untouched.
+
+## 2026-12-21 - GL: the PCSS blocker search reads the shadow maps as floats
+- The GL backend could not build the ground pipeline: GLSL has no `textureLoad` from a depth texture, and the
+  soft-shadow blocker search in `common.wgsl` used one. The shader is translated whole, so hunts failed with
+  Overhauled graphics off too.
+- The maps are now also bound as unfilterable float (`shadow_depth`, globals binding 8) for that read; the
+  comparison samples keep the depth binding. One shader serves every backend, with no GL variant. Vulkan frames of
+  the shadow test scene are byte-identical before and after.
+- `world_shaders_translate_to_glsl` translates every world shader to GLSL without a GPU.

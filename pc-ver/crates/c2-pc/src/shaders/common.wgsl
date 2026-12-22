@@ -69,6 +69,9 @@ struct Shadow {
 // Procedural 256x256 seamless grayscale micro-detail noise (generated on CPU at startup).
 @group(0) @binding(6) var detail_tex: texture_2d<f32>;
 @group(0) @binding(7) var detail_samp: sampler;
+// `shadow_map` again, as plain floats: GLSL cannot `textureLoad` a depth
+// texture, and the PCSS blocker search needs the stored depths.
+@group(0) @binding(8) var shadow_depth: texture_2d_array<f32>;
 
 // Distance fade for micro-detail texturing: full up to ~3m (200 world units),
 // smoothly faded out by 15m (960 world units) to prevent distant shimmer.
@@ -154,7 +157,7 @@ fn disc(k: i32, n: i32, rot: f32) -> vec2<f32> {
 fn soft_lit(world: vec3<f32>, uv: vec2<f32>, z: f32, i: i32) -> f32 {
     let texel = shadow.params.y;
     let rot = 6.2831853 * fract(sin(dot(world.xz, vec2<f32>(12.9898, 78.233))) * 43758.547);
-    let dims = vec2<f32>(textureDimensions(shadow_map).xy);
+    let dims = vec2<f32>(textureDimensions(shadow_depth).xy);
     let top = vec2<i32>(dims) - vec2<i32>(1);
     let blockers = i32(shadow.pcss.x);
     let search = shadow.pcss.w;
@@ -162,7 +165,7 @@ fn soft_lit(world: vec3<f32>, uv: vec2<f32>, z: f32, i: i32) -> f32 {
     var found = 0.0;
     for (var k = 0; k < blockers; k++) {
         let at = vec2<i32>((uv + disc(k, blockers, rot) * search * texel) * dims);
-        let d = textureLoad(shadow_map, clamp(at, vec2<i32>(0), top), i, 0);
+        let d = textureLoad(shadow_depth, clamp(at, vec2<i32>(0), top), i, 0).r;
         if (d < z) {
             sum += d;
             found += 1.0;

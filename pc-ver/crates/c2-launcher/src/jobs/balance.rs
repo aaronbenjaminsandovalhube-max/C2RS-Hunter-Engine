@@ -101,7 +101,10 @@ fn build_game(i: Instance) -> Result<Built, String> {
     c2_mods::standalone::leave_out::push(&mut pack.vfs, &i.base_skip).map_err(|e| e.to_string())?;
     Ok(Built {
         vfs: pack.vfs,
-        residents: built.residents(&i.standalone_ids),
+        residents: c2_mods::standalone::leave_out::residents(
+            &i.base_skip,
+            &built.residents(&i.standalone_ids),
+        ),
     })
 }
 

@@ -692,3 +692,108 @@ prices {\n start = 100\n area = 50\n dino = 60\n dino = 65\n weapon = 9\n}\n.\n"
         let _ = std::fs::remove_dir_all(d);
     }
 }
+
+/// Leaving out a base area renumbers the maps after it, the standalones'
+/// included: a map group naming a `game` must still hold that game's maps.
+#[test]
+fn a_games_map_group_follows_the_maps_left_out_of_the_base() {
+    use c2_formats::dhc::{Dhc, PATH};
+    use c2_mods::recipe::{apply_settings, Recipe};
+
+    let base = tmp("group-base");
+    let menu = BASE_MENU.replace("area = 10\n", "area = 10\n area = 15\n");
+    write(
+        &base,
+        &[
+            ("HUNTDAT/_RES.TXT", BASE_RES.as_bytes()),
+            ("HUNTDAT/_MENU.TXT", menu.as_bytes()),
+            ("HUNTDAT/hunter.car", &model(&["stand"])),
+            ("HUNTDAT/velo.car", &model(&["run", "walk", "die"])),
+            ("HUNTDAT/WEAPONS/pistol.car", b"pistol"),
+            ("HUNTDAT/AREAS/AREA1.MAP", b"base map 1"),
+            ("HUNTDAT/AREAS/AREA1.RSC", b"base rsc 1"),
+            ("HUNTDAT/AREAS/AREA2.MAP", b"base map 2"),
+            ("HUNTDAT/AREAS/AREA2.RSC", b"base rsc 2"),
+        ],
+    );
+    let games = tmp("group-games");
+    let a = games.join("Game A");
+    write(
+        &a,
+        &[
+            ("HUNTDAT/_RES.TXT", A_RES.as_bytes()),
+            ("HUNTDAT/raptor_a.car", &model(&["run"])),
+            ("HUNTDAT/raptor_snow.car", &model(&["run"])),
+            ("HUNTDAT/WEAPONS/bow.car", b"bow"),
+            ("HUNTDAT/AREAS/AREA1.MAP", b"a map"),
+            ("HUNTDAT/AREAS/AREA1.RSC", b"a rsc"),
+        ],
+    );
+    let b = games.join("Game B");
+    write(
+        &b,
+        &[
+            ("HUNTDAT/_RES.TXT", B_RES.as_bytes()),
+            ("HUNTDAT/utah.car", &model(&["Ut_run", "Ut_wlk", "Ut_die"])),
+            (
+                "HUNTDAT/big.car",
+                &model(&["Bg_walk", "Bg_run", "Bg_idle1", "Bg_die", "Bg_slp"]),
+            ),
+            ("HUNTDAT/WEAPONS/rifle.car", b"rifle"),
+            ("HUNTDAT/AREAS/AREA1.MAP", b"b map"),
+            ("HUNTDAT/AREAS/AREA1.RSC", b"b rsc"),
+        ],
+    );
+    let recipe = Recipe::parse(
+        "[recipe]\nid = 'worlds'\n[recipe.skip]\nareas = [1]\n\
+         [settings.dhc]\nenabled = true\n\
+         [[settings.dhc.map_groups]]\nname = 'A'\ngame = 'a'\n\
+         [[settings.dhc.map_groups]]\nname = 'B'\ngame = 'b'\n\
+         [[settings.dhc.map_groups]]\nname = 'Base'\ngame = 'base'\n",
+    )
+    .expect("recipe");
+    let out = tmp("group-out");
+    let o = Options {
+        ambients: Ambients::Tied,
+        skip: vec![],
+        unlisted: Vec::new(),
+    };
+    let built = build(std::slice::from_ref(&base), &[a, b], &out, &o).expect("build");
+    let residents = built.residents(&["a".into(), "b".into()]);
+    let mut pack = add_ons(&out, &[], &built, &o).expect("add-ons");
+    apply_settings(&mut pack, &recipe, &residents).expect("settings");
+
+    let dhc = Dhc::parse(&pack.vfs.read(PATH).expect("_DHC.TXT"));
+    let held: Vec<(&str, Vec<Vec<u8>>)> = dhc
+        .groups
+        .iter()
+        .map(|g| {
+            let maps = g.maps.iter().map(|m| {
+                let path = format!("HUNTDAT/AREAS/{m}.MAP");
+                pack.vfs.read(&path).expect("the group's map")
+            });
+            (g.name.as_str(), maps.collect())
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [
+            ("A", vec![b"a map".to_vec()]),
+            ("B", vec![b"b map".to_vec()]),
+            ("Base", vec![b"base map 2".to_vec()]),
+        ]
+    );
+    // Every held map is one the menu lists.
+    let listed: Vec<String> = c2_mods::balance::area_maps(&pack.vfs)
+        .expect("areas")
+        .into_iter()
+        .map(|(_, stem)| stem)
+        .collect();
+    assert_eq!(listed, ["area1", "area2", "area3"]);
+    for m in dhc.groups.iter().flat_map(|g| &g.maps) {
+        assert!(listed.contains(m), "{m} has no menu entry");
+    }
+    for d in [base, games, out] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

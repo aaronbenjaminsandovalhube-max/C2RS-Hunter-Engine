@@ -16,6 +16,7 @@ use c2_formats::res_txt::{c_atoi, Block, ResTxt};
 use c2_vfs::{MemBackend, Vfs};
 
 use super::{renumber, skip::drop_refs, unquote, Moves, Result, Skip};
+use crate::variants::Resident;
 
 const RES: &str = "HUNTDAT/_RES.TXT";
 const MENU: &str = "HUNTDAT/_MENU.TXT";
@@ -32,6 +33,36 @@ fn parse(vfs: &Vfs, path: &str) -> Result<Option<ResTxt>> {
 /// `n` (from 1) among the `kept`: its new number (from 1).
 fn new_number(kept: &[u32], n: u32) -> Option<u32> {
     kept.iter().position(|&k| k == n).map(|i| i as u32 + 1)
+}
+
+/// `residents` (read before the parts were left out) with their maps'
+/// stems in the game as [`layer`] leaves it: a left-out `areaN` goes, those
+/// after it move up. Other stems stay.
+pub fn residents(skip: &Skip, residents: &[Resident]) -> Vec<Resident> {
+    let moved = |stem: &str| {
+        let Some(n) = stem
+            .strip_prefix("area")
+            .and_then(|d| d.parse::<u32>().ok())
+        else {
+            return Some(stem.to_string());
+        };
+        // `n` minus the left-out numbers below it (each counted once).
+        (!skip.areas.contains(&n)).then(|| {
+            let gone = (1..n).filter(|k| skip.areas.contains(k)).count() as u32;
+            format!("area{}", n - gone)
+        })
+    };
+    residents
+        .iter()
+        .map(|r| Resident {
+            areas: r
+                .areas
+                .iter()
+                .filter_map(|(own, stem)| Some((own.clone(), moved(stem)?)))
+                .collect(),
+            ..r.clone()
+        })
+        .collect()
 }
 
 /// Removes the blocks of section `name` at `gone` (numbers from 1 among
@@ -403,6 +434,34 @@ prices {\n start = 100\n area = 10\n area = 20\n area = 30\n dino = 1\n dino = 2
         assert_eq!(p.areas, 3);
         assert_eq!(p.huntables, ["A", "B", "C"]);
         assert_eq!(p.weapons, ["P", "Q"]);
+    }
+
+    #[test]
+    fn residents_maps_move_up_as_the_areas_do() {
+        let pair = |own: &str, stem: &str| (own.to_string(), stem.to_string());
+        let before = [Resident {
+            source: "a".into(),
+            areas: (1..=5)
+                .map(|n| pair(&format!("area{n}"), &format!("area{n}")))
+                .chain([pair("own", "mymap")])
+                .collect(),
+            ..Default::default()
+        }];
+        // Repeated and out-of-range numbers count once or not at all.
+        let skip = Skip {
+            areas: vec![4, 2, 2, 9],
+            ..Default::default()
+        };
+        assert_eq!(
+            residents(&skip, &before)[0].areas,
+            [
+                pair("area1", "area1"),
+                pair("area3", "area2"),
+                pair("area5", "area3"),
+                pair("own", "mymap"),
+            ]
+        );
+        assert_eq!(residents(&Skip::default(), &before), before);
     }
 
     #[test]

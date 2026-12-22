@@ -11,9 +11,11 @@ use crate::{ModError, Pack};
 /// standalone's parts (empty without standalones), for the DHC OS rules'
 /// map groups.
 pub fn apply_settings(pack: &mut Pack, r: &Recipe, residents: &[Resident]) -> Result<(), ModError> {
-    // They come first in the combined game, so the numbers hold with
-    // standalones and add-ons after them.
+    // They come first in the combined game, so the skip's numbers hold with
+    // standalones and add-ons after them. The maps after a left-out one are
+    // renumbered, so the residents' stems move with them.
     crate::standalone::leave_out::push(&mut pack.vfs, &r.recipe.skip)?;
+    let residents = crate::standalone::leave_out::residents(&r.recipe.skip, residents);
     let s = &r.settings;
     if s.predation.as_ref().is_some_and(|p| p.push(&mut pack.vfs)) {
         pack.notes.push("predation settings applied".into());
@@ -25,7 +27,7 @@ pub fn apply_settings(pack: &mut Pack, r: &Recipe, residents: &[Resident]) -> Re
         pack.notes.push("behavior settings applied".into());
     }
     if let Some(d) = &s.dhc {
-        if d.push(&mut pack.vfs, residents)? {
+        if d.push(&mut pack.vfs, &residents)? {
             pack.notes.push("DHC terminal rules applied".into());
         }
     }

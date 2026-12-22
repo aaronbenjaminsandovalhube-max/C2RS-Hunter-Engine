@@ -6,10 +6,12 @@ use std::path::{Path, PathBuf};
 
 mod accepted;
 mod game_root;
+mod origins;
 mod persist;
 mod search;
 pub use game_root::game_root;
 use game_root::same_game;
+pub use origins::{AddonOrigin, Imported};
 
 use c2_mods::recipe::{Pictures, Settings, Tuning};
 use serde::{Deserialize, Serialize};
@@ -334,6 +336,9 @@ pub struct Config {
     /// although its files differ from the recipe's ("Use this folder
     /// anyway"). Only that folder: another is checked afresh.
     pub accepted_overlays: BTreeMap<PathBuf, BTreeMap<String, PathBuf>>,
+    /// Imported add-on's folder -> the APK it was made from.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub addon_origins: BTreeMap<PathBuf, AddonOrigin>,
     /// Local output paths and packaging choices, separate from shareable recipes.
     pub instance_builds: BTreeMap<PathBuf, InstanceBuilds>,
     /// Where an instance's downloads are looked for, besides the ones it

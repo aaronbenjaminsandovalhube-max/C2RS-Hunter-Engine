@@ -371,6 +371,7 @@ mod job_tests {
             status: Status::Unset,
             remembered: false,
             differs: None,
+            difference: None,
             accept: false,
         });
         p.check_row(0, temp.0.join("missing"));
@@ -414,6 +415,7 @@ fn download_pages_open_one_at_a_time_in_order() {
         status: Status::Unset,
         remembered: false,
         differs: None,
+        difference: None,
         accept: false,
     };
     let rows = [

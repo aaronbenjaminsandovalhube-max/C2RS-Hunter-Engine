@@ -1,6 +1,17 @@
 //! Import workers. Publication finishes before the UI receives a result.
 use super::{Completion, Job};
-use std::path::PathBuf;
+use crate::config::AddonOrigin;
+use std::path::{Path, PathBuf};
+
+/// What is recorded of the APK add-ons are imported from.
+fn origin_of(apk: &Path) -> Result<AddonOrigin, String> {
+    let game_id = c2_mods::mobile_base::apk_game_id(apk).map_err(|e| e.to_string())?;
+    let hash = c2_mods::recipe::sha256_file(apk).map_err(|e| format!("{}: {e}", apk.display()))?;
+    Ok(AddonOrigin {
+        apk: hash,
+        game_id: game_id.into(),
+    })
+}
 
 pub(crate) fn mobile(
     job: &Job,
@@ -9,6 +20,7 @@ pub(crate) fn mobile(
     to: PathBuf,
 ) -> Result<Completion, String> {
     job.log(format!("Reading {}", apk.display()));
+    let origin = origin_of(&apk)?;
     let base = c2_mods::vanilla(&bases).map_err(|e| e.to_string())?;
     let stage = crate::publish::Staged::new(&to)?;
     let done = match c2_mods::mobile::import(&apk, &base, &stage.path) {
@@ -32,7 +44,10 @@ pub(crate) fn mobile(
             job.log(format!("  {n}"));
         }
     }
-    Ok(Completion::Imported(to))
+    Ok(Completion::Imported {
+        out: to,
+        origin: Some(origin),
+    })
 }
 
 pub(crate) fn ice_age(
@@ -67,5 +82,34 @@ pub(crate) fn ice_age(
     for d in added {
         job.log(d.display().to_string());
     }
-    Ok(Completion::Imported(to))
+    Ok(Completion::Imported {
+        out: to,
+        origin: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_origin_is_the_apks_hash_and_game() {
+        let t = crate::publish::tests::Temp::new();
+        let apk = t.0.join("a.apk");
+        assert!(origin_of(&apk).is_err());
+        for (file, id) in [
+            ("lib/arm64-v8a/libiceAge.so", "iceage-apk"),
+            ("lib/arm64-v8a/libdinHunter.so", "dinohunter-apk"),
+        ] {
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&apk).unwrap());
+            z.start_file(file, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            z.finish().unwrap();
+            let want = AddonOrigin {
+                apk: c2_mods::recipe::sha256(&std::fs::read(&apk).unwrap()),
+                game_id: id.into(),
+            };
+            assert_eq!(origin_of(&apk), Ok(want));
+        }
+    }
 }

@@ -2,6 +2,7 @@
 //! APKs, on small made-up folders.
 use super::apk_repair::assigned_apk;
 use super::*;
+use crate::config::{AddonOrigin, Imported};
 use crate::source_text as text;
 use crate::sources::Title;
 use c2_mods::mobile_base::{build_ui, UI_MARKER};
@@ -235,6 +236,100 @@ fn a_chosen_overlay_folder_is_kept_and_checked() {
             w.settle();
             assert!(w.note().contains("everything was found"), "{}", w.note());
             assert_eq!(folder_of(&w, &path, "ui"), Some(made));
+        },
+    );
+}
+
+fn dino_hunter() -> AddonOrigin {
+    AddonOrigin {
+        apk: sha256(b"apk"),
+        game_id: "dinohunter-apk".into(),
+    }
+}
+
+#[test]
+fn an_import_records_its_apk_by_folder_in_the_settings() {
+    isolated(
+        "apk_addons::an_import_records_its_apk_by_folder_in_the_settings",
+        |scratch| {
+            let out = crate::config::data_dir().join("mobile/game");
+            let amarg = imported(&out.join("Amarg"), b"amarg");
+            let mut w = Window::past_notices(scratch);
+            w.app.import_done(out.clone(), Some(dino_hunter()));
+            let kept = Window::start().app.cfg.addon_origins;
+            assert_eq!(kept.len(), 2);
+            for dir in [&amarg, &out] {
+                assert_eq!(kept.get(dir), Some(&dino_hunter()));
+            }
+        },
+    );
+}
+
+#[test]
+fn a_gone_import_is_named_with_its_apk_only_when_recorded() {
+    isolated(
+        "apk_addons::a_gone_import_is_named_with_its_apk_only_when_recorded",
+        |scratch| {
+            let gone = crate::config::data_dir().join("mobile/game/Amarg");
+            let mut w = Window::past_notices(scratch);
+            let path = addon_recipe(&mut w, scratch, b"amarg", &gone);
+            let note = fixed(&mut w, &path);
+            let line = text::fix_addon("amarg", Imported::Unrecorded, None);
+            assert!(note.contains(&line), "{note}");
+            w.app.cfg.record_origin(&gone, &[], &dino_hunter());
+            let note = fixed(&mut w, &path);
+            let line = text::fix_addon("amarg", Imported::From(Title::DhcApk), None);
+            assert!(note.contains(&line), "{note}");
+            assert!(w.app.ui.dialog.is_none() && !gone.exists());
+        },
+    );
+}
+
+#[test]
+fn an_addon_from_elsewhere_keeps_the_download_text() {
+    isolated(
+        "apk_addons::an_addon_from_elsewhere_keeps_the_download_text",
+        |scratch| {
+            let mut w = Window::past_notices(scratch);
+            let path = addon_recipe(&mut w, scratch, b"amarg", &scratch.join("gone"));
+            let note = fixed(&mut w, &path);
+            assert!(
+                note.contains("still missing amarg. Download each"),
+                "{note}"
+            );
+            assert!(!note.contains("APK"), "{note}");
+        },
+    );
+}
+
+/// The stuck state: the import came from the right APK, but by another
+/// version of the importer than the recipe was pinned with. It is reported
+/// with the file and both hashes, never taken, and nothing accepts it.
+#[test]
+fn an_import_that_is_not_as_pinned_is_reported_and_not_used() {
+    isolated(
+        "apk_addons::an_import_that_is_not_as_pinned_is_reported_and_not_used",
+        |scratch| {
+            let dir = crate::config::data_dir().join("mobile/game/Amarg");
+            imported(&dir, b"newer importer");
+            let mut w = Window::past_notices(scratch);
+            let path = addon_recipe(&mut w, scratch, b"older importer", &dir);
+            w.app.cfg.record_origin(&dir, &[], &dino_hunter());
+            let note = fixed(&mut w, &path);
+            let (expected, found) = (sha256(b"older importer"), sha256(b"newer importer"));
+            let line = format!("AMARG.CAR: expected {expected}, found {found}");
+            assert!(note.contains(&line), "{note}");
+            assert!(w.app.ui.dialog.is_none());
+            assert_eq!(
+                std::fs::read(dir.join("AMARG.CAR")).unwrap(),
+                b"newer importer"
+            );
+            // Play stops at the recipe page, which has no way past it.
+            w.app.start(path, crate::instances::Destination::Play);
+            w.settle();
+            let page = w.app.ui.recipe_page.as_ref().unwrap();
+            assert!(!page.ready());
+            assert!(!w.shows("anyway"), "{:?}", w.drawn);
         },
     );
 }

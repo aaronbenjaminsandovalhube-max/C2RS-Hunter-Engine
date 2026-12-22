@@ -220,7 +220,17 @@ impl Launcher {
         }
         let overlay = p.menu_overlay_problem();
         let mut missing: Vec<String> = p.missing().iter().map(|r| r.entry.id.clone()).collect();
+        // Imported animals and weapons are not rebuilt; what is known of
+        // them is said.
         let mut from_apk = Vec::new();
+        for row in p.missing().iter().filter(|r| r.kind == "mod") {
+            let folder = row.folder.as_deref();
+            if let Some(from) = folder.and_then(|dir| self.cfg.imported(dir)) {
+                missing.retain(|id| *id != row.entry.id);
+                let d = row.difference.as_ref();
+                from_apk.push(crate::source_text::fix_addon(&row.entry.id, from, d));
+            }
+        }
         // It has no download page: it is made from the player's APK.
         if let Some((entry, files)) = &overlay {
             missing.retain(|id| *id != entry.id);

@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use crate::apk_repair::Difference;
+use crate::config::Imported;
 
 pub const WELCOME_TITLE: &str = "Welcome";
 pub const WELCOME_INTRO: &str =
@@ -127,6 +128,26 @@ pub fn fix_overlay_differs(id: &str) -> String {
         "the phone menu overlay {id}, extracted from your Android APK, is not the one this \
          instance expects."
     )
+}
+
+/// Fix missing's line for an imported add-on: gone, or `differs` from what
+/// the recipe pins.
+pub fn fix_addon(id: &str, from: Imported, differs: Option<&Difference>) -> String {
+    let from = match from {
+        Imported::From(title) => format!("your {}", title.label()),
+        Imported::Unrecorded => "an Android APK the launcher has no record of".into(),
+    };
+    match differs {
+        None => format!(
+            "the add-on {id}, imported from {from}, was not found. It can't be rebuilt from \
+             here: set its folder with Edit."
+        ),
+        Some(d) => format!(
+            "the add-on {id}, imported from {from}, is not the one this instance expects, so it \
+             was not used. {}. Set the folder of the right one with Edit.",
+            difference(d)
+        ),
+    }
 }
 
 /// `file` with the hash the recipe lists and the one found.

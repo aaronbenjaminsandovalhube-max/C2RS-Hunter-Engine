@@ -404,7 +404,9 @@ impl Launcher {
     fn poll_job(&mut self) {
         if let Some(result) = self.job.poll() {
             match result {
-                Ok(crate::jobs::Completion::Imported(out)) => self.import_done(out),
+                Ok(crate::jobs::Completion::Imported { out, origin }) => {
+                    self.import_done(out, origin)
+                }
                 Ok(crate::jobs::Completion::BaseMatch(m)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         let (game, id) = *m;

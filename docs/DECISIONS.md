@@ -12370,3 +12370,14 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - **A rebuilt overlay that is not as pinned.** It is kept as the instance's overlay folder but not accepted. The message
   names the first file that differs with both hashes, and Play stops at the existing "Use this folder anyway". It is
   not offered again at once, because the same APK gives the same files.
+- **Origin of imported add-ons.** An import from an APK records that APK's hash and `game_id` in `launcher.toml`
+  (`addon_origins`), for each add-on's folder and for the whole import folder, which a recipe can also pin as one
+  entry. A shared recipe can't hold it: the APK is the player's own.
+- **No guesses for earlier imports.** An add-on in `mobile/` without a record is reported as having none. Any other
+  add-on keeps the download text.
+- **An import that is not as pinned** is reported with the file and both hashes and is never taken. The importer is
+  deterministic but its output changed between versions, so a recipe pinned with an older one cannot be met by
+  importing again. Only a pinned overlay may be used although it differs; add-ons still have no such choice.
+- **Not rebuilt yet.** An import reads the instance's game and its unpinned overlays, not the overlays its recipe
+  pins, while the animals, their menu slots and their prices follow from all of them. Rebuilding an add-on waits for
+  that to be settled.

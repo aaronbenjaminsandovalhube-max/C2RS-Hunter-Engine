@@ -77,7 +77,9 @@ shared) are above the boxes. **Settings** is the only other tab.
   base game that can't be checked and one that differs. For an
   instance on a game built from your APK whose folder is gone, it looks among the games already built
   from APKs, then asks before building it again from the APK you last built from or set in Settings (into
-  the old folder only if that is absent or empty), or for a folder.
+  the old folder only if that is absent or empty), or for a folder. It asks the same for
+  a game built by an older version of the converter, and for the phone menu overlay of an Android build.
+  Animals and weapons imported from an APK are looked for but not rebuilt.
 - **+ Other game** (above the boxes) keeps any other game on the home screen, like
   Steam's "Add a Non-Steam Game": the original Carnivores releases, a Modder's Edition `.exe` or
   anything else. Choose its **Program** (a `.exe` on Windows, an executable file on Linux), typed or

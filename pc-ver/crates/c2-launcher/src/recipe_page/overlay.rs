@@ -11,7 +11,7 @@ use c2_mods::recipe::{Located, OverlayCheck, RecipeMod};
 use eframe::egui::{self, RichText};
 
 use super::{Page, Row, Status};
-use crate::apk_repair::{is_menu_overlay, Files};
+use crate::apk_repair::{is_menu_overlay, Difference, Files};
 use crate::app::panel;
 use crate::theme;
 
@@ -31,6 +31,8 @@ impl Row {
             missing: l.missing.clone(),
             mismatched: l.mismatched.iter().map(|(p, ..)| p.clone()).collect(),
         });
+        let there = l.root.is_some();
+        self.difference = there.then(|| Difference::first(l, &self.entry)).flatten();
     }
 
     /// Whether the row's folder is the one `accepted` for it earlier.

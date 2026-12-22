@@ -1071,15 +1071,24 @@ fn collect_3dn_hashes(apk: &Apk) -> Result<BTreeMap<String, String>, ModError> {
     Ok(hashes)
 }
 
-/// Rebuilds what is done so far of `apk` as a game folder at `out`.
-pub fn build(apk: &Path, out: &Path) -> Result<Built, ModError> {
-    let zip = Apk(c2_vfs::ZipBackend::new(apk, "")?);
-    let ice_age = zip.0.files().iter().any(|f| f.ends_with("/libiceAge.so"));
-    let game_id = if ice_age {
+fn game_id_of(apk: &Apk) -> &'static str {
+    if apk.0.files().iter().any(|f| f.ends_with("/libiceAge.so")) {
         "iceage-apk"
     } else {
         "dinohunter-apk"
-    };
+    }
+}
+
+/// The `game_id` of the game in `apk`, as [`build`] records it.
+pub fn apk_game_id(apk: &Path) -> Result<&'static str, ModError> {
+    Ok(game_id_of(&Apk(c2_vfs::ZipBackend::new(apk, "")?)))
+}
+
+/// Rebuilds what is done so far of `apk` as a game folder at `out`.
+pub fn build(apk: &Path, out: &Path) -> Result<Built, ModError> {
+    let zip = Apk(c2_vfs::ZipBackend::new(apk, "")?);
+    let game_id = game_id_of(&zip);
+    let ice_age = game_id == "iceage-apk";
     let huntdat = out.join("HUNTDAT");
     let dir = huntdat.join("AREAS");
     std::fs::create_dir_all(&dir).map_err(io(&dir))?;
@@ -1422,6 +1431,7 @@ mod tests {
         }
         let built = build(&apk_path, &out_dir).expect("build succeeds");
         assert_eq!(built.game_id, "iceage-apk");
+        assert_eq!(apk_game_id(&apk_path).expect("game id"), "iceage-apk");
         assert_eq!(source_game_id(&out_dir).as_deref(), Some("iceage-apk"));
         assert!(!built_by_older_converter(&out_dir), "a fresh build");
 

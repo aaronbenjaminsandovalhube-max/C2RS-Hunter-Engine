@@ -31,7 +31,11 @@ pub(crate) enum ApkTarget {
 
 /// Successful work delivered exactly once to the UI.
 pub(crate) enum Completion {
-    Imported(PathBuf),
+    Imported {
+        out: PathBuf,
+        /// The APK it was made from; `None` for the PC Ice Age's.
+        origin: Option<crate::config::AddonOrigin>,
+    },
     /// The recipe editor's instance values (`balance::read_instance`).
     RecipeBalance(Box<c2_mods::balance::Balance>),
     /// The hands editor's weapons (`balance::read_hands_weapons`).
@@ -661,7 +665,7 @@ mod flow_tests {
         handle
             .start_task("first", move |_| {
                 rx.recv().map_err(|e| e.to_string())?;
-                Ok(Completion::Imported("first".into()))
+                Ok(Completion::Addons(vec!["first".into()]))
             })
             .unwrap();
         assert!(handle.start("overlap", vec![]).is_err());
@@ -670,7 +674,7 @@ mod flow_tests {
         assert!(handle.busy());
         assert!(handle.start("lost result", vec![]).is_err());
         assert!(
-            matches!(handle.poll(), Some(Ok(Completion::Imported(p))) if p == Path::new("first"))
+            matches!(handle.poll(), Some(Ok(Completion::Addons(p))) if p == [Path::new("first")])
         );
         assert!(handle.poll().is_none());
         assert!(!handle.busy());

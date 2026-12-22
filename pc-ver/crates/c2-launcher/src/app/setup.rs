@@ -133,16 +133,16 @@ impl Launcher {
     /// Building from an APK assigns it: its path is kept for the game it
     /// built, so Fix missing can build that game again.
     fn record_apk(&mut self, apk: &Path, out: &Path) {
-        let title = match c2_mods::mobile_base::source_game_id(out).as_deref() {
-            Some("dinohunter-apk") => Title::DhcApk,
-            Some("iceage-apk") => Title::IceAgeApk,
-            _ => return,
+        let id = c2_mods::mobile_base::source_game_id(out);
+        let Some(title) = id.as_deref().and_then(Title::from_game_id) else {
+            return;
         };
         self.cfg.sources.remember(title, apk);
         self.save();
     }
 
-    pub(super) fn import_done(&mut self, out: PathBuf) {
+    /// `origin`: the APK it was imported from, if it was one.
+    pub(super) fn import_done(&mut self, out: PathBuf, origin: Option<crate::config::AddonOrigin>) {
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(&out)
             .map(|rd| {
                 rd.flatten()
@@ -152,6 +152,10 @@ impl Launcher {
             })
             .unwrap_or_default();
         dirs.sort();
+        if let Some(origin) = origin {
+            self.cfg.record_origin(&out, &dirs, &origin);
+            self.save();
+        }
         let values = out.join(c2_mods::mobile::MOBILE_VALUES);
         self.cfg.mobile_values = values.exists().then_some(values);
         self.ui.balance.mobile = cfg_mobile(&self.cfg);

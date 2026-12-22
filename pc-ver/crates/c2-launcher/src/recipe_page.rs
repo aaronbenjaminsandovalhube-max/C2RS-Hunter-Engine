@@ -61,6 +61,8 @@ pub struct Row {
     pub remembered: bool,
     /// A pinned overlay's folder that differs and may be used anyway.
     pub differs: Option<Differs>,
+    /// The first file of the row's folder that is not as pinned.
+    pub(crate) difference: Option<crate::apk_repair::Difference>,
     /// The player chose to use that folder although it differs.
     pub accept: bool,
 }
@@ -173,6 +175,7 @@ impl Page {
                 status: Status::Unset,
                 remembered: false,
                 differs: None,
+                difference: None,
                 accept: false,
             })
             .collect();
@@ -267,6 +270,7 @@ impl Page {
         row.status = Status::Checking;
         row.remembered = false;
         row.differs = None;
+        row.difference = None;
         row.accept = row.accepted_before(&self.overlays_accepted_for);
         self.requests.push(crate::jobs::recipe::Check::Row {
             index: i,
@@ -686,6 +690,7 @@ impl Page {
             r.folder = None;
             r.status = Status::Unset;
             r.differs = None;
+            r.difference = None;
             r.accept = false;
         }
         self.overlays_ui(ui);

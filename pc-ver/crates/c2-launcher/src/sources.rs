@@ -60,6 +60,15 @@ impl Title {
         }
     }
 
+    /// The game of an APK by the `game_id` its converter records.
+    pub fn from_game_id(id: &str) -> Option<Self> {
+        match id {
+            "dinohunter-apk" => Some(Title::DhcApk),
+            "iceage-apk" => Some(Title::IceAgeApk),
+            _ => None,
+        }
+    }
+
     pub fn is_apk(self) -> bool {
         matches!(self, Title::DhcApk | Title::IceAgeApk)
     }

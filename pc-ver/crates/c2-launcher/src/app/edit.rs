@@ -27,6 +27,7 @@ impl Launcher {
                     game: dirs.first().cloned(),
                     overlays: dirs.into_iter().skip(1).collect(),
                     folders: u.folders,
+                    base_removed: u.base_removed,
                 }
             })
             .unwrap_or_default();

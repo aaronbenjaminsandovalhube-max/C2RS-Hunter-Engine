@@ -219,7 +219,9 @@ impl Launcher {
         }
         let missing: Vec<String> = p.missing().iter().map(|r| r.entry.id.clone()).collect();
         let base = p.base_problems();
-        let apk = p.apk_hash().map(str::to_string);
+        // A removed APK game is not asked for.
+        let apk = p.apk_hash().filter(|_| !p.base_removed());
+        let apk = apk.map(str::to_string);
         let base_id = p.recipe.recipe.base.clone();
         let mut u = p.to_use();
         u.on = false;

@@ -97,6 +97,8 @@ pub struct Draft {
     pub game: Option<PathBuf>,
     pub overlays: Vec<PathBuf>,
     pub folders: BTreeMap<String, PathBuf>,
+    /// `RecipeUse::base_removed`.
+    pub base_removed: bool,
 }
 
 impl Draft {
@@ -127,6 +129,10 @@ pub struct Editor {
     /// Base profile ids found beside the recipe (`bases/*.toml`).
     bases: Vec<String>,
     base_match: BaseMatch,
+    /// The base id last looked up, and whether it is built from an APK.
+    apk_base: Option<(String, bool)>,
+    /// "Remove from instance" is asking to be confirmed.
+    confirm_remove: bool,
     /// A game folder was just picked: its base profile becomes the
     /// recipe's once read.
     take_base: bool,
@@ -258,6 +264,8 @@ impl Editor {
             draft,
             bases: base_ids(path),
             base_match: BaseMatch::Unchecked,
+            apk_base: None,
+            confirm_remove: false,
             take_base: false,
             adding: false,
             queue: Vec::new(),
@@ -303,6 +311,7 @@ impl Editor {
             overlays: Some(self.draft.overlays.clone()),
             folders: self.draft.folders.clone(),
             on,
+            base_removed: self.draft.base_removed && self.draft.game.is_none(),
         }
     }
 
@@ -363,9 +372,39 @@ impl Editor {
     /// The game folder (the game in it, when a download's parent is given).
     pub fn set_game(&mut self, dir: PathBuf) {
         self.draft.game = Some(crate::config::game_root(&dir));
+        self.draft.base_removed = false;
         self.base_match = BaseMatch::Unchecked;
         self.take_base = true;
         self.extras.refresh_list();
+    }
+
+    /// Takes the instance's game away, to be kept on Save. Nothing on disk
+    /// is touched.
+    pub(crate) fn remove_game(&mut self) {
+        self.draft.game = None;
+        self.draft.base_removed = true;
+        self.base_match = BaseMatch::Unchecked;
+        self.take_base = false;
+        self.extras.refresh_list();
+    }
+
+    /// Whether the instance has a game that was built from an APK. A
+    /// folder that is gone is judged by the base the recipe expects.
+    fn has_apk_game(&mut self) -> bool {
+        let Some(game) = &self.draft.game else {
+            return false;
+        };
+        if crate::recipe_page::holds_game(game) {
+            return crate::config::find_ci(game, c2_mods::mobile_base::SOURCE_APK).is_some()
+                || crate::config::is_phone_game(game);
+        }
+        let id = &self.recipe.recipe.base;
+        if self.apk_base.as_ref().is_none_or(|(seen, _)| seen != id) {
+            let apk =
+                recipe::load_base(&self.path, &self.recipe).is_some_and(|b| !b.base.apk.is_empty());
+            self.apk_base = Some((id.clone(), apk));
+        }
+        self.apk_base.as_ref().is_some_and(|(_, apk)| *apk)
     }
 
     /// An answer to one of the editor's pick requests.

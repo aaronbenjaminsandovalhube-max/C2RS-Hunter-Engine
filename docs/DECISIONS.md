@@ -12330,3 +12330,14 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - **Clear forgets.** Clearing a tile removes the saved path.
 - **Shown.** Each tile says whether something is saved and whether it is still on disk. The first-run page is
   unchanged.
+
+## 2026-12-22 - Removing the APK game from an instance
+
+- **What it is.** The instance's base-game reference (its game folder). APK-built add-ons are ordinary entries with
+  their own remove button on the Add-ons page.
+- **Action.** "Remove from instance" on the editor's Base game page, shown when the instance has an APK-built game
+  (a folder that is gone counts when the recipe's base is built from an APK). It asks first and takes effect on Save.
+  No folder or APK is deleted.
+- **Kept in the launcher.** The removal is a flag beside the instance's folders in `launcher.toml`; the recipe and
+  its expected base are unchanged. While set, the kept folder is not picked up again and Fix missing reports no game
+  without asking for the APK. Choosing a game clears it.

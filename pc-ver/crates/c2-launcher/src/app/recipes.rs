@@ -176,6 +176,7 @@ impl Launcher {
             overlays: None,
             folders: Default::default(),
             on: false,
+            base_removed: false,
         });
         u.path = to.to_path_buf();
         // Only entries the recipe still has.

@@ -396,6 +396,9 @@ pub struct RecipeUse {
     /// Entry id -> its folder.
     pub folders: BTreeMap<String, PathBuf>,
     pub on: bool,
+    /// The player removed the APK-built game from this instance: nothing
+    /// looks for it or asks for it until a game is chosen again.
+    pub base_removed: bool,
 }
 
 impl RecipeUse {

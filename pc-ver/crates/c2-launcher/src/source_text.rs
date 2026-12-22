@@ -77,10 +77,26 @@ pub const FIX_APK_GONE: &str = "the files extracted from your Android APK were n
 pub const RECIPE_APK_NOT_FOUND: &str =
     "no game folder: the files extracted from your Android APK were not found; choose their \
      folder with Edit, Base game, or run Fix missing";
+/// The recipe page: the player removed the instance's APK game.
+pub const RECIPE_APK_REMOVED: &str =
+    "no game folder: the APK game was removed from this instance; choose a game with Edit, \
+     Base game";
 /// The recipe page: the game chosen is not the one built from the APK.
 pub const RECIPE_APK_OTHER_GAME: &str =
     "This game was not built from this instance's Android APK. Choose the folder that was, or \
      build it from that APK.";
+
+pub const REMOVE_APK: &str = "Remove from instance";
+pub const REMOVE_APK_TITLE: &str = "Remove the APK game from this instance?";
+pub const REMOVE_APK_CONFIRM: &str = "Remove";
+
+pub fn remove_apk_help(game: &Path) -> String {
+    format!(
+        "The instance forgets the game folder {}. Nothing is deleted: the files on disk and \
+         your APK are kept. Save the instance to keep this change.",
+        game.display()
+    )
+}
 
 pub fn apk_repair_gone(path: &Path) -> String {
     format!(

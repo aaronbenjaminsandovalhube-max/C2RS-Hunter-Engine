@@ -288,6 +288,7 @@ fn android_warns_about_a_base_game_with_no_game_data() {
         overlays: None,
         folders: Default::default(),
         on: true,
+        base_removed: false,
     };
     let problem = app
         .android_base_problem(&used(Some(empty)))
@@ -324,6 +325,7 @@ fn a_pc_game_asks_for_the_apk_overlay_until_it_has_one_or_the_player_declines() 
         overlays,
         folders: Default::default(),
         on: true,
+        base_removed: false,
     };
     let problem = |app: &Launcher, r: &RecipeUse| app.android_base_problem(r);
     assert_eq!(
@@ -369,6 +371,7 @@ fn a_greyed_build_button_says_why() {
         overlays: None,
         folders: Default::default(),
         on: true,
+        base_removed: false,
     });
     assert!(app.build_blocker(false).unwrap().contains("output folder"));
     assert!(app.build_blocker(true).is_none());

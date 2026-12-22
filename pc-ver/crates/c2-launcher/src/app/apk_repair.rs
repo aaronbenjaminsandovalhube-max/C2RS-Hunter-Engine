@@ -113,6 +113,7 @@ impl Launcher {
                     ..Default::default()
                 });
         u.game = Some(game);
+        u.base_removed = false;
         u.on = false;
         if let Some(cur) = self.cfg.recipe.as_mut().filter(|r| r.path == recipe) {
             cur.game = u.game.clone();

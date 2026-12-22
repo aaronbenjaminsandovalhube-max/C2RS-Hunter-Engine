@@ -6,7 +6,7 @@ use crate::source_text as text;
 use crate::sources::Title;
 
 /// The recipe `r.toml` on a base built from the APK holding `apk`.
-fn apk_recipe(dir: &Path, apk: &[u8]) -> PathBuf {
+pub(super) fn apk_recipe(dir: &Path, apk: &[u8]) -> PathBuf {
     let path = recipe(dir, "sa");
     std::fs::create_dir_all(dir.join("bases")).unwrap();
     std::fs::write(
@@ -21,7 +21,7 @@ fn apk_recipe(dir: &Path, apk: &[u8]) -> PathBuf {
 }
 
 /// A made-up game folder built from the APK holding `apk`.
-fn built(dir: &Path, apk: &[u8]) -> PathBuf {
+pub(super) fn built(dir: &Path, apk: &[u8]) -> PathBuf {
     std::fs::create_dir_all(dir.join("HUNTDAT")).unwrap();
     std::fs::write(
         dir.join(c2_mods::mobile_base::SOURCE_APK),
@@ -31,7 +31,7 @@ fn built(dir: &Path, apk: &[u8]) -> PathBuf {
     dir.to_path_buf()
 }
 
-fn remembered_game(w: &Window, path: &Path) -> Option<PathBuf> {
+pub(super) fn remembered_game(w: &Window, path: &Path) -> Option<PathBuf> {
     w.app.cfg.remembered(path).and_then(|r| r.game.clone())
 }
 
@@ -97,7 +97,7 @@ fn gone(scratch: &Path, assigned: Option<PathBuf>) -> (Window, PathBuf) {
     (w, path)
 }
 
-fn assigned_apk(scratch: &Path, data: &[u8]) -> PathBuf {
+pub(super) fn assigned_apk(scratch: &Path, data: &[u8]) -> PathBuf {
     let apk = scratch.join("game.apk");
     std::fs::write(&apk, data).unwrap();
     apk

@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::app::{help, panel};
+use crate::source_text as text;
 
 const ID_TIP: &str = "Lower case letters, digits and '-': the built game's folder name.";
 
@@ -19,6 +20,8 @@ pub enum BaseAsk {
 impl Editor {
     pub fn base_ui(&mut self, ui: &mut egui::Ui, busy: bool) -> BaseAsk {
         let mut ask = BaseAsk::Nothing;
+        let removable = self.has_apk_game();
+        let mut remove = false;
         let r = &mut self.recipe;
         panel(ui, |ui| {
             ui.label(RichText::new("Instance").color(theme::section()));
@@ -72,6 +75,11 @@ impl Editor {
                 {
                     ask = BaseAsk::ChooseApk;
                 }
+                if removable {
+                    remove = ui
+                        .add_enabled(!busy, egui::Button::new(text::REMOVE_APK))
+                        .clicked();
+                }
             });
             self.game_status_ui(ui);
         });
@@ -81,8 +89,41 @@ impl Editor {
             ui.add_space(6.0);
             self.loose_overlays_ui(ui);
         }
+        self.confirm_remove |= remove;
+        if self.confirm_remove {
+            self.remove_dialog(ui.ctx());
+        }
         // The base game's parts are picked on the Advanced page.
         ask
+    }
+
+    fn remove_dialog(&mut self, ctx: &egui::Context) {
+        let Some(game) = self.draft.game.clone() else {
+            self.confirm_remove = false;
+            return;
+        };
+        egui::Modal::new(egui::Id::unique("apk-remove-dialog")).show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.label(
+                RichText::new(text::REMOVE_APK_TITLE)
+                    .color(theme::sand())
+                    .strong(),
+            );
+            help(ui, &text::remove_apk_help(&game));
+            ui.horizontal(|ui| {
+                let size = egui::vec2(130.0, crate::touch::TOUCH);
+                let yes =
+                    egui::Button::new(RichText::new(text::REMOVE_APK_CONFIRM).color(theme::red()));
+                if ui.add(yes.min_size(size)).clicked() {
+                    self.remove_game();
+                    self.confirm_remove = false;
+                }
+                let no = egui::Button::new(text::APK_CANCEL).min_size(size);
+                if ui.add(no).clicked() {
+                    self.confirm_remove = false;
+                }
+            });
+        });
     }
 
     /// The game folder, what it is, and whether it is the base the recipe

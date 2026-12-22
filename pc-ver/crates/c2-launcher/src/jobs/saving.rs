@@ -59,6 +59,7 @@ pub(crate) fn from_setup(cfg: Config, out: PathBuf, id: String) -> Result<Comple
         overlays: Some(Vec::new()),
         folders: folders.into_iter().collect(),
         on: true,
+        base_removed: false,
     };
     Ok(Completion::Saved(Box::new((r, u))))
 }

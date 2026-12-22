@@ -517,6 +517,7 @@ impl Launcher {
                     overlays: None,
                     folders: Default::default(),
                     on: false,
+                    base_removed: false,
                 });
             }
             Err(e) => self.ui.note = Some((format!("Not created: {e}"), theme::red())),

@@ -3,6 +3,7 @@
 //! that can't be checked, are kept apart from it.
 
 use super::*;
+use crate::source_text as text;
 
 /// Why the instance's game isn't taken as its base, once checked.
 #[derive(Debug, Clone, PartialEq)]
@@ -97,6 +98,11 @@ impl Page {
             Some(_) => None,
         };
         self.accept_base = self.accepted_for.is_some() && self.accepted_for == self.game();
+        // A removed game is not looked for: its folder is still on disk.
+        if self.base_removed() && dirs.is_empty() {
+            self.base_status = Status::NoGame(text::RECIPE_APK_REMOVED.into());
+            return;
+        }
         let no_game = || Status::NoGame("no game folder: pick one with Edit, Base game".into());
         if let Some(e) = &self.base_error {
             // Launch protection fails closed: a game that can't be checked

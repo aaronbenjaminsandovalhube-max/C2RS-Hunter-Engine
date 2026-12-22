@@ -99,6 +99,8 @@ pub struct Page {
     /// The recipe's own game folder; `None`: the Game tab's game with its
     /// overlays.
     pub game: Option<PathBuf>,
+    /// `RecipeUse::base_removed`, as the page was opened.
+    base_removed: bool,
     pub rows: Vec<Row>,
     base_status: Status,
     /// Downloads folders being looked through.
@@ -180,6 +182,7 @@ impl Page {
             base,
             base_error,
             game: used.and_then(|u| u.game.clone()),
+            base_removed: used.is_some_and(|u| u.base_removed),
             rows,
             base_status: Status::Unset,
             scanning: 0,
@@ -247,7 +250,13 @@ impl Page {
                 .filter_map(|r| Some((r.entry.id.clone(), r.folder.clone()?)))
                 .collect(),
             on: true,
+            base_removed: self.base_removed(),
         }
+    }
+
+    /// The player removed the APK game and none has been chosen since.
+    pub fn base_removed(&self) -> bool {
+        self.base_removed && self.game.is_none()
     }
 
     fn check_row(&mut self, i: usize, dir: PathBuf) {

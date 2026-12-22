@@ -1,6 +1,7 @@
 //! `c2-cook --plan PACK`: the memory plan the 3DS makes for each area
 //! (`c2-3ds`'s `budget.rs`, built here too), for one pick and for the three
-//! costliest picks and weapons, without a console.
+//! costliest picks and weapons, without a console. Under each, per picked
+//! species, how many of its skins load.
 
 use std::path::Path;
 
@@ -57,6 +58,51 @@ fn line(label: &str, p: &Plan) -> String {
     )
 }
 
+/// For each species picked in `targets`, how many of its skins (the
+/// characters of its menu slot) `p` loads, and the model keys of the others.
+/// Nothing for a hunt that is refused or not planned: no skins are chosen
+/// there.
+fn skin_lines(hr: &HuntRules, p: &Plan, targets: Bits) -> Vec<String> {
+    if !p.planned || !p.fits {
+        return Vec::new();
+    }
+    let mut species: Vec<(usize, Vec<usize>)> = Vec::new();
+    for (c, role) in hr.roles.iter().enumerate() {
+        let Role::Slot(k) = *role else { continue };
+        if !targets.has(k + 10) {
+            continue;
+        }
+        match species.iter_mut().find(|s| s.0 == k) {
+            Some(s) => s.1.push(c),
+            None => species.push((k, vec![c])),
+        }
+    }
+    species
+        .into_iter()
+        .map(|(_, skins)| {
+            let name = skins
+                .first()
+                .and_then(|&c| hr.res.characters.get(c))
+                .map(|d| c2_core::dino::DinoInfo::from_def(d).name)
+                .unwrap_or_default();
+            let dropped: Vec<&str> = skins
+                .iter()
+                .filter(|&&c| !p.loads(c))
+                .map(|&c| hr.keys[c].as_str())
+                .collect();
+            let mut line = format!(
+                "      skins      {name}: {} of {} loaded",
+                skins.len() - dropped.len(),
+                skins.len()
+            );
+            if !dropped.is_empty() {
+                line += &format!(", dropped {}", dropped.join(" "));
+            }
+            line
+        })
+        .collect()
+}
+
 /// The slots of `hr`'s menu animals, costliest model first.
 fn slots_by_cost(info: &PackInfo, hr: &HuntRules) -> Vec<usize> {
     let mut slots: Vec<(usize, usize)> = hr
@@ -72,8 +118,14 @@ fn slots_by_cost(info: &PackInfo, hr: &HuntRules) -> Vec<usize> {
         })
         .collect();
     slots.sort_by_key(|s| (std::cmp::Reverse(s.1), s.0));
-    slots.dedup_by_key(|s| s.0);
-    slots.into_iter().map(|s| s.0).collect()
+    // A slot's skins need not sort next to each other.
+    let mut seen = Vec::new();
+    for (slot, _) in slots {
+        if !seen.contains(&slot) {
+            seen.push(slot);
+        }
+    }
+    seen
 }
 
 /// `C2COOK_DETAIL=1`: per area and per single pick, the plan's totals, the
@@ -217,8 +269,16 @@ pub fn report(pack: &Path) -> Result<()> {
                     }
                 }
             }
-            println!("{}", line(label, &plan(&info, &hr, &req)));
+            let p = plan(&info, &hr, &req);
+            println!("{}", line(label, &p));
+            for skins in skin_lines(&hr, &p, targets) {
+                println!("{skins}");
+            }
         }
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "plan_report_tests.rs"]
+mod tests;

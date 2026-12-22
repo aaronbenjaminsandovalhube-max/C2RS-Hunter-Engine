@@ -440,7 +440,13 @@ per animal in each hunt. It is not drawn otherwise, and it can still attack.
   closest water of its kind at least 200 m from the hunter, and one left
   more than 400 m behind is put back the same way unless no water is closer.
 - `c2-cook --plan PACK.c2pk` prints the plan for every area of a pack (one
-  pick, and the three costliest picks and weapons) without a console.
+  pick, and the three costliest picks and weapons) without a console. Under
+  each, a `skins` line per picked species counts the skins that plan loads and
+  names the model keys of the others, for example
+  `Rex: 2 of 3 loaded, dropped REX_C`. The figures are for file order, as in
+  the menu; a hunt's seed changes which skin loads first, so which are dropped
+  (and, where their sizes differ, how many) can vary. A refused or unplanned
+  hunt has no `skins` line.
 - An area's sound used for several slots is packed and loaded once.
 - Packs carry the `.RSC`/`.CAR` without textures or sounds. The app reads
   one light map from the `.MAP` and frees the rest of what only the PC uses

@@ -162,7 +162,7 @@ fn more_is_not_offered_without_an_entry_behind_it() {
 #[test]
 fn dhc_os_missions_entry_unchanged() {
     // The terminal's Missions entry is its own, not behind MORE.
-    let src = include_str!("../../../c2-core/src/dhc/terminal.rs");
+    let src = include_str!("../../../c2-core/src/dhc/terminal/menu.rs");
     assert!(src.contains("MainItem::Missions"));
 }
 

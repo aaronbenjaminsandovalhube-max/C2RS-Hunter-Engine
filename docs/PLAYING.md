@@ -73,7 +73,7 @@ shared) are above the boxes. **Settings** is the only other tab.
   **Export...** (the recipe to share, with its base game's hash list and patches), **Play in VR**,
   **Weapon hands...** (the instance's weapon hands editor: choose which parts of each gun are the
   hunter's arms; the editor's **Save** keeps the changed guns in the instance, and the instance's Save keeps it) and **Delete**. **Fix missing** looks through the mod and add-on folders set in
-  Settings and keeps what it finds. It reports separately what is still missing, no game folder, a
+  Settings, and through the add-ons and menu overlays already made from your APKs, and keeps what it finds. It reports separately what is still missing, no game folder, a
   base game that can't be checked and one that differs. For an
   instance on a game built from your APK whose folder is gone, it looks among the games already built
   from APKs, then asks before building it again from the APK you last built from or set in Settings (into

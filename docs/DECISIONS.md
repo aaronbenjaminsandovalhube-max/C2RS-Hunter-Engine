@@ -12356,3 +12356,9 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   building another copy, since several instances often share one build.
 - **Not covered.** The phone menu overlay has no version line: its marker is a pinned file, so a new line there would
   make every recipe that pins it differ.
+
+## 2026-12-22 - Fix missing for what is made from APKs (round 2)
+
+- **Search.** Fix missing also looks in the launcher's `mobile/` (imported animals and weapons) and `apk-ui/` (phone
+  menu overlays). An entry is taken only when every pinned hash matches. The two are not added to the player's search
+  folders, so Settings neither lists nor saves them, and unfinished installs there are passed over.

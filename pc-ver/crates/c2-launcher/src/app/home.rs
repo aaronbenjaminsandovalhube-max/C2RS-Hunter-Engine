@@ -190,8 +190,8 @@ impl Launcher {
     }
 
     /// Fix missing: the folders the instance was given checked, then the
-    /// search folders looked through for its base game and the downloads
-    /// still missing; what is found is kept for the instance.
+    /// search folders (and what was made from the player's APKs) looked
+    /// through for its base game and the downloads still missing; what is found is kept for the instance.
     pub(super) fn fix_missing(&mut self, path: PathBuf) {
         self.open_recipe(path);
         if self.ui.recipe_page.is_some() {
@@ -213,7 +213,7 @@ impl Launcher {
             return;
         }
         if stage == Fixing::Checking && !p.missing().is_empty() {
-            p.scan(self.cfg.search_dirs());
+            p.scan(self.cfg.fix_dirs());
             p.dispatch(&mut self.job);
             self.ui.fixing = Some(Fixing::Searching);
             return;

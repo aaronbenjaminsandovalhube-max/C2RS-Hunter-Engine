@@ -215,6 +215,9 @@ struct FrameHunter {
     in_range: bool,
 }
 
+/// Three world-space axis directions.
+type Axes = ([f32; 3], [f32; 3], [f32; 3]);
+
 /// World-space RGB axis anchors for a drawn remote hunter.
 #[derive(Clone, Copy, Debug)]
 struct HunterAnchors {
@@ -222,7 +225,7 @@ struct HunterAnchors {
     head_axes: ([f32; 3], [f32; 3], [f32; 3]),
     hand: [f32; 3],
     hand_axes: ([f32; 3], [f32; 3], [f32; 3]),
-    weapon_grip: Option<([f32; 3], ([f32; 3], [f32; 3], [f32; 3]))>,
+    weapon_grip: Option<([f32; 3], Axes)>,
 }
 
 /// Transforms a model-space point into world space using the same Y-rotation

@@ -194,7 +194,7 @@ mod tests {
     fn back_nudge_scales_smoothly_with_downward_pitch() {
         assert!((24.0..=36.0).contains(&BACK_NUDGE));
         assert!((44.0..=56.0).contains(&MAX_BACK_NUDGE));
-        assert!(MAX_BACK_NUDGE > BACK_NUDGE);
+        const { assert!(MAX_BACK_NUDGE > BACK_NUDGE) };
         assert_eq!(back_nudge(0.0), BACK_NUDGE);
         assert_eq!(back_nudge(FADE_FROM), BACK_NUDGE);
         assert_eq!(back_nudge(1.46), MAX_BACK_NUDGE);

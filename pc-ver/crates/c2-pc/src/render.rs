@@ -1287,6 +1287,28 @@ impl ModelRenderer {
             .unwrap_or(&self.textures)
     }
 
+    /// Draws `range` of the bound model for `inst`, which start at instance
+    /// `first`: one draw per run of a texture size, each with its bind group.
+    /// Instance layers are local to a size's array, so every pass that reads
+    /// the texture draws through this.
+    fn draw_runs(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        range: std::ops::Range<u32>,
+        inst: &[Instance],
+        first: u32,
+    ) {
+        match &self.skins {
+            Some(sk) => {
+                for (bucket, r) in sk.runs(inst) {
+                    pass.set_bind_group(1, self.group(bucket), &[]);
+                    pass.draw(range.clone(), first + r.start..first + r.end);
+                }
+            }
+            None => pass.draw(range, first..first + inst.len() as u32),
+        }
+    }
+
     fn instance_buffer(gpu: &Gpu, n: usize) -> wgpu::Buffer {
         gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("instances"),
@@ -1408,7 +1430,12 @@ impl ModelRenderer {
                     };
                     if !range.is_empty() && n > 0 {
                         pass.set_vertex_buffer(0, m.vbuf.slice(..));
-                        pass.draw(range, first..first + n);
+                        if phase == 0 {
+                            // Depth only: the texture is not read.
+                            pass.draw(range, first..first + n);
+                        } else {
+                            self.draw_runs(pass, range, inst, first);
+                        }
                     }
                     first += n;
                 }
@@ -1437,16 +1464,7 @@ impl ModelRenderer {
                 };
                 if !range.is_empty() && n > 0 {
                     pass.set_vertex_buffer(0, m.vbuf.slice(..));
-                    match &self.skins {
-                        // A run of instances per texture size.
-                        Some(sk) => {
-                            for (bucket, r) in sk.runs(inst) {
-                                pass.set_bind_group(1, self.group(bucket), &[]);
-                                pass.draw(range.clone(), first + r.start..first + r.end);
-                            }
-                        }
-                        None => pass.draw(range, first..first + n),
-                    }
+                    self.draw_runs(pass, range, inst, first);
                 }
                 first += n;
             }

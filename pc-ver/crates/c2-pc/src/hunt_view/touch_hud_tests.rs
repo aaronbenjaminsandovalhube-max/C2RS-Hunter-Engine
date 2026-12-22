@@ -355,6 +355,27 @@ fn a_game_without_the_kit_gets_drawn_buttons_at_the_shared_places() {
 
 #[test]
 #[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
+fn the_drawn_menu_tab_stays_when_observing_and_in_the_trophy_room() {
+    let Some(rig) = Rig::new("kitless_menu_tab") else {
+        return;
+    };
+    for (mode, observer, trophy) in [("observer", true, false), ("trophy room", false, true)] {
+        let mut v = kitless(&rig);
+        v.hunt.opts.observer = observer;
+        v.hunt.opts.trophy = trophy;
+        assert!(!v.touch_full() && v.touch.on, "{mode}");
+        let tab = v.touch_layout().tab;
+        let a = rig.pixels(&mut v);
+        // The same frame without the touch buttons.
+        v.touch.on = false;
+        let b = rig.pixels(&mut v);
+        assert!(differing_in(&a, &b, tab) > 100, "{mode}: the menu tab");
+    }
+    crate::touch_theme::force_kitless(false);
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
 fn the_drawn_pickers_answer_where_their_hexagons_are() {
     let Some(rig) = Rig::new("kitless_picker") else {
         return;

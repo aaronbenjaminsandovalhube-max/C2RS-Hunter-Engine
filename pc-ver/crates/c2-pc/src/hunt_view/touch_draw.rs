@@ -176,6 +176,11 @@ impl HuntView {
             "",
             out,
         );
+        // Every mode has a way to the menu, the trophy room and observing
+        // included.
+        if kitless {
+            self.menu_tab(&lay, out);
+        }
         if !self.touch_full() {
             return;
         }
@@ -183,7 +188,6 @@ impl HuntView {
             // The compass's place: the way into the map.
             let (x, y, w, h) = lay.compass;
             self.map_button((x + w / 2.0, y + h / 2.0, lay.geom.button()), 0.85, out);
-            self.menu_tab(&lay, out);
         }
         let prefs = self.setup.pc.touch;
         let fire_held = self.touch.fire.is_some();

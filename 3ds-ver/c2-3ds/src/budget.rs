@@ -19,6 +19,9 @@
 //! 8. What is left loads the picks' other characters (a slot's variants)
 //!    and raises the picks' limits.
 //!
+//! A body shared by variant skins is charged once, each further skin its
+//! own remainder (`skin_cost`).
+//!
 //! A pack without the plan's figures (`PackInfo::planned`), a survival and
 //! the trophy room load as they did before the plan ([`Plan::planned`] is
 //! false): every ambient species when ambient animals are on, no limits.
@@ -28,6 +31,7 @@ use c2_formats::bits::Bits;
 
 use crate::pack_info::PackInfo;
 use crate::rules::{HuntRules, Role};
+use crate::skin_cost::{added, model_kb};
 
 /// Main memory one placed animal takes, KiB: its `Character`, its share of
 /// the herd's lists and the allocator's overhead. Not measured on hardware;
@@ -209,22 +213,23 @@ impl<'a> Spend<'a> {
 
     /// What loading `c`'s model for an animal takes: its linear memory
     /// unless some character has loaded the key, its main memory unless
-    /// an animal has.
+    /// an animal has; of a body loaded that way already, the skin's share
+    /// alone.
     fn model(&self, c: usize) -> Kb {
         let Some(k) = self.key(c) else {
             return Kb::default();
         };
-        let full = model_kb(self.info, k);
+        let kb = added(self.info, k, &self.models, &self.animal_keys);
         Kb {
             linear: if self.models.contains(&k) {
                 0
             } else {
-                full.linear
+                kb.linear
             },
             heap: if self.animal_keys.contains(&k) {
                 0
             } else {
-                full.heap
+                kb.heap
             },
         }
     }
@@ -253,9 +258,14 @@ impl<'a> Spend<'a> {
         // its loading peak, which the hunters' animations stay under: they
         // were never charged there (C6-R2 measured `heapbase` equal with
         // one hunter and with all), and still are not.
-        let hunter_kb = hunter.map_or(Kb::default(), |k| Kb {
-            linear: model_kb(self.info, k).linear,
-            heap: 0,
+        let hunter_kb = hunter.map_or(Kb::default(), |k| {
+            // After `c`'s own model, which may be of the same body.
+            let mut loaded = self.models.clone();
+            loaded.extend(self.key(c));
+            Kb {
+                linear: added(self.info, k, &loaded, &[]).linear,
+                heap: 0,
+            }
         });
         let cost = self.model(c).plus(more).plus(hunter_kb);
         if !self.packed(c) || !self.fits(cost) {
@@ -305,15 +315,6 @@ impl<'a> Spend<'a> {
                 return;
             }
         }
-    }
-}
-
-/// What model `key` takes loaded.
-fn model_kb(info: &PackInfo, key: &str) -> Kb {
-    let m = format!("m:{key}");
-    Kb {
-        linear: info.cost(&m),
-        heap: info.heap(&m),
     }
 }
 
@@ -376,8 +377,8 @@ fn fixed(info: &PackInfo, rules: &HuntRules, req: &Request, heap: usize, hunters
     for &c in hunters {
         let key = rules.keys[c].as_str();
         if !seen.contains(&key) {
+            k.linear += added(info, key, &seen, &[]).linear;
             seen.push(key);
-            k.linear += info.cost(&format!("m:{key}"));
         }
     }
     // Each carried weapon's model in this hunt (`rules` are resolved for it).
@@ -455,12 +456,14 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
         // A key a hunter shares is in `fixed` already (linear memory).
         let hunter_keys: Vec<&str> = hunters.iter().map(|&h| rules.keys[h].as_str()).collect();
         let mut seen: Vec<&str> = Vec::new();
+        let mut linear = hunter_keys.clone();
         p.used = fixed(info, rules, req, bare, &hunters);
         for &c in &cheapest {
             let k = rules.keys[c].as_str();
             if !seen.contains(&k) {
+                let m = added(info, k, &linear, &seen);
                 seen.push(k);
-                let m = model_kb(info, k);
+                linear.push(k);
                 p.used.heap += m.heap;
                 if !hunter_keys.contains(&k) {
                     p.used.linear += m.linear;
@@ -650,11 +653,14 @@ fn unplanned(info: &PackInfo, rules: &HuntRules, req: &Request, budget: Kb) -> P
     // Without the plan, every hunter loads (as before it).
     let hunters: Vec<usize> = (0..n).filter(|&c| rules.roles[c] == Role::Hunter).collect();
     let mut used = fixed(info, rules, req, info.heap(&req.area), &hunters);
+    // The keys loaded, and of those the ones whose main memory is counted.
+    let mut linear: Vec<&str> = hunters.iter().map(|&h| rules.keys[h].as_str()).collect();
+    let mut heap: Vec<&str> = Vec::new();
     let mut max = vec![None; n];
     let mut ambient_models = Vec::new();
     let mut huntables = Vec::new();
     for (c, &role) in rules.roles.iter().enumerate() {
-        let m = format!("m:{}", rules.keys[c]);
+        let k = rules.keys[c].as_str();
         match role {
             Role::Hunter => max[c] = Some(usize::MAX),
             Role::Ambient if req.ambient_max > 0 => {
@@ -662,13 +668,15 @@ fn unplanned(info: &PackInfo, rules: &HuntRules, req: &Request, budget: Kb) -> P
                     continue;
                 }
                 // Its main memory is in the area's figure.
-                used.linear += info.cost(&m);
+                used.linear += added(info, k, &linear, &heap).linear;
+                linear.push(k);
                 max[c] = Some(usize::MAX);
                 ambient_models.push(c);
             }
             _ if picked(req, c, role) => {
-                used.linear += info.cost(&m);
-                used.heap += info.heap(&m);
+                used = used.plus(added(info, k, &linear, &heap));
+                linear.push(k);
+                heap.push(k);
                 max[c] = Some(usize::MAX);
                 huntables.push((c, usize::MAX));
             }
@@ -679,13 +687,12 @@ fn unplanned(info: &PackInfo, rules: &HuntRules, req: &Request, budget: Kb) -> P
     let mut native_secrets = Vec::new();
     if req.hunting {
         for c in natives(rules, req) {
-            let m = format!("m:{}", rules.keys[c]);
-            let add = Kb {
-                linear: info.cost(&m),
-                heap: info.heap(&m),
-            };
-            if info.costs.contains_key(&m) && used.plus(add).within(budget) {
+            let k = rules.keys[c].as_str();
+            let add = added(info, k, &linear, &heap);
+            if info.costs.contains_key(&format!("m:{k}")) && used.plus(add).within(budget) {
                 used = used.plus(add);
+                linear.push(k);
+                heap.push(k);
                 max[c] = Some(usize::MAX);
                 native_secrets.push((c, usize::MAX));
             }

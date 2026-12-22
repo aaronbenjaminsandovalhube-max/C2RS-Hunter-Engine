@@ -76,6 +76,10 @@ mod rules;
 #[path = "../../c2-3ds/src/script.rs"]
 #[allow(dead_code)]
 mod script;
+/// What each model adds to a 3DS hunt, for its plan.
+#[path = "../../c2-3ds/src/skin_cost.rs"]
+#[allow(dead_code)]
+mod skin_cost;
 /// The 3DS title page's layout, tested here on the host.
 #[cfg(test)]
 #[path = "../../c2-3ds/src/menu/title_layout.rs"]

@@ -23,6 +23,7 @@ use c2_vfs::Vfs;
 use crate::bodies;
 use crate::budget::{Plan, Request};
 use crate::rules::{HuntRules, Roam, Role, Rules};
+use crate::skin_cost;
 use crate::world::DrawInfo;
 use c2_formats::rules::Rules as InstRules;
 
@@ -535,25 +536,20 @@ impl Game {
         let mut trophies: Vec<usize> = Vec::new();
         let mut trophy_plan = None;
         if setup.trophy() {
-            let model = |i: usize| rules.keys.get(i).map(|k| format!("m:{k}"));
-            let hunter = (0..rules.roles.len()).filter(|&i| rules.roles[i] == Role::Hunter);
-            let base_linear_kb = info.cost("hunt")
-                + info.cost(&setup.area)
-                + hunter
-                    .filter_map(model)
-                    .map(|m| info.cost(&m))
-                    .sum::<usize>();
+            let hunters = (0..rules.roles.len()).filter(|&i| rules.roles[i] == Role::Hunter);
+            let shown = trophy_room::displayed_species(&room.bodies, rules.roles.len());
+            let (hunter_kb, costs) = skin_cost::room(&info, &rules.keys, hunters, &shown);
             let budget = trophy_room::Budget {
                 linear_kb: info.linear_kb,
                 heap_kb: info.heap_kb,
-                base_linear_kb,
+                base_linear_kb: info.cost("hunt") + info.cost(&setup.area) + hunter_kb,
                 base_heap_kb: info.heap(&setup.area),
             };
             let cost = |i: usize| {
-                let m = model(i).filter(|m| info.costs.contains_key(m))?;
+                let kb = costs.iter().find(|c| c.0 == i)?.1?;
                 Some(trophy_room::ModelCost {
-                    linear_kb: info.cost(&m),
-                    heap_kb: info.heap(&m),
+                    linear_kb: kb.linear,
+                    heap_kb: kb.heap,
                 })
             };
             let has_portrait = |i: usize| {

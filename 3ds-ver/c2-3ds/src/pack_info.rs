@@ -123,6 +123,10 @@ pub struct PackInfo {
     /// The body each model shares with its other skins (`skin.m:KEY =
     /// BODY`). Empty in packs from before the cooker named them.
     pub skins: HashMap<String, String>,
+    /// What each body takes (`body.m:BODY = HEAP,SOUNDS`): main memory and
+    /// the linear memory of its sounds, KiB. A body without a line (older
+    /// packs have none) is planned as if nothing shared it.
+    pub bodies: HashMap<String, (usize, usize)>,
 }
 
 fn list(v: &str) -> Vec<String> {
@@ -177,6 +181,14 @@ impl PackInfo {
             skins: m
                 .iter()
                 .filter_map(|(k, v)| Some((k.strip_prefix("skin.m:")?.to_string(), v.clone())))
+                .collect(),
+            bodies: m
+                .iter()
+                .filter_map(|(k, v)| {
+                    let (heap, sounds) = v.split_once(',')?;
+                    let figures = (heap.trim().parse().ok()?, sounds.trim().parse().ok()?);
+                    Some((k.strip_prefix("body.m:")?.to_string(), figures))
+                })
                 .collect(),
             weapon_alts: m
                 .iter()

@@ -39,7 +39,7 @@ impl Staged {
         let name = destination.file_name().ok_or("output has no filename")?;
         let transaction = parent.join(format!(".c2rs-install-{}", name.to_string_lossy()));
         fs::create_dir(&transaction).map_err(|e| format!(
-            "Cannot reserve {}: {e}. An interrupted install may be present; inspect its data and previous folders before retrying.", transaction.display()
+            "Couldn't reserve {}: {e}. An interrupted install may be left over; check its data and older folders before trying again.", transaction.display()
         ))?;
         let path = transaction.join("data");
         if let Err(e) = fs::create_dir(&path) {
@@ -81,7 +81,9 @@ impl Staged {
             }
             fs::create_dir_all(parent)?;
             if !crate::apk_repair::is_free(to) {
-                return Err(io::Error::other("no longer empty; nothing was replaced"));
+                return Err(io::Error::other(
+                    "isn't empty anymore; nothing was replaced",
+                ));
             }
             if real_directory(to)? {
                 fs::remove_dir(to)?;
@@ -131,14 +133,16 @@ impl Staged {
         if let Err(e) = rename(&self.path, &self.destination) {
             if had_old {
                 if let Err(restore) = rename(&self.backup, &self.destination) {
-                    return Err(format!("Publish failed: {e}; restore failed: {restore}. Previous install retained at {}; new output at {}", self.backup.display(), self.path.display()));
+                    return Err(format!("Couldn't publish: {e}; restoring also failed: {restore}. The previous install is kept at {}; the new output is at {}", self.backup.display(), self.path.display()));
                 }
             }
-            return Err(self.abort(format!("Publish failed; previous install preserved: {e}")));
+            return Err(self.abort(format!(
+                "Couldn't publish; the previous install was kept: {e}"
+            )));
         }
         Ok(cleanup(&self.transaction).err().map(|e| {
             format!(
-                "Install published; backup/transaction retained at {}: {e}",
+                "Installed; the backup and transaction are kept at {}: {e}",
                 self.transaction.display()
             )
         }))
@@ -287,7 +291,7 @@ pub(crate) mod tests {
                 |path| fs::remove_dir_all(path),
             )
             .unwrap_err();
-        assert!(error.contains("restore failed"));
+        assert!(error.contains("restoring also failed"));
         assert_eq!(fs::read(backup.join("old")).unwrap(), b"old");
         assert_eq!(pending(&t.0).len(), 1);
         assert!(Staged::new(&t.0.join("game")).is_err());

@@ -40,7 +40,7 @@ pub(crate) fn rebuild(
     let out = rebuild_target(original.as_deref(), built, name);
     if let Some(old) = original.filter(|old| *old != out) {
         job.log(format!(
-            "{} is not empty; it was left untouched. Building into {} instead.",
+            "{} isn't empty, so it was left alone. Building into {} instead.",
             old.display(),
             out.display()
         ));
@@ -66,7 +66,10 @@ fn extract(job: &Job, apk: &Path, to: &Path, replace: bool) -> Result<(), String
         return Err(stage.abort("The extraction did not write its marker".into()));
     }
     if !replace && !is_free(to) {
-        let why = format!("{} is no longer empty; nothing was replaced", to.display());
+        let why = format!(
+            "{} isn't empty anymore, so nothing was replaced",
+            to.display()
+        );
         return Err(stage.abort(why));
     }
     if let Some(warning) = stage.publish()? {

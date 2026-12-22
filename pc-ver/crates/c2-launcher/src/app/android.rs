@@ -241,7 +241,7 @@ impl Launcher {
             return;
         }
         let Some(recipe) = self.active_recipe().map(|r| r.path.clone()) else {
-            self.ui.note = Some(("Choose a saved instance first.".into(), theme::red()));
+            self.ui.note = Some(("Pick a saved instance first.".into(), theme::red()));
             return;
         };
         let stem = apk

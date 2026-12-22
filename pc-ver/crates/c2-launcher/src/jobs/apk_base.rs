@@ -45,7 +45,10 @@ fn install<T>(
     };
     // Whatever appeared while building.
     if !crate::apk_repair::is_free(to) {
-        let why = format!("{} is no longer empty; nothing was replaced", to.display());
+        let why = format!(
+            "{} isn't empty anymore, so nothing was replaced",
+            to.display()
+        );
         return Err(Failure::Folder(stage.abort(why)));
     }
     if let Some(warning) = stage.publish().map_err(Failure::Folder)? {
@@ -119,7 +122,7 @@ fn install_first<T>(
     };
     if let Some(old) = original.filter(|old| *old != to) {
         job.log(format!(
-            "{} is not empty; it was left untouched. Building into {} instead.",
+            "{} isn't empty, so it was left alone. Building into {} instead.",
             old.display(),
             to.display()
         ));
@@ -214,7 +217,7 @@ mod tests {
         std::fs::write(original.join("keep"), b"keep").unwrap();
         let (to, log) = rebuild_into(&temp, &original);
         assert_eq!(to.unwrap(), temp.0.join("apk-base/sa-2"));
-        assert!(log.contains("is not empty"), "{log}");
+        assert!(log.contains("isn't empty"), "{log}");
         assert_eq!(entries(&original), 1);
         assert_eq!(std::fs::read(original.join("keep")).unwrap(), b"keep");
     }

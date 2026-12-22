@@ -265,7 +265,7 @@ fn a_rebuild_leaves_an_occupied_folder_alone() {
             let job = w.app.job.current().unwrap();
             assert_eq!(job.title, "Building game from APK");
             let log = job.lines().join("\n");
-            assert!(log.contains("was left untouched"), "{log}");
+            assert!(log.contains("was left alone"), "{log}");
             assert!(log.contains("apk-base"), "{log}");
             assert_eq!(std::fs::read(original.join("mine")).unwrap(), b"mine");
             assert_eq!(std::fs::read_dir(&original).unwrap().count(), 1);

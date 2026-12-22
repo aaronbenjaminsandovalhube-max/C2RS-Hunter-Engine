@@ -59,7 +59,7 @@ fn an_absent_or_empty_folder_is_built_into_unasked() {
                 let (w, _) = asked(&scratch.join(empty.to_string()));
                 assert!(w.app.ui.dialog.is_none());
                 assert!(started(&w));
-                assert!(!log(&w).contains("Building the game into"));
+                assert!(!log(&w).contains("Building game into"));
             }
         },
     );

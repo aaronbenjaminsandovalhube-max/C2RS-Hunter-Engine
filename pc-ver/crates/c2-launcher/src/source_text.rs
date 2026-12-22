@@ -92,7 +92,7 @@ pub fn apk_folder_taken(path: &Path) -> String {
 
 /// The job log, for a build into the folder the player chose.
 pub fn apk_building_into(path: &Path) -> String {
-    format!("Building the game into {}.", path.display())
+    format!("Building game into {}.", path.display())
 }
 /// Fix missing's line for an APK-built base.
 pub const FIX_APK_GONE: &str = "Couldn't find the files extracted from your Android APK.";
@@ -111,7 +111,7 @@ pub const REMOVE_APK: &str = "Remove from instance";
 pub const REMOVE_APK_TITLE: &str = "Remove this APK game from the instance?";
 pub const REMOVE_APK_CONFIRM: &str = "Remove";
 pub const REMOVE_APK_HELP: &str =
-    "This only unlinks it from the instance—your files on disk won't be deleted.";
+    "This only unlinks it from the instance—your files on disk won't be deleted. Save the instance to keep this change.";
 
 pub fn apk_repair_gone(path: &Path) -> String {
     format!(

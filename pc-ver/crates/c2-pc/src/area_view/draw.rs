@@ -221,6 +221,15 @@ impl AreaView {
         self.rt_arc().is_some()
     }
 
+    /// Which parts of Overhauled graphics' look this frame draws.
+    pub(crate) fn look(&self) -> crate::rt::Look {
+        crate::rt::Look::new(
+            self.rt_sky,
+            self.area.cycle.is_some(),
+            self.modern_reflections,
+        )
+    }
+
     /// `Sun3dPos` for the time of day. With dynamic time it moves between
     /// dawn's and day's places; with RT MODE's sky, along its arc.
     pub(crate) fn sun_pos(&self) -> [f32; 3] {
@@ -314,7 +323,7 @@ impl AreaView {
                     glow: self.modern_sky_glow,
                 },
                 mirror: shot.mirror,
-                look: crate::rt::Look::new(self.rt_sky, self.modern_reflections),
+                look: self.look(),
             },
         );
         // Hunt2.cpp: under water the original fogs with the water's colour

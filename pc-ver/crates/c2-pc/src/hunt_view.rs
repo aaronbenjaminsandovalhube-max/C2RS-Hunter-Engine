@@ -458,7 +458,7 @@ impl Scene for HuntView {
             if let Some((obs, f)) = self.observer.as_ref().zip(self.mp_figures.as_mut()) {
                 f.set_view(
                     crate::net::hunter_figures::figure_range(self.view.radius),
-                    self.view.rt_sky,
+                    self.view.look().on,
                 );
                 let refs = obs
                     .hunter()

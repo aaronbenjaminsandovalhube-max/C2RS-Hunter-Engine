@@ -128,9 +128,8 @@ pub fn active(pc: &PcSettings, backend_ok: bool) -> bool {
 }
 
 /// The parts of Overhauled graphics' look that the world shaders draw
-/// (`common.wgsl`: `overhauled`, `pretty_water`). The default is the look
-/// with the setting off. The one place that decides which settings a part
-/// needs.
+/// (`common.wgsl`: `overhauled`, `pretty_water`). The default is the plain
+/// picture. The one place that decides what a part needs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Look {
     /// Surface detail, the fog zones' uneven tops, the softer sky glow and
@@ -142,12 +141,14 @@ pub struct Look {
 }
 
 impl Look {
-    /// `active`: Overhauled graphics runs ([`active`]); `pretty_water`: the
-    /// Pretty water setting.
-    pub fn new(active: bool, pretty_water: bool) -> Self {
+    /// `active`: Overhauled graphics runs ([`active`]); `day_cycle`: the
+    /// hunt has a day cycle, which its shadows and composite need as well;
+    /// `pretty_water`: the Pretty water setting.
+    pub fn new(active: bool, day_cycle: bool, pretty_water: bool) -> Self {
+        let on = active && day_cycle;
         Self {
-            on: active,
-            water: active && pretty_water,
+            on,
+            water: on && pretty_water,
         }
     }
 }
@@ -165,13 +166,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_water_look_needs_both_settings() {
-        assert_eq!(Look::new(false, false), Look::default());
-        assert_eq!(Look::new(false, true), Look::default());
-        let dry = Look::new(true, false);
-        assert!(dry.on && !dry.water);
-        let both = Look::new(true, true);
-        assert!(both.on && both.water);
+    fn the_look_needs_the_setting_and_a_day_cycle() {
+        for pretty_water in [false, true] {
+            for (active, day_cycle) in [(false, false), (false, true), (true, false)] {
+                let look = Look::new(active, day_cycle, pretty_water);
+                assert_eq!(look, Look::default(), "{active} {day_cycle}");
+            }
+            let look = Look::new(true, true, pretty_water);
+            assert!(look.on);
+            assert_eq!(look.water, pretty_water);
+        }
     }
 
     #[test]

@@ -251,9 +251,9 @@ impl HuntView {
         let (dinos, hunt, tints) = (&mut self.dinos, &self.hunt, &self.look.tints);
         #[cfg(feature = "multiplayer")]
         let (observer, mp_figures) = (self.observer.as_ref(), &mut self.mp_figures);
-        // Other hunters are mirrored with Overhauled graphics only.
+        // Other hunters are mirrored with Overhauled graphics' look only.
         #[cfg(feature = "multiplayer")]
-        let overhauled = self.view.rt_sky;
+        let overhauled = self.view.look().on;
         #[cfg(feature = "multiplayer")]
         let sun_pos = self.view.sun_pos();
         let eye = self.view.cam.pos.to_array();
@@ -368,7 +368,7 @@ impl HuntView {
         if let Some(f) = self.mp_figures.as_mut() {
             f.set_view(
                 crate::net::hunter_figures::figure_range(self.view.radius),
-                self.view.rt_sky,
+                self.view.look().on,
             );
         }
         #[cfg(feature = "multiplayer")]
@@ -408,10 +408,11 @@ impl HuntView {
             self.view.rt_shadows_active(),
         );
         // The player's own legs, looking down on foot in both single player
-        // (with Overhauled graphics, `load.rs`) and multiplayer (when built with the
+        // (with Overhauled graphics' look) and multiplayer (when built with the
         // `multiplayer` feature that provides the rig).
         #[cfg(feature = "multiplayer")]
-        let legs_shown = first_person
+        let legs_shown = (self.observer.is_some() || self.view.look().on)
+            && first_person
             && hunt.death.is_none()
             && !hunt.bin_mode
             && hunt.zoom() <= 1.0

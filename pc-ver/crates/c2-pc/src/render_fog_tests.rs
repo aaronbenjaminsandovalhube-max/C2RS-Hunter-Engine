@@ -224,15 +224,21 @@ fn ground_in_a_fog_zone_takes_its_colour_by_the_original_amount() -> anyhow::Res
 #[test]
 #[ignore = "requires an available wgpu adapter; run with --test-threads=1"]
 fn the_fog_top_is_uneven_with_overhauled_graphics_only() -> anyhow::Result<()> {
-    let look = |on, water| Run {
-        look: crate::rt::Look::new(on, water),
+    let look = |active, day_cycle, water| Run {
+        look: crate::rt::Look::new(active, day_cycle, water),
         ..Run::default()
     };
-    let [plain, pretty, overhauled] = render_runs(
+    let [plain, pretty, still, overhauled] = render_runs(
         foggy(1),
-        [look(false, false), look(false, true), look(true, false)],
+        [
+            look(false, true, false),
+            look(false, true, true),
+            look(true, false, true),
+            look(true, true, false),
+        ],
     )?;
     assert_eq!(plain, pretty);
+    assert_eq!(plain, still, "no day cycle");
     assert_ne!(plain, overhauled);
     Ok(())
 }

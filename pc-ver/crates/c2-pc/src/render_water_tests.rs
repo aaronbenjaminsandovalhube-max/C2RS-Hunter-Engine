@@ -608,21 +608,23 @@ fn the_water_look_needs_overhauled_graphics_and_pretty_water() -> anyhow::Result
     let rows = |p: &[u8]| p[(37 * SIZE * 4) as usize..(42 * SIZE * 4) as usize].to_vec();
     for mirror in [false, true] {
         let plain = render(mirror, Look::default())?;
-        assert_eq!(plain, render(mirror, Look::new(false, true))?);
-        let dry = render(mirror, Look::new(true, false))?;
+        assert_eq!(plain, render(mirror, Look::new(false, true, true))?);
+        let still = Look::new(true, false, true);
+        assert_eq!(plain, render(mirror, still)?, "no day cycle");
+        let dry = render(mirror, Look::new(true, true, false))?;
         assert_eq!(
             rows(&plain),
             rows(&dry),
             "Pretty water off, mirror {mirror}"
         );
-        let pretty = render(mirror, Look::new(true, true))?;
+        let pretty = render(mirror, Look::new(true, true, true))?;
         assert_ne!(rows(&plain), rows(&pretty), "no look, mirror {mirror}");
     }
     // Still water, and still a mirror: blue without it, the cliff's green
     // with it, and the red bed only through the soft shallows.
-    let seen = mean(&render(false, Look::new(true, true))?, 37..42);
+    let seen = mean(&render(false, Look::new(true, true, true))?, 37..42);
     assert!(seen[2] > 120.0 && seen[0] < 20.0, "water {seen:?}");
-    let seen = mean(&render(true, Look::new(true, true))?, 37..42);
+    let seen = mean(&render(true, Look::new(true, true, true))?, 37..42);
     assert!(seen[1] > seen[2] && seen[0] < seen[1] * 0.5, "{seen:?}");
     Ok(())
 }
@@ -657,7 +659,7 @@ fn the_water_look_follows_the_depth() -> anyhow::Result<()> {
         crate::scene::render(&gpu, &mut scene, &output, &frame);
         Ok(mean(&gpu.read_rgba(&texture)?, 24..40))
     };
-    let on = Look::new(true, true);
+    let on = Look::new(true, true, true);
     let plain = render(20, Look::default(), [1.0; 3])?;
     assert!((plain[0] - plain[2]).abs() < 2.0, "white water {plain:?}");
     let deep = render(20, on, [1.0; 3])?;
@@ -702,8 +704,9 @@ fn the_ground_has_grain_with_overhauled_graphics_only() -> anyhow::Result<()> {
         Ok(reds.len())
     };
     assert_eq!(shades(Look::default())?, 1);
-    assert_eq!(shades(Look::new(false, true))?, 1);
-    assert!(shades(Look::new(true, false))? > 1, "no grain");
+    assert_eq!(shades(Look::new(false, true, true))?, 1);
+    assert_eq!(shades(Look::new(true, false, true))?, 1, "no day cycle");
+    assert!(shades(Look::new(true, true, false))? > 1, "no grain");
     Ok(())
 }
 

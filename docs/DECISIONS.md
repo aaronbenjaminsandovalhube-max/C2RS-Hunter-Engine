@@ -12233,8 +12233,8 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 ## 2026-12-21 - Overhauled graphics gates its look; "Water reflections" is Pretty water
 - **Cause.** Commit f082796e changed the water, ground, model, fog zone and sky glow shaders for everyone, so the
   picture with Overhauled graphics off no longer matched the baseline ("with it off, output is unchanged").
-- **One gate.** `rt::Look` holds what a frame draws: `on` (Overhauled graphics runs: `AreaView::rt_sky`) and `water`
-  (that and the Pretty water setting). `FrameParams::look` carries it to two unused components of the globals
+- **One gate.** `rt::Look` holds what a frame draws: `on` (Overhauled graphics runs, `AreaView::rt_sky`, and the
+  hunt has a day cycle) and `water` (that and the Pretty water setting). `FrameParams::look` carries it to two unused components of the globals
   (`moon.w`, `water.w`), read through `overhauled()` and `pretty_water()` in `common.wgsl`. A uniform keeps one set of
   shaders and pipelines, leaves derivatives in uniform control flow, and is zero by default, so the viewers, menus and
   VR draw the plain look. The mirror's own flag (`reflect.y`) was not used: it goes off when the camera nears the
@@ -12246,7 +12246,12 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   back-face culling. Without the look the legs stand 16 units back at the feet, wound as the model has them, as before.
 - **Behind `water`:** depth absorption, foam, the soft shoreline and the distant water's depth bias. Overhauled
   graphics with Pretty water off draws the plain water.
-- **Already behind it:** cascaded shadows and the composite need the setting and a day cycle.
+- **Day cycle.** The look needs what the cascaded shadows and the composite already need, so the parts show together:
+  with static time, Overhauled graphics draws the plain picture. The sun and moon glow and the sun through fog, which
+  Overhauled graphics turns on by itself (decision 3), are older and still show then, at their plain strength.
+- **Multiplayer.** A session has no day cycle (`step_hunt` clears it), so none of the look shows in one, the other
+  hunters' shading and reflections and the local legs fixes included. It would need a cycle shared by the session.
+  Other hunters' blob shadows cannot show at all: they need the look, and the cascades that come with it replace them.
 - **Rename.** The setting "Water reflections" is "Pretty water", saved as `pretty_water`. `modern_reflections` is read
   when the new key is absent. The default (off) is unchanged.
 - **Check.** 72 `area` views (4 original maps, 3 cameras, 6 option sets by day, dusk and night) against the commit

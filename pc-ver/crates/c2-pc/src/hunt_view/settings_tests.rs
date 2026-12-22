@@ -201,3 +201,50 @@ fn each_group_of_live_settings_reaches_the_hunt() {
     assert_eq!(v.hunt.opts.view_r, 42 + o.view_r / 8 * 2);
     v.apply_settings(&base, pc0);
 }
+
+/// Overhauled graphics without a day cycle draws the plain picture; with one,
+/// its look, the water's only with Pretty water.
+#[test]
+#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
+fn the_overhauled_look_waits_for_the_day_cycle() {
+    let Some(game) = original_game("the_overhauled_look_waits") else {
+        return;
+    };
+    let _scratch = isolated();
+    let (gpu, target) = Gpu::offscreen(SIZE).expect("a graphics adapter");
+    let Target::Offscreen { texture } = &target else {
+        panic!("an offscreen target");
+    };
+    let frame = Frame::new(&gpu, SIZE);
+    let picture = texture.create_view(&Default::default());
+    let mut v = load_view(&gpu, &game, 0, true);
+    v.view.area.cycle = None;
+    // The water and clouds move with the clock: hold it.
+    v.view.capture = Some((1000, false));
+    let options = v.hunt.room.options;
+    let mut pc = v.setup.pc;
+    // The glows Overhauled graphics turns on by itself (docs/DECISIONS.md,
+    // Overhauled graphics 3) are on in both pictures.
+    pc.modern_sky_glow = 1;
+    pc.modern_fog_glow = 1;
+    pc.modern_reflections = 1;
+    let mut draw = |v: &mut HuntView, rt_mode, pretty_water| {
+        pc.rt_mode = rt_mode;
+        pc.modern_reflections = pretty_water;
+        v.apply_settings(&options, pc);
+        render(&gpu, v, &picture, &frame);
+        gpu.read_rgba(texture).expect("pixels")
+    };
+    let plain = draw(&mut v, 0, 1);
+    let still = draw(&mut v, 1, 1);
+    assert_eq!(v.view.look(), crate::rt::Look::default());
+    assert!(plain == still, "the look shows without a day cycle");
+
+    v.view.area.cycle = Some(c2_core::day_cycle::DayCycle::new(v.setup.time));
+    draw(&mut v, 0, 1);
+    assert_eq!(v.view.look(), crate::rt::Look::default());
+    draw(&mut v, 1, 0);
+    assert!(v.view.look().on && !v.view.look().water);
+    draw(&mut v, 1, 1);
+    assert!(v.view.look().on && v.view.look().water);
+}

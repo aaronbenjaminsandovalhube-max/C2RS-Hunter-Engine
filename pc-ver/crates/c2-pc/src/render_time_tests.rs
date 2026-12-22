@@ -496,9 +496,11 @@ fn sky_glow_lights_the_sky_around_the_sun_and_moon() -> anyhow::Result<()> {
 
     // Overhauled graphics' halo at the sun is weaker, and only its.
     let look = crate::rt::Look::new;
-    let (soft, _) = sample_with(0.0, light(up, away, true), look(true, false))?;
+    let (soft, _) = sample_with(0.0, light(up, away, true), look(true, true, false))?;
     assert!(soft[0] > off[0] && soft[0] + 5 < day[0], "{soft:?} {day:?}");
-    let (pretty, _) = sample_with(0.0, light(up, away, true), look(false, true))?;
+    let (pretty, _) = sample_with(0.0, light(up, away, true), look(false, true, true))?;
     assert_eq!(pretty, day);
+    let (still, _) = sample_with(0.0, light(up, away, true), look(true, false, true))?;
+    assert_eq!(still, day, "no day cycle");
     Ok(())
 }

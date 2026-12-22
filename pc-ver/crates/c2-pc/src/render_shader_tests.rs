@@ -51,12 +51,12 @@ fn world_shaders_validate_and_read_no_storage_buffers() {
 }
 
 /// The look's gates (`common.wgsl`: `overhauled`, `pretty_water`) reach the
-/// shaders only with their settings on, and change no other field.
+/// shaders only with what they need on, and change no other field.
 #[test]
-fn the_look_flags_are_off_unless_their_settings_are_on() {
+fn the_look_flags_are_off_unless_all_they_need_is_on() {
     use crate::rt::Look;
 
-    let of = |active, pretty| {
+    let of = |active, day_cycle, pretty| {
         GlobalsData::new(&FrameParams {
             view: Mat4::IDENTITY,
             proj: Mat4::IDENTITY,
@@ -75,18 +75,17 @@ fn the_look_flags_are_off_unless_their_settings_are_on() {
             absorb: [1.0; 3],
             sky: Default::default(),
             mirror: None,
-            look: Look::new(active, pretty),
+            look: Look::new(active, day_cycle, pretty),
         })
     };
     let flags = |d: &GlobalsData| (d.moon[3], d.water[3]);
-    let off = of(false, false);
+    let off = of(false, true, false);
     assert_eq!(flags(&off), (0.0, 0.0));
-    assert_eq!(
-        bytemuck::bytes_of(&off),
-        bytemuck::bytes_of(&of(false, true))
-    );
-    assert_eq!(flags(&of(true, false)), (1.0, 0.0));
-    let mut on = of(true, true);
+    for plain in [of(false, true, true), of(true, false, true)] {
+        assert_eq!(bytemuck::bytes_of(&off), bytemuck::bytes_of(&plain));
+    }
+    assert_eq!(flags(&of(true, true, false)), (1.0, 0.0));
+    let mut on = of(true, true, true);
     assert_eq!(flags(&on), (1.0, 1.0));
     (on.moon[3], on.water[3]) = (0.0, 0.0);
     assert_eq!(bytemuck::bytes_of(&off), bytemuck::bytes_of(&on));

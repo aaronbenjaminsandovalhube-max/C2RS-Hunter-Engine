@@ -143,7 +143,8 @@ pub struct AreaView {
     /// RT MODE's shadow maps, made on first use (`draw_shadow_maps`).
     rt_shadows: Option<crate::render::shadow_map::ShadowMap>,
     /// Pretty water (`settings::PcSettings::modern_reflections`): the water
-    /// mirrors the world, and with [`AreaView::rt_sky`] takes the look too.
+    /// mirrors the world, and can take Overhauled graphics' look
+    /// ([`AreaView::look`]).
     pub modern_reflections: bool,
     /// Sun through fog (`settings::PcSettings::modern_fog_glow`).
     pub modern_fog_glow: bool,

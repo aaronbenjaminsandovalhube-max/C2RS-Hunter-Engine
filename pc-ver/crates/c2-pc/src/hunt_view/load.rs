@@ -136,7 +136,8 @@ impl HuntView {
         let mp_figures = if session.is_some() {
             crate::net::hunter_figures::HunterFigures::load(&huntdat, &res)
         } else if crate::rt::active(&setup.pc, view.rt_ok) {
-            // Without a session, only Overhauled graphics shows the legs.
+            // Without a session, only Overhauled graphics' look shows the legs
+            // (`draw_world`); the day cycle it needs may be set later.
             crate::net::hunter_figures::HunterFigures::load_local_legs(&huntdat, &res)
         } else {
             None

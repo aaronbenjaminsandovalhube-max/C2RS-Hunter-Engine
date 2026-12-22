@@ -73,7 +73,11 @@ pub fn screenshot(size: (u32, u32), out: &std::path::Path, make: MakeScene) -> R
         scene.update(&gpu, 0.0, &i);
         render(&gpu, scene.as_mut(), &view, &frame);
     }
-    let rgba = gpu.read_rgba(texture)?;
+    let mut rgba = gpu.read_rgba(texture)?;
+    // The frame's alpha is the cut-out tag (model.wgsl), not transparency.
+    for p in rgba.as_chunks_mut::<4>().0 {
+        p[3] = 255;
+    }
     std::fs::write(out, crate::png::encode_rgba(size.0, size.1, &rgba))?;
     println!("{}: {}", out.display(), scene.title());
     Ok(())

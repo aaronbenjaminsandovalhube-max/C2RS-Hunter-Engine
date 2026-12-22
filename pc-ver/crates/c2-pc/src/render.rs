@@ -744,6 +744,15 @@ fn pipeline_with_cull(
         })
 }
 
+/// Raster bias of the shadow maps, against acne on slopes steep to the light.
+/// The slope term does the work; `shadow_light` (`common.wgsl`) adds its own
+/// per-cascade bias on top. No clamp: GLES does not offer one everywhere.
+const SHADOW_DEPTH_BIAS: wgpu::DepthBiasState = wgpu::DepthBiasState {
+    constant: 2,
+    slope_scale: 2.0,
+    clamp: 0.0,
+};
+
 #[allow(clippy::too_many_arguments)]
 fn shadow_pipeline_with_cull(
     gpu: &Gpu,
@@ -775,7 +784,12 @@ fn shadow_pipeline_with_cull(
                 cull_mode,
                 ..Default::default()
             },
-            depth_stencil: depth_state(true, wgpu::CompareFunction::Less),
+            depth_stencil: depth_state(true, wgpu::CompareFunction::Less).map(|d| {
+                wgpu::DepthStencilState {
+                    bias: SHADOW_DEPTH_BIAS,
+                    ..d
+                }
+            }),
             multisample: Default::default(),
             fragment,
             multiview_mask: None,

@@ -12450,3 +12450,22 @@ unchanged.
 - **One path.** The game and the launcher both take the data folder, the instance's folder and the file's name from
   `c2_core::user_data`. The game's overlay is `c2-pc/src/settings_instance.rs`.
 - The 19 colour slots of `[settings.dhc.theme]` stay in the recipe and are drawn over the hue as before.
+
+## 2026-12-22 - Shadow depth bias, PC mip levels and the cut-out alpha tag
+
+Supersedes the "Mip levels for the ground's and models' textures, Android only" item of "2026-11-06 —
+Android rendering performance".
+
+- **Mip levels on every `c2-pc` platform** (`gpu::WORLD_MIPS`). PC world textures now have them too, so far,
+  small surfaces do not shimmer. Standard filtering blends between levels (`Linear`); the classic point-sample
+  filter keeps one level per pixel (`Nearest`). `C2_DIAG_MIPS=0|1` still overrides the default.
+- **Alpha-weighted 2x2 downsampling** (`mips.rs`). A texel's alpha is its block's average, and its colour is
+  weighted by alpha, so clear texels add no colour. This replaces the original's top-left coverage rule
+  (`CreateMipMapMT`). Rescaling each level to keep its alpha coverage waits for the hardware visual checks.
+- **Shadow depth bias.** The shadow pipelines use `constant` 2, `slope_scale` 2.0 and no clamp, against acne
+  on slopes steep to the light, on top of the per-cascade bias in `shadow_light`.
+- **Cut-out thresholds.** The shadow pass discards below alpha 0.375; the colour pass stays at 0.5, so thin
+  foliage keeps casting from the smaller levels.
+- **Alpha tag.** `fs_cutout` writes alpha 0 and opaque model faces write 1, to mark foliage in the frame for a
+  later pass. The cut-out pipeline does not blend. The RT composite writes alpha 1 and screenshots write 255.
+  The window surface asks for `Auto` alpha, which resolves to opaque or inherited, never to a blended mode.

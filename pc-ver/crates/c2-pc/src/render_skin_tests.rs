@@ -283,8 +283,8 @@ fn an_outline_leaves_every_size_its_own_array() -> anyhow::Result<()> {
 #[test]
 #[ignore = "requires an available wgpu adapter"]
 fn an_hd_skin_in_the_renderer_leaves_a_256_model_as_it_was() -> anyhow::Result<()> {
-    // Fine noise, drawn far smaller than 256 wide: mip levels the 256 array
-    // does not have by itself would smooth it.
+    // Fine noise, drawn far smaller than 256 wide, so a change to the 256
+    // array's sampling or mip levels shows.
     let mut seed = 1u32;
     let noise: Vec<u8> = (0..256 * 256)
         .flat_map(|_| {
@@ -299,7 +299,14 @@ fn an_hd_skin_in_the_renderer_leaves_a_256_model_as_it_was() -> anyhow::Result<(
         &[[0.0, 1.0]],
         Look::default(),
     )?;
-    assert!(alone.iter().any(|p| p[0] > 200), "the model is in view");
+    // Minified noise averages to mid grey in the mip levels (about 127, not
+    // the 255 of a single texel), so look for pixels half that far from the
+    // background, the frame's corner.
+    let background = alone[0][0];
+    assert!(
+        alone.iter().any(|p| p[0].abs_diff(background) > 64),
+        "the model is in view"
+    );
     assert!(alone == beside, "the 256 model changed");
     Ok(())
 }

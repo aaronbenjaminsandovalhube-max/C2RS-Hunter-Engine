@@ -203,14 +203,18 @@ fn fs_cutout(i: VOut) -> @location(0) vec4<f32> {
     if (c.a < 0.5 || dithered_out(i)) {
         discard;
     }
-    return vec4<f32>(fogged(zone_fogged(surface_light(d.rgb, d.light, i.world), i.zone), i.dist), 1.0);
+    // Alpha 0 tags cut-out pixels in the frame (opaque faces write 1). The
+    // pipeline does not blend; the composite and screenshots make it opaque.
+    return vec4<f32>(fogged(zone_fogged(surface_light(d.rgb, d.light, i.world), i.zone), i.dist), 0.0);
 }
 
 // Depth-only shadow pass for cutout faces: preserves alpha testing without a
 // colour attachment.
 @fragment
 fn fs_shadow_cutout(i: VOut) {
-    if (textureSample(tex, samp, i.uv, i.layer).a < 0.5) {
+    // Below the colour pass's 0.5, so thin foliage keeps casting from the
+    // smaller mip levels.
+    if (textureSample(tex, samp, i.uv, i.layer).a < 0.375) {
         discard;
     }
 }

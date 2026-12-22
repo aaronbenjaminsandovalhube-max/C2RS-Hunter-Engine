@@ -1,9 +1,8 @@
-//! Mip levels for the world's textures, built as the original builds its
-//! smaller textures (`Resources.cpp: CreateMipMapMT`): each texel of the
-//! next level averages a 2x2 block, a clear top-left texel keeps the block
-//! clear, and clear texels among the other three count as the top-left one.
-//! Taking the coverage from one texel, not the average, keeps far foliage
-//! as dense as near.
+//! Mip levels for the world's textures. Each texel of the next level covers
+//! a 2x2 block: its alpha is the block's average, so partial coverage carries
+//! down the chain to the shaders' cut-out tests, and its colour is weighted by
+//! alpha, so clear texels do not darken the edges. Opaque blocks average as
+//! the original's smaller textures do (`Resources.cpp: CreateMipMapMT`).
 //!
 //! The original has one smaller level and picks it by distance (past 10
 //! cells for the ground, 12 for models, `renderd3d.cpp`); here the GPU picks
@@ -19,24 +18,25 @@ pub fn half(src: &[u8], w: usize, h: usize) -> Vec<u8> {
     };
     for y in 0..hh {
         for x in 0..hw {
-            let c1 = at(x * 2, y * 2);
-            let o = (y * hw + x) * 4;
-            if c1[3] < 128 {
-                continue; // clear, as the top-left texel
-            }
-            let others = [
+            let block = [
+                at(x * 2, y * 2),
                 at(x * 2 + 1, y * 2),
                 at(x * 2, y * 2 + 1),
                 at(x * 2 + 1, y * 2 + 1),
             ];
-            for k in 0..3 {
-                let sum: u32 = std::iter::once(c1)
-                    .chain(others.iter().map(|c| if c[3] < 128 { c1 } else { *c }))
-                    .map(|c| u32::from(c[k]))
-                    .sum();
-                out[o + k] = ((sum + 2) / 4) as u8;
+            let alpha: u32 = block.iter().map(|c| u32::from(c[3])).sum();
+            if alpha == 0 {
+                continue;
             }
-            out[o + 3] = c1[3];
+            let o = (y * hw + x) * 4;
+            for k in 0..3 {
+                let sum: u32 = block
+                    .iter()
+                    .map(|c| u32::from(c[k]) * u32::from(c[3]))
+                    .sum();
+                out[o + k] = ((sum + alpha / 2) / alpha) as u8;
+            }
+            out[o + 3] = ((alpha + 2) / 4) as u8;
         }
     }
     out
@@ -73,17 +73,15 @@ mod tests {
     }
 
     #[test]
-    fn coverage_comes_from_the_top_left_texel() {
-        let clear = [0, 0, 0, 0];
+    fn alpha_averages_and_clear_texels_add_no_colour() {
         let red = [200, 0, 0, 255];
-        // Top-left clear: the block is clear, whatever the others are.
-        let mut src = px(red, 4);
-        src[..4].copy_from_slice(&clear);
-        assert_eq!(half(&src, 2, 2), vec![0, 0, 0, 0]);
-        // Top-left opaque, the rest clear: the block is the top-left's colour.
-        let mut src = px(clear, 4);
-        src[..4].copy_from_slice(&red);
-        assert_eq!(half(&src, 2, 2), red.to_vec());
+        for (opaque, alpha) in [(1, 64), (2, 128), (3, 191)] {
+            // The first texels clear: which ones are opaque does not matter.
+            let mut src = px(red, 4);
+            src[..(4 - opaque) * 4].fill(0);
+            assert_eq!(half(&src, 2, 2), vec![200, 0, 0, alpha]);
+        }
+        assert_eq!(half(&[0; 16], 2, 2), vec![0; 4]);
     }
 
     #[test]
@@ -146,7 +144,7 @@ mod tests {
     }
 
     /// Model texture goldens (docs/TEST-INVENTORY.md): the whole mip chain
-    /// (Android) of a 256x256 model texture with cut-out texels is pinned, so
+    /// of a 256x256 model texture with cut-out texels is pinned, so
     /// HDTEX's size buckets keep the 256 bucket's levels byte-identical.
     #[test]
     fn mip_chain_of_a_256_texture_is_unchanged() {
@@ -181,14 +179,14 @@ mod tests {
             hashes,
             [
                 "ee27fcceed13586c",
-                "635ea0f4e15ea4b0",
-                "3727a75e52cc3764",
-                "85d34e44f126320d",
-                "a857d3e1ce95b8bf",
-                "61144a696067c00c",
-                "7fe9f1f43f93c765",
-                "ff0c8fc512f79a7a",
-                "4d25767f9dce13f5",
+                "85d437961f3aad1c",
+                "72f83daee68c14f6",
+                "cc8eadbb62db239e",
+                "9ab308bfa83d0b9d",
+                "1119559c8f28ab44",
+                "ed75ff9cb4a7d63e",
+                "687651c2d0407207",
+                "9d8686ad2b3b0b59",
             ],
             "the 256x256 mip chain changed"
         );

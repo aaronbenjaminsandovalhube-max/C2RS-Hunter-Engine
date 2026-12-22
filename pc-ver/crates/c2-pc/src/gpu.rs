@@ -7,12 +7,12 @@ use winit::window::Window;
 
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
 
-/// The ground's and models' textures get mip levels (`mips.rs`): on Android,
-/// where reading full-size textures for far, small surfaces costs the GPU
-/// the most (docs/DECISIONS.md). The PC keeps its single level for now.
-pub const WORLD_MIPS: bool = cfg!(target_os = "android");
+/// The ground's and models' textures get mip levels (`mips.rs`), so far,
+/// small surfaces neither shimmer nor cost full-size texture reads
+/// (docs/DECISIONS.md).
+pub const WORLD_MIPS: bool = true;
 
-/// Mip chain for world textures. `C2_DIAG_MIPS=0|1` overrides the platform
+/// Mip chain for world textures. `C2_DIAG_MIPS=0|1` overrides the
 /// default for texture-detail diagnostics (`docs/TEXTURE-DETAIL.md`).
 pub fn world_mips() -> bool {
     match std::env::var("C2_DIAG_MIPS").as_deref() {
@@ -547,9 +547,14 @@ impl Gpu {
             address_mode_v: a,
             mag_filter: f,
             min_filter: f,
-            // One level per pixel, as the original switches textures
-            // outright; textures without levels are unaffected.
-            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+            // Blend between levels, so no seam shows where one takes over;
+            // point sampling keeps one level per pixel. Textures without
+            // levels are unaffected.
+            mipmap_filter: if linear {
+                wgpu::MipmapFilterMode::Linear
+            } else {
+                wgpu::MipmapFilterMode::Nearest
+            },
             ..Default::default()
         })
     }

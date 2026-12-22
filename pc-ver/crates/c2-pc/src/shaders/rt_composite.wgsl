@@ -601,5 +601,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     // at the tiers that tone map.
     let out_dither = select(0.0, (ign(pos.xy) - 0.5) / 255.0, p.height.z > 0.5);
     let final_rgb = clamp(sharpened + vec3<f32>(out_dither), vec3<f32>(0.0), vec3<f32>(1.0));
-    return vec4<f32>(final_rgb, c.a);
+    // Opaque on screen: the scene's alpha is the cut-out tag (model.wgsl).
+    return vec4<f32>(final_rgb, 1.0);
 }

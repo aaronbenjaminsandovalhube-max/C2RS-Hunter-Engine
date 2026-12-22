@@ -9,8 +9,8 @@ original Carnivores 2 Windows game. Raw captures stay under the gitignored
 
 | # | Hypothesis | Original | Rust |
 |---|---|---|---|
-| 1 | Sampling | `RenderSoft.cpp` reads `lpTextureAddr` through the asm fillers: nearest texel, no filter. D3D and 3dfx paths are bilinear. | Linear sampler for ground, models and sky (`gpu.rs`); `WORLD_MIPS` is Android only, so desktop minifies bilinearly with no mips. |
-| 2 | Mip selection | One smaller level (`DataB`/`lpTexture2`) by distance: 10 cells ground, 12 models. | Android: full chain, per-pixel GPU choice. Desktop: none. |
+| 1 | Sampling | `RenderSoft.cpp` reads `lpTextureAddr` through the asm fillers: nearest texel, no filter. D3D and 3dfx paths are bilinear. | Linear sampler for ground, models and sky (`gpu.rs`); world textures have mip levels on every platform, blended between levels. The classic filter samples the nearest texel and level. |
+| 2 | Mip selection | One smaller level (`DataB`/`lpTexture2`) by distance: 10 cells ground, 12 models. | Full chain on every platform, per-pixel GPU choice; each level is an alpha-weighted 2x2 average (`mips.rs`). The results below were measured with no mips on desktop. |
 | 3 | Dither | `DitherHi` is random and used only when building shaded mips and sky fades; 3dfx uses 4x4 dither. No software framebuffer dither found (grep only). | None. |
 | 4 | Lighting precision | Software: model fade table from a scalar object light. | Per-vertex directional light, unquantised. See `GENESIS-VIBRANCE.md`. |
 | 5 | Source texels | `BrightenTexture`/`GenerateMipMap` work in 5 bits per channel. | RGB555 expanded to RGBA8 by bit replication. |
@@ -61,8 +61,8 @@ T2 and T3 isolate it.
 (`matches_original_generate_mip_map_within_one_level` in
 `c2-pc/src/mips.rs`): worst difference 1 level per channel in 5-bit,
 5 in 8-bit, mean 2.1 in 8-bit. The averaging is not a meaningful source
-of the gap. (Clear-texel handling of `CreateMipMapMT` is covered by the
-existing tests.)
+of the gap. (Clear texels no longer follow `CreateMipMapMT`: see
+`DECISIONS.md`, 2026-12-22.)
 
 ### T2/T3. Filter and mip matrix (isolated models)
 
@@ -136,4 +136,4 @@ Error split on the same 30 captures (median per capture, foreground pixels):
 point-samples ground and model textures, as the original's software renderer.
 It is read when an area loads, so a change applies from the next hunt. After
 play-testing, the shimmer in motion was judged minimal. `C2_DIAG_FILTER=nearest`
-still forces it for diagnostics. Mips stay a diagnostic (`C2_DIAG_MIPS`).
+still forces it for diagnostics. Mips are on by default; `C2_DIAG_MIPS` overrides them.

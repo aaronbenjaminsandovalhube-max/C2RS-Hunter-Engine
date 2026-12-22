@@ -12520,3 +12520,8 @@ Android rendering performance".
   `texture_review`) are unchanged.
 - **Water fog with reflections.** With reflections on, zone fog tints the water's own colour and not the mirrored
   picture, so at grazing angles water may look less fogged than the bank beside it.
+- **Review sign-off.** The shared feather and depth-bias scope (Android, desktop plain water and the headset) is kept.
+  The 64-unit plain-water feather is kept. The water fog is accepted for now; if reflections pop at grazing angles on
+  foggy maps, apply `zone_fogged` after the reflection mix. The near plane stays at 16 until the Android depth
+  precision work. Reverse depth is the preferred route for that work, over a separate view-model projection, because
+  `local_legs` shares the main depth buffer.

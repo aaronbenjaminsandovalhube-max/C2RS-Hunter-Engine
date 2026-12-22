@@ -9,6 +9,7 @@
 mod bench;
 mod bench_plan;
 mod benchmark;
+mod bodies;
 mod budget;
 mod classic_end;
 mod damaged_screen;

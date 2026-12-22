@@ -120,6 +120,9 @@ pub struct PackInfo {
     /// Empty, with `weapon_bases`, in a pack whose weapons never change
     /// model, and in packs from before the cooker packed the others.
     pub weapon_alts: HashMap<String, usize>,
+    /// The body each model shares with its other skins (`skin.m:KEY =
+    /// BODY`). Empty in packs from before the cooker named them.
+    pub skins: HashMap<String, String>,
 }
 
 fn list(v: &str) -> Vec<String> {
@@ -171,6 +174,10 @@ impl PackInfo {
                     Some((k.strip_prefix("weapon_base.")?.parse().ok()?, v.clone()))
                 })
                 .collect(),
+            skins: m
+                .iter()
+                .filter_map(|(k, v)| Some((k.strip_prefix("skin.m:")?.to_string(), v.clone())))
+                .collect(),
             weapon_alts: m
                 .iter()
                 .filter_map(|(k, v)| {
@@ -203,6 +210,11 @@ impl PackInfo {
         self.weapon_model(index, file)
             .unwrap_or_else(|| WeaponModel::own(index, file))
             .scope
+    }
+
+    /// The body of model `key`: its own where the pack names none.
+    pub fn body_of<'a>(&'a self, key: &'a str) -> &'a str {
+        self.skins.get(key).map_or(key, String::as_str)
     }
 
     fn prefixed(m: &HashMap<String, String>, prefix: &str) -> HashMap<String, usize> {

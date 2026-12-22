@@ -2,6 +2,8 @@
 //! models and their posed variants, chunk and culling records, and the
 //! `.CAR` poser. Re-exported from `world`.
 
+use std::rc::Rc;
+
 use c2_core::model::{pose_car, Passes, PreparedModel};
 use c2_formats::car::Car;
 use c2_formats::model::Mesh;
@@ -212,6 +214,6 @@ impl Frustum {
 
 /// The `.CAR`s the animals and view models are posed from.
 pub struct Poser<'a> {
-    pub cars: &'a [Option<Car>],
+    pub cars: &'a [Option<Rc<Car>>],
     pub weapon_cars: &'a [Option<Car>],
 }

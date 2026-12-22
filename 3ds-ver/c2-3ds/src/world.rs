@@ -4,6 +4,7 @@
 //! renderer does (`c2-pc/src/render.rs`, `terrain.wgsl`), on the PICA200.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use c2_core::area::{cell_flags, Area, Placement, MIN_TERRAIN_LIGHT, NO_WATER};
 use c2_core::dino::{pose, reach, Species};
@@ -222,7 +223,7 @@ impl World {
         vfs: &Vfs,
         area: &Area,
         info: DrawInfo,
-        cars: &[Option<Car>],
+        cars: &[Option<Rc<Car>>],
         keys: &[String],
         weapon_cars: &[Option<Car>],
         weapon_models: &[Option<WeaponModel>],
@@ -307,16 +308,17 @@ impl World {
                 chunk_bounds(area, c % CHUNKS, c / CHUNKS, objects, &extents)
             })
             .collect();
-        let posed = |cars: &[Option<Car>], tex: &dyn Fn(usize) -> String| -> Vec<Option<Posed>> {
+        let posed = |cars: &[Option<&Car>], tex: &dyn Fn(usize) -> String| -> Vec<Option<Posed>> {
             cars.iter()
                 .enumerate()
                 .map(|(i, c)| {
-                    let c = c.as_ref()?;
+                    let c = (*c)?;
                     Some(Posed::new(&c.mesh, load_texture(vfs, &tex(i))))
                 })
                 .collect()
         };
-        let species = posed(cars, &|i| {
+        let borrowed: Vec<_> = cars.iter().map(Option::as_deref).collect();
+        let species = posed(&borrowed, &|i| {
             format!("C2RS/M/{}.TX", keys.get(i).map_or("", String::as_str))
         });
         let species_indexed = species
@@ -361,13 +363,16 @@ impl World {
             species_indexed,
             reach: cars
                 .iter()
-                .map(|c| c.as_ref().map_or(0.0, reach::model_reach))
+                .map(|c| c.as_deref().map_or(0.0, reach::model_reach))
                 .collect(),
             pose: Vec::new(),
-            weapons: posed(weapon_cars, &|i| {
-                let model = weapon_models.get(i).and_then(Option::as_ref);
-                model.map_or_else(String::new, |m| m.texture.clone())
-            }),
+            weapons: posed(
+                &weapon_cars.iter().map(Option::as_ref).collect::<Vec<_>>(),
+                &|i| {
+                    let model = weapon_models.get(i).and_then(Option::as_ref);
+                    model.map_or_else(String::new, |m| m.texture.clone())
+                },
+            ),
             char_bufs: Vec::new(),
             char_pos: Vec::new(),
             skips: DrawLog::default(),

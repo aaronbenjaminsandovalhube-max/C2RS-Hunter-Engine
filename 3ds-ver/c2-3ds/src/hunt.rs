@@ -1,6 +1,8 @@
 //! Starting a hunt from a cooked pack and turning 3DS input into the
 //! simulation's controls.
 
+use std::rc::Rc;
+
 use c2_formats::bits::Bits;
 
 use anyhow::Result;
@@ -18,6 +20,7 @@ use c2_formats::car::Car;
 use c2_formats::sav::Save;
 use c2_vfs::Vfs;
 
+use crate::bodies;
 use crate::budget::{Plan, Request};
 use crate::rules::{HuntRules, Roam, Role, Rules};
 use crate::world::DrawInfo;
@@ -231,7 +234,8 @@ pub struct Game {
     pub draw: DrawInfo,
     pub area: Area,
     pub hunt: Hunt,
-    pub cars: Vec<Option<Car>>,
+    /// Per character; the skins of one body hold the same one (`bodies`).
+    pub cars: Vec<Option<Rc<Car>>>,
     /// Per character, the name its model is cooked under (`C2RS/M/`).
     pub keys: Vec<String>,
     pub weapon_cars: Vec<Option<Car>>,
@@ -314,7 +318,7 @@ pub struct Pad {
 }
 
 /// Frees what the 3DS doesn't need once the GPU has its copies.
-fn trim(area: &mut Area, cars: &mut [Option<Car>]) {
+fn trim(area: &mut Area) {
     area.rsc.textures = Vec::new();
     area.rsc.skies = Default::default();
     area.rsc.random_sounds = Vec::new();
@@ -329,12 +333,6 @@ fn trim(area: &mut Area, cars: &mut [Option<Car>]) {
     for (i, l) in area.map.light.iter_mut().enumerate() {
         if i != area.time as usize {
             *l = Vec::new();
-        }
-    }
-    for c in cars.iter_mut().flatten() {
-        c.mesh.texture = Vec::new();
-        for s in &mut c.sounds {
-            s.pcm = Vec::new();
         }
     }
 }
@@ -371,7 +369,10 @@ fn new_hunt(
         )
     } else {
         // A mission starts at one of its entries, else anywhere.
-        let own = setup.mission.as_ref().and_then(|m| m.start_cell(area, seed));
+        let own = setup
+            .mission
+            .as_ref()
+            .and_then(|m| m.start_cell(area, seed));
         let cell = own.unwrap_or_else(|| {
             area.landings
                 .get(seed as usize % area.landings.len().max(1))
@@ -585,7 +586,7 @@ impl Game {
         let mut inst = load::rules(vfs);
         let hunting = !setup.trophy() && setup.survival.is_none();
         let plan = setup.plan(&info, &rules, &inst, room.options.dens, ambients);
-        let (mut species, cars) = load::species_with(vfs, &rules.res, &|i| {
+        let (mut species, cars) = bodies::species(vfs, &rules.res, &info, &rules.keys, &|i| {
             if setup.trophy() {
                 return trophies.contains(&i) || rules.roles.get(i) == Some(&Role::Hunter);
             }
@@ -775,9 +776,13 @@ impl Game {
 
     /// Frees load-time data; call once the GPU copies exist.
     pub fn trim(&mut self) {
-        trim(&mut self.area, &mut self.cars);
+        // The animals' `.CAR`s were loaded without (`bodies::species`).
+        trim(&mut self.area);
         for c in self.weapon_cars.iter_mut().flatten() {
             c.mesh.texture = Vec::new();
+            for s in &mut c.sounds {
+                s.pcm = Vec::new();
+            }
         }
     }
 
@@ -981,7 +986,7 @@ impl Game {
         // otherwise make the next frame need more of them).
         self.acc_ms = (self.acc_ms + dt * 1000.0).min((MAX_TICKS * TICK_MS) as f32);
         self.ticks_last = 0;
-        let cars: Vec<Option<&Car>> = self.cars.iter().map(Option::as_ref).collect();
+        let cars: Vec<Option<&Car>> = self.cars.iter().map(Option::as_deref).collect();
         while self.acc_ms >= TICK_MS as f32 {
             self.prev_cam = self.hunt.camera().0;
             self.hunt

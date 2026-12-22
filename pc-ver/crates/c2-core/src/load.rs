@@ -5,6 +5,8 @@
 #[cfg(not(feature = "std"))]
 use alloc::{format, string::String, vec, vec::Vec};
 
+use core::borrow::Borrow;
+
 use c2_formats::car::{self, Car};
 use c2_formats::res_txt::{ResData, ResTxt};
 use c2_formats::{map, obx, rsc, FormatError};
@@ -157,14 +159,32 @@ pub fn species_with(
     res: &ResData,
     keep: &dyn Fn(usize) -> bool,
 ) -> (Vec<Species>, Vec<Option<Car>>) {
+    species_from(res, |i, info| {
+        keep(i).then(|| character_car(vfs, info)).flatten()
+    })
+}
+
+/// A character's `.CAR`, or `None` (logged) if it is missing or broken.
+pub fn character_car(vfs: &Vfs, info: &DinoInfo) -> Option<Car> {
+    optional_car(vfs, &format!("HUNTDAT/{}", info.file))
+}
+
+/// [`species`], with each character's `.CAR` as `car` gives it (by index),
+/// for callers that share one between characters.
+pub fn species_from<C: Borrow<Car>>(
+    res: &ResData,
+    mut car: impl FnMut(usize, &DinoInfo) -> Option<C>,
+) -> (Vec<Species>, Vec<Option<C>>) {
     let mut species = Vec::new();
     let mut cars = Vec::new();
     for (i, def) in res.characters.iter().enumerate() {
         let info = DinoInfo::from_def(def);
-        let car = keep(i)
-            .then(|| optional_car(vfs, &format!("HUNTDAT/{}", info.file)))
-            .flatten();
-        species.push(Species::new(info, car.as_ref().unwrap_or(&empty_car())));
+        let car = car(i, &info);
+        let empty = empty_car();
+        species.push(Species::new(
+            info,
+            car.as_ref().map_or(&empty, Borrow::borrow),
+        ));
         cars.push(car);
     }
     (species, cars)

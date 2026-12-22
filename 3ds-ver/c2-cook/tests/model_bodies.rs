@@ -5,6 +5,9 @@
 //! `C2_COOK_BIN` runs another cooker binary.
 #![allow(clippy::expect_used)]
 
+#[path = "../../c2-3ds/src/bodies.rs"]
+#[allow(dead_code)]
+mod bodies;
 #[path = "../../c2-3ds/src/pack_info.rs"]
 #[allow(dead_code)]
 mod pack_info;
@@ -14,6 +17,10 @@ mod rules;
 mod weapon_fixtures;
 mod weapon_harness;
 
+use std::rc::Rc;
+
+use c2_core::area::TimeOfDay;
+use c2_formats::bits::Bits;
 use c2_formats::car;
 use weapon_fixtures::*;
 use weapon_harness::*;
@@ -80,6 +87,22 @@ fn skins_of_one_body_store_it_once() {
         assert!(line(&format!("heap.m:{key} = ")).is_some(), "{info}");
         assert!(line(&format!("inst.m:{key} = ")).is_some(), "{info}");
     }
+
+    // The app loads the two skins' body once.
+    let parsed = pack_info::PackInfo::parse(&info);
+    let hunt = rules::Rules::load(&pack.vfs).expect("rules").hunt_with(
+        "AREA1",
+        TimeOfDay::Day,
+        Bits::default(),
+        &[],
+    );
+    let (_, cars) = bodies::species(&pack.vfs, &hunt.res, &parsed, &hunt.keys, &|_| true);
+    let car = |key: &str| {
+        let i = hunt.keys.iter().position(|k| k == key).expect("key");
+        cars[i].clone().expect("car")
+    };
+    assert!(Rc::ptr_eq(&car("ALPHA"), &car("BETA")));
+    assert!(!Rc::ptr_eq(&car("ALPHA"), &car("MESH")));
 
     let at = |name: &str| {
         pack.entries

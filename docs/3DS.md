@@ -424,8 +424,9 @@ per animal in each hunt. It is not drawn otherwise, and it can still attack.
   once, each model's entries pointing at them; textures stay per model. In
   `INFO.TXT`, `skin.m:KEY = BODY` names each model's body, and
   `body.m:BODY = HEAP,SOUNDS` gives the body's main memory and the linear
-  memory of its sounds (KiB). `cost.*` and `heap.*` are still per model, so
-  the app, which does not read the new lines yet, plans hunts as before.
+  memory of its sounds (KiB). The app reads `skin.m:` and loads a body's
+  `.CAR` (with its animations) and sound clips once for all its skins.
+  `cost.*` and `heap.*` are still per model, and it plans hunts by them.
 - **Aquatic animals** (fish, sea animals and waders of Modder's Edition
   rules without a menu slot) come last, the cheapest species first, at most
   two of a species and four in all, on areas with water. Each is put in the

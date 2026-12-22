@@ -30,6 +30,11 @@ use cook::{downscale, model_texture_px, model_texture_side, square_middle, to_mo
 
 mod area_sounds;
 mod base_check;
+/// The 3DS's sharing of a body between skins, tested here on the host.
+#[cfg(test)]
+#[path = "../../c2-3ds/src/bodies.rs"]
+#[allow(dead_code)]
+mod bodies;
 /// The 3DS's memory plan, for `--plan` and its tests (the app itself only
 /// builds for the console).
 #[path = "../../c2-3ds/src/budget.rs"]

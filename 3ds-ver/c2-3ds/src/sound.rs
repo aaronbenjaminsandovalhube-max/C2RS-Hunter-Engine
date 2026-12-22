@@ -14,6 +14,7 @@ use c2_core::ship::ship_sound;
 use c2_core::sound::{ambient_gain, commands, lr_gains, SoundCmd, SoundId, MAX_VOICES};
 use c2_vfs::Vfs;
 
+use crate::bodies::PerBody;
 use crate::hunt::Game;
 use ctru_sys as sys;
 
@@ -291,21 +292,26 @@ impl Sound {
                 }
             }
         }
-        // The loaded animals' sounds, by model (`C2RS/SND/M/{key}/{k}`); the
-        // trophies stand still, so none in the room.
+        // The loaded animals' sounds, by model (`C2RS/SND/M/{key}/{k}`), once
+        // for the skins of a body; the trophies stand still, so none in the
+        // room.
         if !game.setup.trophy() {
+            let mut bodies = PerBody::new(&game.info);
             for (ctype, car) in game.cars.iter().enumerate() {
                 let (Some(car), Some(key)) = (car, game.keys.get(ctype)) else {
                     continue;
                 };
-                for sound in 0..car.sounds.len() {
-                    if let Some(clip) = vfs
-                        .read(&format!("C2RS/SND/M/{key}/{sound}.PCM"))
-                        .ok()
-                        .and_then(|d| Clip::new(&d))
-                    {
+                let clips = bodies.get(key, || {
+                    let read = |sound| {
+                        let d = vfs.read(&format!("C2RS/SND/M/{key}/{sound}.PCM"));
+                        d.ok().and_then(|d| Clip::new(&d)).map(Rc::new)
+                    };
+                    Some((0..car.sounds.len()).map(read).collect::<Rc<[_]>>())
+                });
+                for (sound, clip) in clips.iter().flat_map(|c| c.iter().enumerate()) {
+                    if let Some(clip) = clip {
                         s.clips
-                            .insert(SoundId::Species { ctype, sound }, Rc::new(clip));
+                            .insert(SoundId::Species { ctype, sound }, clip.clone());
                     }
                 }
             }

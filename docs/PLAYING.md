@@ -432,6 +432,13 @@ replaces another file; each folder keeps the 10 newest complete ones.
   - **Underwater effects** (`modern_underwater`): the underwater view is blue whatever the
     water's own colour. (Drops running down the screen after surfacing are planned for a later
     release.)
+- **Overhauled graphics** (launcher: Settings > Advanced; PC and Android; off by default): a moving sun
+  and moon, animated fog, rain and dust, cascaded and contact shadows, and light shafts. It has the Low,
+  Standard and High tiers on both platforms. A graphics backend without the needed support (OpenGL) gets
+  the plain look. Flagship Android phones run it. Performance varies by device: on a mid-range
+  Android handheld the Low tier ran at about 30 frames per second, so the Advanced page shows a
+  performance warning, and optimisation for older devices is in progress. Lower-power devices may
+  need the Low tier.
 - **HD skins** (PC and Android): a character model can be a binary glTF (`.glb`) with an embedded PNG
   texture of 512 or 1024 pixels square, instead of a `.CAR` with a 256 pixel texture. The `.glb` is named
   by the `_RES.TXT` entry that a `.CAR` would otherwise use, and it works under any file name that entry

@@ -85,6 +85,9 @@ impl Hunt {
                 .get(c.ctype)
                 .is_some_and(|s| s.mee.is_some());
             super::combat::wound(c, dialect);
+            if let Some(sp) = self.herd.species.get(c.ctype) {
+                crate::dino::interrupt_eating(c, sp);
+            }
             if !bleed {
                 c.blood_ttime = blood;
             }

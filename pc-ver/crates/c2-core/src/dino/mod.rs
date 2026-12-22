@@ -501,3 +501,58 @@ pub(crate) fn nearest_hunter(
     }
     best
 }
+
+/// Whether `c` is currently in a player-kill eating/feeding clip.
+pub fn is_eating_player(c: &Character, sp: &Species) -> bool {
+    if c.health <= 0 {
+        return false;
+    }
+    if let Some(m) = &sp.mee {
+        return m
+            .kill_types
+            .iter()
+            .any(|k| k.anim != usize::MAX && c.phase == k.anim);
+    }
+    match sp.runs_as() {
+        ai::TREX => c.phase == trex::EAT,
+        a => CarnivoreParams::for_ai(a).is_some_and(|p| c.phase == p.eat),
+    }
+}
+
+/// The walking clip a predator returns to when exiting an eating animation.
+pub fn resume_walk_phase(sp: &Species) -> Option<usize> {
+    if let Some(m) = &sp.mee {
+        return Some(m.walk);
+    }
+    match sp.runs_as() {
+        ai::TREX => Some(trex::WALK),
+        a => CarnivoreParams::for_ai(a).map(|p| p.walk),
+    }
+}
+
+/// Interrupts a feeding animation (from either a player kill or prey meal)
+/// without clearing `state`, `afraid_time`, or `aware_hunter` so damage
+/// reactions (aggro/flee) take effect immediately.
+pub fn interrupt_eating(c: &mut Character, sp: &Species) -> bool {
+    if !is_eating_player(c, sp) && c.predation.eat_ms <= 0 {
+        return false;
+    }
+    c.predation.eat_ms = 0;
+    c.predation.eat_phase = None;
+    if let Some(walk) = resume_walk_phase(sp) {
+        c.phase = walk;
+        c.ftime = 0;
+    }
+    true
+}
+
+/// Ends player-kill feeding calmly (timer expiry, victim respawn, or
+/// disconnect) and returns the predator to normal roaming AI.
+pub fn finish_player_feeding(c: &mut Character, sp: &Species) -> bool {
+    if !interrupt_eating(c, sp) {
+        return false;
+    }
+    c.state = 0;
+    c.afraid_time = 0;
+    true
+}

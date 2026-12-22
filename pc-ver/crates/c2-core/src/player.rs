@@ -393,7 +393,6 @@ impl Player {
 
         let h = area.land_qh_with(self.x, self.z, self.y, self.session);
         let hu = area.land_ceil_h(self.x, self.z, self.y) - 64.0;
-        let hwater = area.land_up_h(self.x, self.z);
 
         // Gravity (in water: rise back up).
         if !self.underwater {
@@ -432,10 +431,12 @@ impl Player {
 
         // Swimming: holding jump in deep water floats at the surface.
         self.swim = false;
-        if !self.underwater && c.jump && self.y < hwater - 148.0 {
-            self.swim = true;
-            self.y = hwater - 148.0;
-            self.yspeed = 0.0;
+        if let Some(hwater) = area.water_surface_at(self.x, self.z) {
+            if !self.underwater && c.jump && self.y < hwater - 148.0 {
+                self.swim = true;
+                self.y = hwater - 148.0;
+                self.yspeed = 0.0;
+            }
         }
 
         // Head bob and footsteps.
@@ -470,15 +471,16 @@ impl Player {
         } else {
             area.land_height(cx, cz)
         };
-        self.on_water = area.land_up_h(cx, cz) > land_h;
+        let water_h = area.water_surface_at(cx, cz).filter(|&wl| wl > land_h);
+        self.on_water = water_h.is_some_and(|wl| self.y <= wl);
         if self.underwater {
-            self.underwater = area.land_up_h(cx, cz) - 4.0 >= cy;
+            self.underwater = water_h.is_some_and(|wl| wl - 4.0 >= cy);
             if !self.underwater {
                 self.head_y += 20.0;
                 events.push(PlayerEvent::WaterOut);
             }
         } else {
-            self.underwater = area.land_up_h(cx, cz) + 28.0 >= cy;
+            self.underwater = water_h.is_some_and(|wl| wl + 28.0 >= cy);
             if self.underwater {
                 self.head_y -= 20.0;
                 events.push(PlayerEvent::WaterIn);
@@ -852,5 +854,58 @@ mod tests {
         assert!(p.swim && !p.underwater);
         assert!((p.vspeed - 0.325).abs() < 1e-5, "swim fwd {}", p.vspeed);
         assert!((p.sspeed - 0.175).abs() < 1e-5, "swim side {}", p.sspeed);
+    }
+
+    #[test]
+    fn dry_mountain_with_stale_wmap_and_flags_does_not_trigger_water() {
+        use crate::area::cell_flags;
+        use c2_formats::map::MAP_SIZE;
+
+        let mut area = Area::flat(50);
+        area.rsc.waters = vec![c2_formats::rsc::Water {
+            texture_index: 0,
+            level: 40,
+            transp: 1.0,
+            fog_rgb: 0,
+        }];
+        // Sloped mountain tile with stale wmap = 0 and unrelated flags.
+        let i = 500 * MAP_SIZE + 500;
+        area.map.height[i + 1] = 60;
+        area.map.water[i] = 0;
+        area.map.flags[i] =
+            cell_flags::REVERSE | cell_flags::NO_WAY | (3 << cell_flags::OBJ_DIR_SHIFT);
+
+        let mut p = Player::new(&area, (500, 500));
+        p.session = true;
+        let walk = Controls {
+            forward: true,
+            ..Default::default()
+        };
+        let ev = run(&mut p, &area, &walk, 600);
+        assert!(!p.on_water);
+        assert!(!p.underwater);
+        assert!(!ev.contains(&PlayerEvent::StepWater));
+
+        // WATER2 tile where terrain height exceeds water_level.
+        let j = 500 * MAP_SIZE + 502;
+        area.map.water[j] = 0;
+        area.map.flags[j] = cell_flags::WATER2;
+        let mut p2 = Player::new(&area, (502, 500));
+        p2.session = true;
+        let ev2 = run(&mut p2, &area, &walk, 600);
+        assert!(!p2.on_water);
+        assert!(!ev2.contains(&PlayerEvent::StepWater));
+    }
+
+    #[test]
+    fn hunter_elevated_above_water_level_is_not_on_water() {
+        let area = lake();
+        let mut p = Player::new(&area, (500, 500));
+        p.y = area.water_level(500, 500).unwrap() + 100.0;
+        let mut ev = Vec::new();
+        p.tick(&area, &Controls::default(), 16, &mut ev);
+        assert!(!p.on_water);
+        assert!(!p.underwater);
+        assert!(!ev.contains(&PlayerEvent::StepWater));
     }
 }

@@ -70,7 +70,10 @@ impl Player {
         (self.vspeed, self.sspeed, self.yspeed) = (0.0, 0.0, 0.0);
         self.swim = false;
         let [cx, cy, cz] = self.eye();
-        self.on_water = area.land_up_h(cx, cz) > area.land_height(cx, cz);
-        self.underwater = area.land_up_h(cx, cz) + 28.0 >= cy;
+        let water_h = area
+            .water_surface_at(cx, cz)
+            .filter(|&wl| wl > area.land_height(cx, cz));
+        self.on_water = water_h.is_some_and(|wl| self.y <= wl);
+        self.underwater = water_h.is_some_and(|wl| wl + 28.0 >= cy);
     }
 }

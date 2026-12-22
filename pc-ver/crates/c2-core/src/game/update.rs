@@ -406,6 +406,12 @@ impl Hunt {
 
     fn player_effects(&mut self, area: &Area, events: &[PlayerEvent]) {
         let [cx, _, cz] = self.player.eye();
+        if !area
+            .water_surface_at(cx, cz)
+            .is_some_and(|wl| self.player.y <= wl)
+        {
+            return;
+        }
         for e in events {
             match e {
                 PlayerEvent::StepWater => self.effects.ring(area, cx, cz, 1.2),

@@ -147,6 +147,9 @@ impl Hunt {
             });
         } else {
             super::super::combat::wound(ch, dialect);
+            if let Some(sp) = self.herd.species.get(ch.ctype) {
+                crate::dino::interrupt_eating(ch, sp);
+            }
         }
         if self.opts.blood {
             let a = self.camera().1;

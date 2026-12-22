@@ -407,8 +407,14 @@ impl Effects {
         if self.rings.len() >= self.spray_cap.rings {
             return;
         }
+        let Some(wl) = area.water_surface_at(x, z) else {
+            return;
+        };
+        if wl <= area.land_height(x, z) {
+            return;
+        }
         self.rings.push(Ring {
-            pos: [x, area.land_up_h(x, z), z],
+            pos: [x, wl, z],
             ftime: 0,
             scale,
         });
@@ -563,12 +569,27 @@ mod tests {
         assert!(fx.bursts.is_empty());
     }
 
+    fn wet_area(cx: usize, cz: usize, ground: u8, water_level: i32) -> Area {
+        let mut area = Area::flat(ground);
+        area.rsc.waters = vec![c2_formats::rsc::Water {
+            texture_index: 0,
+            level: water_level,
+            transp: 1.0,
+            fog_rgb: 0,
+        }];
+        let i = cz * c2_formats::map::MAP_SIZE + cx;
+        area.map.flags[i] |= crate::area::cell_flags::WATER;
+        area.map.water[i] = 0;
+        area
+    }
+
     #[test]
     fn rings_expire_and_blood_dries() {
-        let area = Area::flat(10);
+        let area = wet_area((1000.0 / 256.0) as usize, (1000.0 / 256.0) as usize, 10, 40);
         let mut fx = Effects::default();
         let mut rng = MsRand::new(1);
         fx.ring(&area, 1000.0, 1000.0, 1.2);
+        assert_eq!(fx.rings.len(), 1);
         fx.blood_trail(&area, &mut rng, [1000.0, 0.0, 1000.0]);
         assert!((fx.blood[0].pos[1] - 644.0).abs() < 1e-3);
         fx.step(&area, 1000, 0);
@@ -613,7 +634,20 @@ mod tests {
 
     #[test]
     fn a_small_animal_sprays_nothing_and_bad_numbers_are_bounded() {
-        let area = Area::flat(10);
+        let mut area = Area::flat(10);
+        area.rsc.waters = vec![c2_formats::rsc::Water {
+            texture_index: 0,
+            level: 40,
+            transp: 1.0,
+            fog_rgb: 0,
+        }];
+        for cz in 0..c2_formats::map::MAP_SIZE {
+            for cx in 0..c2_formats::map::MAP_SIZE {
+                let i = cz * c2_formats::map::MAP_SIZE + cx;
+                area.map.flags[i] |= crate::area::cell_flags::WATER;
+                area.map.water[i] = 0;
+            }
+        }
         let mut fx = Effects::default();
         let mut rng = MsRand::new(1);
         let at = [500.0 * 256.0, 0.0, 500.0 * 256.0];
@@ -625,10 +659,39 @@ mod tests {
             circle: true,
             ..spray_of(i32::MAX, i32::MAX, true)
         };
-        for _ in 0..3 {
+        for _ in 0..20 {
             fx.water_spray(&area, &mut rng, at, 0.0, 1.0, &wild);
         }
         assert_eq!(fx.bursts.len(), fx.spray_cap.bursts);
         assert_eq!(fx.rings.len(), fx.spray_cap.rings);
+    }
+
+    #[test]
+    fn rings_do_not_spawn_on_dry_or_elevated_tiles() {
+        use crate::area::cell_flags;
+        use c2_formats::map::MAP_SIZE;
+
+        let mut area = Area::flat(50);
+        area.rsc.waters = vec![c2_formats::rsc::Water {
+            texture_index: 0,
+            level: 40,
+            transp: 1.0,
+            fog_rgb: 0,
+        }];
+        // Dry tile with stale wmap = 0 and unrelated flags.
+        let dry_i = 10 * MAP_SIZE + 10;
+        area.map.water[dry_i] = 0;
+        area.map.flags[dry_i] =
+            cell_flags::REVERSE | cell_flags::NO_WAY | (3 << cell_flags::OBJ_DIR_SHIFT);
+
+        // WATER2 tile where terrain height (50) exceeds water level (40).
+        let sub_i = 12 * MAP_SIZE + 12;
+        area.map.water[sub_i] = 0;
+        area.map.flags[sub_i] = cell_flags::WATER2;
+
+        let mut fx = Effects::default();
+        fx.ring(&area, 10.0 * 256.0 + 128.0, 10.0 * 256.0 + 128.0, 1.2);
+        fx.ring(&area, 12.0 * 256.0 + 128.0, 12.0 * 256.0 + 128.0, 1.2);
+        assert!(fx.rings.is_empty());
     }
 }

@@ -422,6 +422,9 @@ impl Hunt {
             }
         } else {
             wound(c, mee);
+            if let Some(sp) = self.herd.species.get(c.ctype) {
+                crate::dino::interrupt_eating(c, sp);
+            }
         }
         let c = &mut self.herd.chars[index];
         if c.ai == ai::TREX {

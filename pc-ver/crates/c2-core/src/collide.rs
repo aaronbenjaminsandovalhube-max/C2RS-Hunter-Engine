@@ -262,18 +262,25 @@ impl Area {
         h
     }
 
+    /// Water surface height if `(x, z)` lies on a cell flagged as water.
+    pub fn water_surface_at(&self, x: f32, z: f32) -> Option<f32> {
+        if !x.is_finite() || !z.is_finite() || x < 0.0 || z < 0.0 {
+            return None;
+        }
+        let (cx, cz) = ((x / CELL) as usize, (z / CELL) as usize);
+        if cx >= MAP_SIZE || cz >= MAP_SIZE {
+            return None;
+        }
+        if self.map.flags[idx(cx, cz)] & cell_flags::WATER_ANY == 0 {
+            return None;
+        }
+        self.water_level(cx, cz)
+    }
+
     /// `GetLandUpH`: water surface if the cell has water, else the ground.
     pub fn land_up_h(&self, x: f32, z: f32) -> f32 {
-        let (cx, cz) = ((x / CELL) as usize, (z / CELL) as usize);
-        if cx < MAP_SIZE
-            && cz < MAP_SIZE
-            && self.map.flags[idx(cx, cz)] & cell_flags::WATER_ANY != 0
-        {
-            if let Some(l) = self.water_level(cx, cz) {
-                return l;
-            }
-        }
-        self.land_height(x, z)
+        self.water_surface_at(x, z)
+            .unwrap_or_else(|| self.land_height(x, z))
     }
 
     /// `CheckCollision`: clamps to the playable square and pushes (x, z) out

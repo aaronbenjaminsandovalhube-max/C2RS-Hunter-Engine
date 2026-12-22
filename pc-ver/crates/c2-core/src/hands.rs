@@ -28,6 +28,14 @@ pub const VANILLA_RIG: [usize; 23] = [
     29, 6, 16, 1, 5, 6, 11, 1, 3, 3, 7, 1, 1, 1, 6, 1, 2, 3, 7, 2, 6, 11, 3,
 ];
 
+/// The Anachronous two-arm 23-bone hand rig signature measured from
+/// `rifle2arm10` in Blender.
+pub const ANACHRONOUS_RIG: [usize; 23] = [
+    58, 11, 22, 12, 8, 9, 18, 2, 4, 9, 9, 4, 8, 7, 17, 7, 18, 4, 8, 3, 7, 13, 6,
+];
+
+const KNOWN_RIGS: [[usize; 23]; 2] = [VANILLA_RIG, ANACHRONOUS_RIG];
+
 /// What decided a model's mask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
@@ -55,11 +63,13 @@ pub fn vanilla_hands(mesh: &Mesh) -> Vec<i16> {
         if o < next {
             continue;
         }
-        let whole = VANILLA_RIG.iter().enumerate().all(|(k, &n)| {
-            i16::try_from(k)
-                .ok()
-                .and_then(|k| o.checked_add(k))
-                .is_some_and(|b| count.get(&b) == Some(&n))
+        let whole = KNOWN_RIGS.iter().any(|rig| {
+            rig.iter().enumerate().all(|(k, &n)| {
+                i16::try_from(k)
+                    .ok()
+                    .and_then(|k| o.checked_add(k))
+                    .is_some_and(|b| count.get(&b) == Some(&n))
+            })
         });
         if whole {
             out.push(o);
@@ -154,25 +164,168 @@ pub fn toggle_piece(mesh: &Mesh, piece_of: &[u32], rules: &[Rule], piece: u32) -
     out
 }
 
+/// Weapon size class for third-person barrel-axis normalization relative
+/// to the hunter's height.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WeaponClass {
+    /// Sidearms such as `pistol.car` (`0.18 * H_hunter`).
+    Sidearm,
+    /// Long guns such as `dbsgun.car`, `shotgun.car`, `rifle.car`, and the
+    /// scoped rifle stand-in (`0.44 * H_hunter`).
+    LongGun,
+    /// Crossbow (`x_bow.car`, `0.32 * H_hunter` on barrel axis, ignoring
+    /// wider lateral bow limbs).
+    Crossbow,
+}
+
+impl WeaponClass {
+    /// Target barrel-axis length as a fraction of the hunter's height,
+    /// calibrated against the third-person Poacher rifle (`0.378× H_hunter`).
+    pub const fn target_ratio(self) -> f32 {
+        match self {
+            Self::Sidearm => 0.18,
+            Self::LongGun => 0.44,
+            Self::Crossbow => 0.32,
+        }
+    }
+}
+
+/// Classifies a weapon model filename into its third-person normalization
+/// class (case ignored).
+pub fn weapon_class(file: &str) -> WeaponClass {
+    match file.to_ascii_lowercase().as_str() {
+        "pistol.car" => WeaponClass::Sidearm,
+        "x_bow.car" => WeaponClass::Crossbow,
+        _ => WeaponClass::LongGun,
+    }
+}
+
+/// `(min, max)` bounds of `pose`, measured strictly over finite vertex
+/// positions referenced by visible faces in `mesh.faces` (so unreferenced
+/// vertices left behind after stripping hand rigs never skew the AABB).
+/// Returns `None` when no valid visible vertices exist or the barrel-axis
+/// extent (`dz`) is zero.
+pub fn gun_only_bounds(mesh: &Mesh, pose: &[[f32; 3]]) -> Option<([f32; 3], [f32; 3])> {
+    let mut min = [f32::INFINITY; 3];
+    let mut max = [f32::NEG_INFINITY; 3];
+    for face in &mesh.faces {
+        for &idx in &face.v {
+            let Ok(i) = usize::try_from(idx) else {
+                continue;
+            };
+            let Some(p) = pose.get(i) else {
+                continue;
+            };
+            if p[0].is_finite() && p[1].is_finite() && p[2].is_finite() {
+                for k in 0..3 {
+                    min[k] = min[k].min(p[k]);
+                    max[k] = max[k].max(p[k]);
+                }
+            }
+        }
+    }
+    let valid = min.iter().all(|v| v.is_finite())
+        && max.iter().all(|v| v.is_finite())
+        && (max[2] - min[2]) > 1e-4;
+    valid.then_some((min, max))
+}
+
+/// `[dx, dy, dz]` (width, height/up, barrel length) extents of `pose`,
+/// measured strictly over finite vertex positions referenced by visible faces
+/// in `mesh.faces` (so unreferenced vertices left behind after stripping hand
+/// rigs never skew the AABB). Returns `None` when no valid visible vertices
+/// exist or the barrel-axis extent (`dz`) is zero.
+pub fn gun_only_extents(mesh: &Mesh, pose: &[[f32; 3]]) -> Option<[f32; 3]> {
+    gun_only_bounds(mesh, pose).map(|(min, max)| {
+        [max[0] - min[0], max[1] - min[1], max[2] - min[2]]
+    })
+}
+
+/// Procedurally derives a third-person [`Grip`] anchor `(forward, up, scale)`
+/// from a gun-only AABB `(min, max)` in `pose_car` space (`-z` ahead, `+y` up)
+/// and weapon class, so modded weapons whose mesh origin differs from vanilla
+/// sit flush in the hunter's palm instead of floating forward of the hand.
+pub fn procedural_grip(bounds: ([f32; 3], [f32; 3]), hunter_height: f32, class: WeaponClass) -> Grip {
+    let (min, max) = bounds;
+    let min_fwd = -max[2];
+    let dz = max[2] - min[2];
+    let dy = max[1] - min[1];
+    let (t_fwd, t_up) = match class {
+        WeaponClass::Sidearm => (0.21_f32, 0.29_f32),
+        WeaponClass::LongGun => (0.35_f32, 0.48_f32),
+        WeaponClass::Crossbow => (0.22_f32, 0.55_f32),
+    };
+    let limit = Grip::LIMIT as f32;
+    let forward = (min_fwd + t_fwd * dz).round().clamp(-limit, limit) as i32;
+    let up = (min[1] + t_up * dy).round().clamp(-limit, limit) as i32;
+    let scale = normalized_scale_percent(dz, hunter_height, class);
+    Grip { forward, up, scale }
+}
+
+/// Whether `grip`'s `(forward, up)` anchor lies inside the gun-only AABB
+/// `(min, max)` in `pose_car` space (`-z` ahead, `+y` up).
+pub fn grip_inside_bounds(grip: Grip, bounds: ([f32; 3], [f32; 3])) -> bool {
+    let min_fwd = -bounds.1[2];
+    let max_fwd = -bounds.0[2];
+    let fwd = grip.forward as f32;
+    let up = grip.up as f32;
+    fwd >= min_fwd && fwd <= max_fwd && up >= bounds.0[1] && up <= bounds.1[1]
+}
+
+/// Filename-independent weapon classification from gun-only `[dx, dy, dz]`
+/// extents (width, height/up, barrel length).
+pub fn classify_weapon_extents(extents: [f32; 3]) -> WeaponClass {
+    let [dx, dy, dz] = extents;
+    if !dz.is_finite() || dz <= 1e-4 {
+        return WeaponClass::LongGun;
+    }
+    if dx / dz >= 0.70 {
+        WeaponClass::Crossbow
+    } else if dy / dz >= 0.45 {
+        WeaponClass::Sidearm
+    } else {
+        WeaponClass::LongGun
+    }
+}
+
+/// Barrel-axis (`z`) extent of `pose`, measured strictly over vertices
+/// referenced by visible faces in `mesh.faces` (so unreferenced vertices left
+/// behind after stripping hand rigs never skew the AABB).
+/// Returns `None` when no valid visible vertices exist or extent is zero.
+pub fn gun_only_barrel_extent(mesh: &Mesh, pose: &[[f32; 3]]) -> Option<f32> {
+    gun_only_extents(mesh, pose).map(|e| e[2])
+}
+
+/// Scale percentage (clamped to [`Grip::SCALE`]) that normalizes a weapon's
+/// barrel-axis extent to `class.target_ratio() * hunter_height`.
+pub fn normalized_scale_percent(barrel_extent: f32, hunter_height: f32, class: WeaponClass) -> u32 {
+    if !barrel_extent.is_finite() || barrel_extent <= 1e-4 || !hunter_height.is_finite() {
+        return Grip::DEFAULT.scale;
+    }
+    let pct = ((class.target_ratio() * hunter_height / barrel_extent) * 100.0).round();
+    if !pct.is_finite() || pct < 0.0 {
+        return Grip::DEFAULT.scale;
+    }
+    (pct as u32).clamp(*Grip::SCALE.start(), *Grip::SCALE.end())
+}
+
 /// Where each original gun sits in a hand when shown held (a remote
 /// hunter's gun), by its file in `HUNTDAT/WEAPONS` (case ignored); none for
 /// a file the original game does not have, which holds as [`Grip::DEFAULT`]
 /// unless a `grip` rule says otherwise.
 ///
-/// Measured from the models' ready poses (view-model space, `-z` ahead):
-/// the pistol's hands are at z -195 to -210 and y -54 to -69, so it is
-/// gripped at forward 200, up -60. The long guns' recognised hand is the
-/// fore-hand (z -315); the trigger hand is not marked in the model, so their
-/// grip point (forward 150, up -35) and every scale are ESTIMATES, taken from
-/// the pistol's float of about 30 units under the first fit and the long
-/// guns' length (about the hunter's height at 55%), and need an eyes-on
-/// check. The crossbow has no arms in its model: its grip is the middle of
-/// the stock, also an estimate.
+/// Offsets measured in Blender rest/ready poses and converted to C2RS
+/// `pose_car` units (`1.0 Blender m = 200 C2RS units`, `-z` ahead, `+y` up).
+/// Scales match the 3-class barrel-axis ratios calibrated against
+/// `HUNTER1.CAR` (`H_hunter = 248.04` C2RS units) and the third-person
+/// Poacher reference: `0.18×` sidearm, `0.44×` long gun, `0.32×` crossbow.
 pub fn vanilla_grip(file: &str) -> Option<Grip> {
     let (forward, up, scale) = match file.to_ascii_lowercase().as_str() {
-        "pistol.car" => (200, -60, 55),
-        "rifle.car" | "shotgun.car" | "dbsgun.car" => (150, -35, 45),
-        "x_bow.car" => (95, -25, 55),
+        "pistol.car" => (219, -60, 35),
+        "dbsgun.car" => (110, -22, 25),
+        "shotgun.car" => (180, -38, 24),
+        "rifle.car" => (180, -40, 24),
+        "x_bow.car" => (54, -16, 55),
         _ => return None,
     };
     Some(Grip { forward, up, scale })

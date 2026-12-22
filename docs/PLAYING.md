@@ -423,6 +423,12 @@ replaces another file; each folder keeps the 10 newest complete ones.
   - **Underwater effects** (`modern_underwater`): the underwater view is blue whatever the
     water's own colour. (Drops running down the screen after surfacing are planned for a later
     release.)
+- **HD skins** (PC and Android): a character model can be a binary glTF (`.glb`) with an embedded PNG
+  texture of 512 or 1024 pixels square, instead of a `.CAR` with a 256 pixel texture. The `.glb` is named
+  by the `_RES.TXT` entry that a `.CAR` would otherwise use, and it works under any file name that entry
+  gives. It covers the hunt's characters and ship, the hunter figures and first-person legs. The project
+  includes no HD skins, and the game runs without them: a `.CAR` keeps its 256 pixel texture. The 3DS and
+  Wii U builds, and PC VR, do not read `.glb` models yet.
 - **Predation** is part of the advanced instance setting Advanced Dinosaur Behavior and AI
   (launcher: the recipe editor's Advanced tab), off unless a recipe turns it on. See [MODDING.md](MODDING.md#predation-carnivores-hunt-herbivores).
 - **DHC OS terminal** (Options > Game, or the launcher's instance editor > Base game > Menu; off by

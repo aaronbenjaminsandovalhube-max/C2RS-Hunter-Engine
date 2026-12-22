@@ -436,9 +436,8 @@ impl Launcher {
                 Ok(crate::jobs::Completion::ApkBase { out, apk, target }) => {
                     self.apk_base_done(out, &apk, target)
                 }
-                Ok(crate::jobs::Completion::ApkRepair(found)) => {
-                    let (recipe, decision) = *found;
-                    self.ui.dialog = Some(home::Dialog::ApkRepair(recipe, decision));
+                Ok(crate::jobs::Completion::ApkRepair(question)) => {
+                    self.ui.dialog = Some(home::Dialog::ApkRepair(*question));
                 }
                 Ok(crate::jobs::Completion::ApkUi { out }) => self.apk_ui_done(out),
                 Ok(crate::jobs::Completion::Pinned(pinned)) => {

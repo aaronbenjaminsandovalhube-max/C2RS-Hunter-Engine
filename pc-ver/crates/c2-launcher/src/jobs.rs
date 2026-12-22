@@ -73,8 +73,8 @@ pub(crate) enum Completion {
         apk: PathBuf,
         target: ApkTarget,
     },
-    /// Fix missing's look at the assigned APK, for the instance at the path.
-    ApkRepair(Box<(PathBuf, crate::apk_repair::Decision)>),
+    /// Fix missing's look at the assigned APK, and what to ask.
+    ApkRepair(Box<crate::apk_repair::Question>),
     /// The phone's menus and touch art extracted as an overlay folder.
     ApkUi {
         out: PathBuf,

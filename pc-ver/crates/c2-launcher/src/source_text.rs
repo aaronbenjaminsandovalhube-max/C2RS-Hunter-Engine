@@ -67,6 +67,13 @@ pub const APK_REPAIR_NONE: &str =
 pub const APK_REPAIR_DIFFERENT: &str =
     "The Android APK assigned in Settings is not the version this instance was built from. It \
      was not used.";
+pub const APK_REPAIR_OLDER: &str =
+    "This game was built from your Android APK by an older version of the converter. It can \
+     still be used. Either keep using it, or approve a rebuild from the Android APK assigned in \
+     Settings.";
+pub const APK_REPAIR_OLDER_NO_APK: &str =
+    "This game was built from your Android APK by an older version of the converter. It can \
+     still be used. To rebuild it, update the file path of that Android APK in Settings.";
 pub const APK_REBUILD: &str = "Rebuild from APK";
 pub const APK_CHOOSE_FOLDER: &str = "Choose a folder...";
 pub const APK_OPEN_SETTINGS: &str = "Open Settings";

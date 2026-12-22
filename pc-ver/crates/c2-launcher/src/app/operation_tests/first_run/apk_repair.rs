@@ -20,12 +20,18 @@ pub(super) fn apk_recipe(dir: &Path, apk: &[u8]) -> PathBuf {
     path
 }
 
-/// A made-up game folder built from the APK holding `apk`.
+/// A made-up game folder built from the APK holding `apk` by this converter.
 pub(super) fn built(dir: &Path, apk: &[u8]) -> PathBuf {
+    built_by(dir, apk, Some(c2_mods::mobile_base::CONVERTER))
+}
+
+/// [`built`] by the converter `version`; `None`: from before it was recorded.
+fn built_by(dir: &Path, apk: &[u8], version: Option<u32>) -> PathBuf {
     std::fs::create_dir_all(dir.join("HUNTDAT")).unwrap();
+    let stamp = version.map_or(String::new(), |v| format!("converter {v}\n"));
     std::fs::write(
         dir.join(c2_mods::mobile_base::SOURCE_APK),
-        format!("{}\n", c2_mods::recipe::sha256(apk)),
+        format!("{}\n{stamp}", c2_mods::recipe::sha256(apk)),
     )
     .unwrap();
     dir.to_path_buf()
@@ -263,6 +269,85 @@ fn a_rebuild_leaves_an_occupied_folder_alone() {
             assert!(log.contains("apk-base"), "{log}");
             assert_eq!(std::fs::read(original.join("mine")).unwrap(), b"mine");
             assert_eq!(std::fs::read_dir(&original).unwrap().count(), 1);
+        },
+    );
+}
+
+/// An instance on a game built from the APK holding `apk` by the converter
+/// `version`, after Fix missing.
+fn on_build(scratch: &Path, version: Option<u32>, assigned: bool) -> (Window, PathBuf, PathBuf) {
+    let dir = scratch.join("recipes");
+    let path = apk_recipe(&dir, b"apk");
+    let game = built_by(&dir.join("game"), b"apk", version);
+    let mut w = Window::past_notices(scratch);
+    if assigned {
+        let apk = assigned_apk(scratch, b"apk");
+        w.app.cfg.sources.remember(Title::DhcApk, &apk);
+    }
+    remember(&mut w, &path, Some(game.clone()));
+    let note = fixed(&mut w, &path);
+    assert!(note.contains("everything was found"), "{note}");
+    (w, path, game)
+}
+
+#[test]
+fn a_build_by_an_older_converter_offers_a_rebuild_and_stays_in_use() {
+    isolated(
+        "apk_repair::a_build_by_an_older_converter_offers_a_rebuild_and_stays_in_use",
+        |scratch| {
+            for version in [None, Some(c2_mods::mobile_base::CONVERTER - 1)] {
+                let (mut w, path, game) = on_build(scratch, version, true);
+                assert!(w.shows(text::APK_REPAIR_OLDER), "{:?}", w.drawn);
+                assert!(w.shows(text::APK_REBUILD) && nothing_built());
+                w.click(text::APK_CANCEL);
+                assert!(w.app.ui.dialog.is_none() && nothing_built());
+                assert_eq!(remembered_game(&w, &path), Some(game));
+            }
+        },
+    );
+}
+
+#[test]
+fn an_older_build_without_its_apk_points_to_settings() {
+    isolated(
+        "apk_repair::an_older_build_without_its_apk_points_to_settings",
+        |scratch| {
+            let (w, _, _) = on_build(scratch, None, false);
+            assert!(w.shows(text::APK_REPAIR_OLDER_NO_APK), "{:?}", w.drawn);
+            assert!(w.shows(text::APK_OPEN_SETTINGS) && !w.shows(text::APK_REBUILD));
+        },
+    );
+}
+
+#[test]
+fn a_build_by_this_converter_is_not_asked_about() {
+    isolated(
+        "apk_repair::a_build_by_this_converter_is_not_asked_about",
+        |scratch| {
+            let version = Some(c2_mods::mobile_base::CONVERTER);
+            let (w, _, _) = on_build(scratch, version, true);
+            assert!(w.app.ui.dialog.is_none());
+        },
+    );
+}
+
+/// A second instance on the same older build takes the first one's rebuild,
+/// and the older folder stays.
+#[test]
+fn a_rebuild_already_made_from_that_apk_is_taken() {
+    isolated(
+        "apk_repair::a_rebuild_already_made_from_that_apk_is_taken",
+        |scratch| {
+            let (mut w, path, game) = on_build(scratch, None, true);
+            let apk_base = crate::config::data_dir().join("apk-base");
+            built_by(&apk_base.join("a-older"), b"apk", None);
+            built(&apk_base.join("b-other"), b"other");
+            let rebuilt = built(&apk_base.join("c-rebuilt"), b"apk");
+            w.click(text::APK_REBUILD);
+            assert!(w.note().contains("everything was found"), "{}", w.note());
+            assert!(w.app.ui.dialog.is_none());
+            assert_eq!(remembered_game(&w, &path), Some(rebuilt));
+            assert!(game.join("HUNTDAT").is_dir());
         },
     );
 }

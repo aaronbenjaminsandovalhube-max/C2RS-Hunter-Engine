@@ -12341,3 +12341,18 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - **Kept in the launcher.** The removal is a flag beside the instance's folders in `launcher.toml`; the recipe and
   its expected base are unchanged. While set, the kept folder is not picked up again and Fix missing reports no game
   without asking for the APK. Choosing a game clears it.
+
+## 2026-12-22 - Converter version in APK-built games
+
+- **Stamp.** `from-apk.txt` records `converter <N>` between the APK's hash and `game_id`. `N` is
+  `c2_mods::mobile_base::CONVERTER`, raised with every change to the files the converter writes for the same APK. It
+  starts at 2, because builds made before it was recorded already differ from today's output.
+- **Older, not broken.** A lower or missing version means the game was built by an older converter. It is still that
+  APK's game, so `check_apk` accepts it and Play is unchanged. A higher version (built by a newer launcher) is left
+  alone.
+- **Ask, then rebuild.** Fix missing says so and offers a rebuild with the same choices as for files that are gone.
+  The older folder has content, so it stays and the rebuild goes to a new folder.
+- **One rebuild per APK.** A game already in `apk-base/` from the same APK and this converter is taken instead of
+  building another copy, since several instances often share one build.
+- **Not covered.** The phone menu overlay has no version line: its marker is a pinned file, so a new line there would
+  make every recipe that pins it differ.

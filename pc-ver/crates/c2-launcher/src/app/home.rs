@@ -3,6 +3,7 @@
 //! Delete. Names and confirmations are asked in the window itself (no file
 //! dialogs: they are awkward on a Steam Deck in game mode).
 use super::*;
+use crate::apk_repair::Files;
 use crate::instances::{copy_recipe, Ask, CopyMode, Destination};
 use crate::recipe_page::BaseProblem;
 
@@ -32,8 +33,8 @@ pub(super) enum Dialog {
     /// Taking another game off the launcher, by id.
     DeleteOther(String),
     /// Fix missing's question about an APK-built base whose files are gone
-    /// (`apk_repair.rs`): the instance and what can be done.
-    ApkRepair(PathBuf, crate::apk_repair::Decision),
+    /// or from an older converter (`apk_repair.rs`).
+    ApkRepair(crate::apk_repair::Question),
 }
 
 /// Where Fix missing is.
@@ -239,8 +240,11 @@ impl Launcher {
         self.ui.recipe_page = None;
         self.ui.note = Some(fix_report::report(&missing, &base, apk.is_some()));
         let gone = base.iter().any(|b| matches!(b, BaseProblem::NoGame(_)));
-        if let Some(want) = apk.filter(|_| gone) {
-            self.check_assigned_apk(u.path, base_id, want);
+        let files = crate::apk_repair::base_files(gone, u.game.as_deref());
+        // A game that is not the base (`BaseProblem::Differs`) is not judged.
+        let ask = gone || (base.is_empty() && files == Files::Older);
+        if let Some(want) = apk.filter(|_| ask) {
+            self.check_assigned_apk(u.path, base_id, want, files);
         }
     }
 
@@ -278,8 +282,8 @@ impl Launcher {
             }
             return;
         }
-        if let Dialog::ApkRepair(recipe, decision) = &d {
-            if !self.apk_repair_dialog(ctx, recipe, decision) {
+        if let Dialog::ApkRepair(question) = &d {
+            if !self.apk_repair_dialog(ctx, question) {
                 self.ui.dialog = Some(d);
             }
             return;
@@ -326,7 +330,7 @@ impl Launcher {
                 | Dialog::Picture(_)
                 | Dialog::Other(_)
                 | Dialog::More(_)
-                | Dialog::ApkRepair(..) => done = true,
+                | Dialog::ApkRepair(_) => done = true,
                 Dialog::DeleteOther(id) => {
                     let name = self
                         .cfg
@@ -450,7 +454,7 @@ impl Launcher {
             | Dialog::Other(_)
             | Dialog::More(_)
             | Dialog::DeleteOther(_)
-            | Dialog::ApkRepair(..) => {}
+            | Dialog::ApkRepair(_) => {}
         }
     }
 

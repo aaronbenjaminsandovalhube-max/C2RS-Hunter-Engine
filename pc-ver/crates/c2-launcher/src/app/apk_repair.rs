@@ -1,9 +1,10 @@
 //! Fix missing's question about an APK-built base whose extracted files are
-//! gone: rebuild them from the assigned APK, choose a folder, or go to
-//! Settings. Nothing is built before the player says so.
+//! gone or from an older converter: rebuild them from the assigned APK,
+//! choose a folder, or go to Settings. Nothing is built before the player
+//! says so.
 
 use super::*;
-use crate::apk_repair::{assigned_paths, decide, inspect, Decision};
+use crate::apk_repair::{assigned_paths, decide, inspect, Decision, Files, Question};
 use crate::pick::{Intent, Spec, Want};
 use crate::source_text as text;
 
@@ -18,28 +19,42 @@ enum Answer {
 impl Launcher {
     /// Looks at the APK assigned for the base `base_id` (off the UI thread),
     /// then asks.
-    pub(super) fn check_assigned_apk(&mut self, recipe: PathBuf, base_id: String, want: String) {
+    pub(super) fn check_assigned_apk(
+        &mut self,
+        recipe: PathBuf,
+        base_id: String,
+        want: String,
+        files: Files,
+    ) {
         let paths = assigned_paths(&base_id, &self.cfg.sources);
         if let Err(e) = self.job.start_task("Checking your APK", move |_| {
             let assigned = inspect(paths)?;
-            Ok(crate::jobs::Completion::ApkRepair(Box::new((
+            let decision = decide(files, &want, &assigned);
+            Ok(crate::jobs::Completion::ApkRepair(Box::new(Question {
                 recipe,
-                decide(false, &want, &assigned),
-            ))))
+                want,
+                files,
+                decision,
+            })))
         }) {
             self.ui.note = Some((e, theme::red()));
         }
     }
 
     /// The question; whether it has been answered.
-    pub(super) fn apk_repair_dialog(
-        &mut self,
-        ctx: &egui::Context,
-        recipe: &Path,
-        decision: &Decision,
-    ) -> bool {
-        let (message, first) = match decision {
+    pub(super) fn apk_repair_dialog(&mut self, ctx: &egui::Context, question: &Question) -> bool {
+        let recipe = question.recipe.as_path();
+        let older = question.files == Files::Older;
+        let (message, first) = match &question.decision {
             Decision::Found => return true,
+            Decision::Rebuild { .. } if older => (
+                text::APK_REPAIR_OLDER.to_string(),
+                (Answer::Rebuild, text::APK_REBUILD),
+            ),
+            _ if older => (
+                text::APK_REPAIR_OLDER_NO_APK.to_string(),
+                (Answer::Settings, text::APK_OPEN_SETTINGS),
+            ),
             Decision::Rebuild { .. } => (
                 text::APK_REPAIR_NEEDED.to_string(),
                 (Answer::Rebuild, text::APK_REBUILD),
@@ -78,8 +93,9 @@ impl Launcher {
         match answer {
             None => return false,
             Some(Answer::Rebuild) => {
-                if let Decision::Rebuild { apk } = decision {
-                    self.rebuild_from_apk(apk.clone(), recipe.to_path_buf());
+                if let Decision::Rebuild { apk } = &question.decision {
+                    let want = question.want.clone();
+                    self.rebuild_from_apk(apk.clone(), recipe.to_path_buf(), want);
                 }
             }
             Some(Answer::ChooseFolder) => crate::pick::ask(

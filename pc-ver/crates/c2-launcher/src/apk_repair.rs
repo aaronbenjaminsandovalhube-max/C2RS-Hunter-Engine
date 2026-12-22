@@ -1,6 +1,6 @@
 //! What Fix missing does when the files extracted for a base game built
-//! from an APK are gone: whether the APK the player assigned can build them
-//! again, and into which folder.
+//! from an APK are gone, or were made by an older converter: whether the APK
+//! the player assigned can build them again, and into which folder.
 
 use std::path::{Path, PathBuf};
 
@@ -13,9 +13,19 @@ pub(crate) struct Assigned {
     pub hash: Option<String>,
 }
 
+/// The extracted files as Fix missing left them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Files {
+    /// There, from this converter (or a copy of them was found).
+    Found,
+    Gone,
+    /// There and usable, but from an older converter.
+    Older,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Decision {
-    /// The files are there (or a copy of them was found): nothing to ask.
+    /// Nothing to ask.
     Found,
     /// The assigned APK is the one the instance was built from.
     Rebuild { apk: PathBuf },
@@ -28,8 +38,8 @@ pub(crate) enum Decision {
 }
 
 /// `want` is the instance base's APK hash (`sha256:<hex>`).
-pub(crate) fn decide(files_found: bool, want: &str, assigned: &[Assigned]) -> Decision {
-    if files_found {
+pub(crate) fn decide(files: Files, want: &str, assigned: &[Assigned]) -> Decision {
+    if files == Files::Found {
         return Decision::Found;
     }
     let want = want.trim();
@@ -53,6 +63,51 @@ pub(crate) fn decide(files_found: bool, want: &str, assigned: &[Assigned]) -> De
         },
         None => Decision::NoApk,
     }
+}
+
+/// What Fix missing asks about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Question {
+    /// The instance.
+    pub recipe: PathBuf,
+    /// The hash of the APK its base is built from.
+    pub want: String,
+    pub files: Files,
+    pub decision: Decision,
+}
+
+/// The state of the base game built from an APK; `gone`: no game was found.
+pub(crate) fn base_files(gone: bool, game: Option<&Path>) -> Files {
+    if gone {
+        Files::Gone
+    } else if game.is_some_and(c2_mods::mobile_base::built_by_older_converter) {
+        Files::Older
+    } else {
+        Files::Found
+    }
+}
+
+/// A game in `apk_base` that a rebuild from the APK `want` would only make
+/// again: from that APK and this converter (another instance's rebuild).
+pub(crate) fn current_copy(apk_base: &Path, want: &str) -> Option<PathBuf> {
+    let base = c2_mods::recipe::Base {
+        base: c2_mods::recipe::BaseInfo {
+            apk: want.to_string(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut games: Vec<PathBuf> = std::fs::read_dir(apk_base)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    games.sort();
+    games.into_iter().find(|g| {
+        c2_mods::recipe::check_apk(&base, g) == Some(true)
+            && !c2_mods::mobile_base::built_by_older_converter(g)
+            && crate::recipe_page::holds_game(g)
+    })
 }
 
 /// The APKs assigned for the base `base_id`: its own game's, or (for a base
@@ -127,25 +182,27 @@ mod tests {
     fn the_decision_follows_the_files_and_the_assigned_apk() {
         let path = || PathBuf::from("a.apk");
         let same = [apk("a.apk", Some("sha256:AB"))];
-        assert_eq!(decide(true, "sha256:ab", &same), Decision::Found);
-        assert_eq!(decide(true, "sha256:ab", &[]), Decision::Found);
+        for files in [Files::Gone, Files::Older] {
+            assert_eq!(
+                decide(files, "sha256:ab", &same),
+                Decision::Rebuild { apk: path() }
+            );
+        }
+        assert_eq!(decide(Files::Found, "sha256:ab", &same), Decision::Found);
+        assert_eq!(decide(Files::Found, "sha256:ab", &[]), Decision::Found);
+        assert_eq!(decide(Files::Gone, "sha256:ab", &[]), Decision::NoApk);
         assert_eq!(
-            decide(false, "sha256:ab", &same),
-            Decision::Rebuild { apk: path() }
-        );
-        assert_eq!(decide(false, "sha256:ab", &[]), Decision::NoApk);
-        assert_eq!(
-            decide(false, "sha256:ab", &[apk("a.apk", None)]),
+            decide(Files::Gone, "sha256:ab", &[apk("a.apk", None)]),
             Decision::ApkGone { apk: path() }
         );
         assert_eq!(
-            decide(false, "sha256:ab", &[apk("a.apk", Some("sha256:cd"))]),
+            decide(Files::Gone, "sha256:ab", &[apk("a.apk", Some("sha256:cd"))]),
             Decision::ApkDifferent { apk: path() }
         );
         // Of two, the one that matches is used.
         let two = [apk("b.apk", None), apk("a.apk", Some("sha256:ab"))];
         assert_eq!(
-            decide(false, "sha256:ab", &two),
+            decide(Files::Gone, "sha256:ab", &two),
             Decision::Rebuild { apk: path() }
         );
     }

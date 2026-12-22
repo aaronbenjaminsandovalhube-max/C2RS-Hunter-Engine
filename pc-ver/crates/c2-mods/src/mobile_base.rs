@@ -981,9 +981,15 @@ fn water_ring() -> Car {
 }
 
 /// Beside the game's `HUNTDAT`: `sha256:<hex>` of the APK it was built
-/// from, and optionally `game_id <id>` on a following line, for recipes
-/// whose base is an APK (`recipe::check_apk`) and game-id detection.
+/// from, then `converter <N>` ([`CONVERTER`]) and `game_id <id>`, each on
+/// its own line and absent in older builds, for recipes whose base is an APK
+/// (`recipe::check_apk`), builds by an older converter and game-id detection.
 pub const SOURCE_APK: &str = "from-apk.txt";
+
+/// The version of [`build`]'s output, recorded in [`SOURCE_APK`]. Raise it
+/// with every change to the files `build` writes for the same APK. Builds
+/// from before it was recorded count as older than any version.
+pub const CONVERTER: u32 = 2;
 
 /// Beside `from-apk.txt`: `<path> sha256:<hex>` of every `.3dn` model in the
 /// source APK, sorted by path.
@@ -996,9 +1002,25 @@ pub const CLIP_MAPS: &str = "clip-maps.txt";
 /// Extracts the `sha256:<hex>` APK digest from `from-apk.txt` contents,
 /// supporting both legacy single-line and multi-line formats.
 pub fn parse_source_apk_hash(text: &str) -> Option<&str> {
+    text.lines().map(str::trim).find(|line| {
+        !line.is_empty() && !line.starts_with("game_id") && !line.starts_with("converter")
+    })
+}
+
+/// Extracts the converter version from `from-apk.txt` contents
+/// (`converter <N>`). `None` for a build from before it was recorded.
+pub fn parse_source_converter(text: &str) -> Option<u32> {
     text.lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && !line.starts_with("game_id"))
+        .find_map(|line| line.trim().strip_prefix("converter "))
+        .and_then(|n| n.trim().parse().ok())
+}
+
+/// Whether `game_dir` was built from an APK by an older converter than this
+/// one: its recorded version is lower than [`CONVERTER`], or missing. False
+/// for a folder without [`SOURCE_APK`], which was not built from an APK.
+pub fn built_by_older_converter(game_dir: &Path) -> bool {
+    std::fs::read_to_string(game_dir.join(SOURCE_APK))
+        .is_ok_and(|text| parse_source_converter(&text).is_none_or(|n| n < CONVERTER))
 }
 
 /// Extracts `game_id` from `from-apk.txt` contents (`game_id <id>` or
@@ -1062,7 +1084,8 @@ pub fn build(apk: &Path, out: &Path) -> Result<Built, ModError> {
     std::fs::create_dir_all(&dir).map_err(io(&dir))?;
     let sum = crate::recipe::sha256_file(apk).map_err(io(apk))?;
     let p = out.join(SOURCE_APK);
-    write(&p, format!("{sum}\ngame_id {game_id}\n").as_bytes())?;
+    let stamp = format!("{sum}\nconverter {CONVERTER}\ngame_id {game_id}\n");
+    write(&p, stamp.as_bytes())?;
     let model_hashes = collect_3dn_hashes(&zip)?;
     if !model_hashes.is_empty() {
         let mut lines = String::new();
@@ -1326,6 +1349,43 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_or_lower_converter_version_is_older() {
+        let root = std::env::temp_dir().join(format!("c2-converter-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("mkdir");
+        assert!(!built_by_older_converter(&root), "not built from an APK");
+        let base = crate::recipe::Base {
+            base: crate::recipe::BaseInfo {
+                apk: "sha256:ab".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let older = CONVERTER - 1;
+        let same = CONVERTER;
+        let newer = CONVERTER + 1;
+        for (text, old) in [
+            ("sha256:ab\n".to_string(), true),
+            ("sha256:ab\ngame_id iceage-apk\n".into(), true),
+            ("sha256:ab\nconverter ?\n".into(), true),
+            (format!("sha256:ab\nconverter {older}\n"), true),
+            (
+                format!("sha256:ab\nconverter {same}\ngame_id iceage-apk\n"),
+                false,
+            ),
+            (format!("sha256:ab\nconverter {newer}\n"), false),
+        ] {
+            std::fs::write(root.join(SOURCE_APK), &text).expect("write");
+            assert_eq!(built_by_older_converter(&root), old, "{text}");
+            // With the version or without, it is still that APK's build.
+            assert_eq!(crate::recipe::check_apk(&base, &root), Some(true), "{text}");
+            let id = text.contains("game_id").then_some("iceage-apk");
+            assert_eq!(parse_source_game_id(&text), id, "{text}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn source_apk_parses_legacy_and_new_formats_and_ice_age_id() {
         use std::io::Write as _;
 
@@ -1362,6 +1422,7 @@ mod tests {
         let built = build(&apk_path, &out_dir).expect("build succeeds");
         assert_eq!(built.game_id, "iceage-apk");
         assert_eq!(source_game_id(&out_dir).as_deref(), Some("iceage-apk"));
+        assert!(!built_by_older_converter(&out_dir), "a fresh build");
 
         let base = crate::recipe::Base {
             base: crate::recipe::BaseInfo {

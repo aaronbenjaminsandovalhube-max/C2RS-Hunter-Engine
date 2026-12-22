@@ -76,7 +76,7 @@ impl Launcher {
     }
 
     /// Builds `apk` again for the instance `recipe`, approved by the player.
-    pub(super) fn rebuild_from_apk(&mut self, apk: PathBuf, recipe: PathBuf) {
+    pub(super) fn rebuild_from_apk(&mut self, apk: PathBuf, recipe: PathBuf, want: String) {
         if !self.can_start_operation() {
             return;
         }
@@ -86,7 +86,7 @@ impl Launcher {
         if let Err(e) = self
             .job
             .start_task("Building the game from your APK", move |job| {
-                crate::jobs::apk_base::rebuild(job, apk, original, &apk_base, &name, recipe)
+                crate::jobs::apk_base::rebuild(job, apk, &want, original, &apk_base, &name, recipe)
             })
         {
             self.ui.note = Some((e, theme::red()));

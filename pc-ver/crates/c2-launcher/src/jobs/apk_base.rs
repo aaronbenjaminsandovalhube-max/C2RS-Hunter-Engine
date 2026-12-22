@@ -42,14 +42,25 @@ pub(crate) fn build(
 
 /// Builds the game again for the instance `recipe`: into its `original`
 /// folder if that is absent or empty, else into a new folder in `apk_base`.
+/// A game there that this build would only repeat is taken instead (`want`:
+/// the APK's hash).
 pub(crate) fn rebuild(
     job: &Job,
     apk: PathBuf,
+    want: &str,
     original: Option<PathBuf>,
     apk_base: &Path,
     name: &str,
     recipe: PathBuf,
 ) -> Result<Completion, String> {
+    if let Some(out) = crate::apk_repair::current_copy(apk_base, want) {
+        job.log(format!("Already built from that APK: {}", out.display()));
+        return Ok(Completion::ApkBase {
+            out,
+            apk,
+            target: ApkTarget::Repair(recipe),
+        });
+    }
     let to = crate::apk_repair::rebuild_target(original.as_deref(), apk_base, name);
     if let Some(old) = original.filter(|old| *old != to) {
         job.log(format!(

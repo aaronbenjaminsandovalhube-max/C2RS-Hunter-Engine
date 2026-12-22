@@ -20,7 +20,7 @@ use c2_multiplayer::rig::{hand_basis, HunterRig, RemoteInterpolator, RemoteSnaps
 use glam::Vec3;
 
 use super::held_weapons::{holds, should_hold_weapon, BlobShadowTarget, HeldAt, HeldWeapons};
-use super::local_legs::{back_nudge, dither, legs_feet_y, legs_model, LegClock};
+use super::local_legs::{dither, legs_model, legs_offset, plain_legs_model, LegClock};
 use crate::area_view::find_file;
 use crate::gpu::Gpu;
 use crate::render::{Frustum, Globals, GpuModel, Instance, ModelRenderer, ShadowRenderer, Streak};
@@ -295,20 +295,48 @@ pub struct HunterFigures {
 
 /// The leg faces of the model, and what draws them.
 struct LegParts {
-    prepared: PreparedModel,
+    /// As the model has them.
+    plain: LegMesh,
+    /// Overhauled graphics' look: wound outward and back-face culled.
+    overhauled: LegMesh,
     clock: LegClock,
+}
+
+impl LegParts {
+    /// The faces of `whole` within the vertices `keep`.
+    fn new(whole: &PreparedModel, keep: &[bool]) -> Option<Self> {
+        Some(Self {
+            plain: LegMesh::new(plain_legs_model(whole, keep)?, false),
+            overhauled: LegMesh::new(legs_model(whole, keep)?, true),
+            clock: LegClock::default(),
+        })
+    }
+
+    fn mesh(&mut self, overhauled: bool) -> &mut LegMesh {
+        if overhauled {
+            &mut self.overhauled
+        } else {
+            &mut self.plain
+        }
+    }
+}
+
+/// One leg mesh; its GPU side is made when it is first drawn.
+struct LegMesh {
+    prepared: PreparedModel,
+    culled: bool,
     renderer: Option<ModelRenderer>,
     model: Option<GpuModel>,
 }
 
-impl LegParts {
-    fn new(rig: &HunterRig, whole: &PreparedModel) -> Option<Self> {
-        Some(Self {
-            prepared: legs_model(whole, &rig.leg_vertices())?,
-            clock: LegClock::default(),
+impl LegMesh {
+    fn new(prepared: PreparedModel, culled: bool) -> Self {
+        Self {
+            prepared,
+            culled,
             renderer: None,
             model: None,
-        })
+        }
     }
 }
 
@@ -325,7 +353,7 @@ impl HunterFigures {
     /// `HUNTER1.CAR`. `None` (with a log line) if it cannot be used.
     pub fn load(huntdat: &Path, res: &c2_formats::res_txt::ResData) -> Option<Self> {
         let (rig, prepared) = load_rig(huntdat, res)?;
-        let legs = LegParts::new(&rig, &prepared);
+        let legs = LegParts::new(&prepared, &rig.leg_vertices());
         let mut figures = Self::new(rig, prepared);
         figures.legs = legs;
         figures.held = HeldWeapons::load(huntdat, &res.weapons, figures.rig.height());
@@ -336,7 +364,7 @@ impl HunterFigures {
     /// held weapon models) for single-player hunts.
     pub fn load_local_legs(huntdat: &Path, res: &c2_formats::res_txt::ResData) -> Option<Self> {
         let (rig, prepared) = load_rig(huntdat, res)?;
-        let legs = LegParts::new(&rig, &prepared)?;
+        let legs = LegParts::new(&prepared, &rig.leg_vertices())?;
         let mut figures = Self::new(rig, prepared);
         figures.legs = Some(legs);
         Some(figures)
@@ -691,8 +719,7 @@ impl HunterFigures {
 /// What the local legs need to be drawn.
 pub struct LocalLegs<'a> {
     pub player: &'a c2_core::player::Player,
-    /// Camera world `y`, used with `eye_above_ground` and `boot_min_y` to place
-    /// the boot soles flush on the ground below the camera.
+    /// Where the feet are: camera x and z (interpolated) and the ground y.
     pub feet: [f32; 3],
     /// The camera pitch, positive looking down.
     pub beta: f32,
@@ -720,23 +747,30 @@ impl HunterFigures {
         let pose = parts.clock.pose(legs.player, stance, legs.player.time_ms);
         self.rig
             .pose_hand_into(pose.clip, pose.time, &mut self.pose);
-        let (sa, ca) = legs.player.alpha.sin_cos();
-        let [x, y, z] = legs.feet;
-        let y = legs_feet_y(y, 0.0, self.rig.rest_min_y());
-        let model = parts
+        let mesh = parts.mesh(self.overhauled);
+        let model = mesh
             .model
-            .get_or_insert_with(|| GpuModel::new(gpu, &parts.prepared, Vec::new()));
+            .get_or_insert_with(|| GpuModel::new(gpu, &mesh.prepared, Vec::new()));
         model.set_pose(gpu, &self.pose);
-        let renderer = parts.renderer.get_or_insert_with(|| {
-            ModelRenderer::backface_culled(gpu, globals, &[parts.prepared.texture_rgba.as_slice()])
+        let renderer = mesh.renderer.get_or_insert_with(|| {
+            let make = if mesh.culled {
+                ModelRenderer::backface_culled
+            } else {
+                ModelRenderer::new
+            };
+            make(gpu, globals, &[mesh.prepared.texture_rgba.as_slice()])
         });
-        let nudge = back_nudge(legs.beta);
         let inst = [Instance {
             dither: fade,
-            // Back along the heading (forward is `(sin a, -cos a)`).
-            offset: [x - sa * nudge, y, z + ca * nudge],
+            offset: legs_offset(
+                legs.feet,
+                legs.player.alpha,
+                legs.beta,
+                self.rig.rest_min_y(),
+                self.overhauled,
+            ),
             turns: quarter_turns(legs.player.alpha),
-            light: hunter_light(legs.area.filter(|_| self.overhauled), [x, y, z]),
+            light: hunter_light(legs.area.filter(|_| self.overhauled), legs.feet),
             layer: 0,
         }];
         renderer.draw(gpu, pass, globals, &[(&*model, &inst[..])]);
@@ -828,6 +862,24 @@ mod tests {
     fn heading_zero_is_a_quarter_turn() {
         assert!((quarter_turns(0.0) - 1.0).abs() < 1e-6);
         assert!((quarter_turns(std::f32::consts::FRAC_PI_2)).abs() < 1e-6);
+    }
+
+    // The culled, outward-wound legs are Overhauled graphics' only.
+    #[test]
+    fn the_leg_mesh_follows_the_look() {
+        let whole = PreparedModel {
+            positions: vec![[0.0; 3]; 3],
+            faces: vec![PreparedFace {
+                v: [0, 1, 2],
+                uv: [[0.0; 2]; 3],
+                flags: 0,
+            }],
+            texture_rgba: vec![0; 4],
+        };
+        let mut parts = LegParts::new(&whole, &[true; 3]).unwrap();
+        assert!(!parts.mesh(false).culled);
+        assert!(parts.mesh(true).culled);
+        assert!(LegParts::new(&whole, &[false; 3]).is_none());
     }
 
     // Overhauled graphics off keeps the figures' even light and no shadows.

@@ -12242,6 +12242,8 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - **Behind `on`:** surface detail on ground and models, uneven and feathered fog zone tops, the weaker sky glow; and
   in multiplayer the other hunters' sun and ground shading, blob shadows and place in the water's mirror. The local
   legs' ground shading, and the legs in single player, need it too.
+- **Local legs fixes, also behind `on`:** the planted soles, the pitch-dependent step back, the outward winding and the
+  back-face culling. Without the look the legs stand 16 units back at the feet, wound as the model has them, as before.
 - **Behind `water`:** depth absorption, foam, the soft shoreline and the distant water's depth bias. Overhauled
   graphics with Pretty water off draws the plain water.
 - **Already behind it:** cascaded shadows and the composite need the setting and a day cycle.

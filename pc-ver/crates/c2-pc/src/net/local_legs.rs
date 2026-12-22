@@ -16,7 +16,10 @@ use c2_multiplayer::hnet_proto::types::{Gear, HunterFlags, Life, Stance, WeaponS
 /// fade in, and where they are solid.
 const FADE_FROM: f32 = 0.35;
 const SOLID_AT: f32 = 0.5;
-/// How far behind the camera the figure stands at the start of the fade-in
+/// How far behind the camera the figure stands without Overhauled graphics'
+/// look, at any pitch (world units).
+pub const PLAIN_BACK_NUDGE: f32 = 16.0;
+/// With it: how far behind the camera the figure stands at the start of the fade-in
 /// and at steep downward pitch, so the camera sits just in front of the
 /// chest/collarbone looking naturally down the front of the body (world units).
 pub const BACK_NUDGE: f32 = 28.0;
@@ -48,6 +51,28 @@ pub fn legs_feet_y(eye_y: f32, eye_above_ground: f32, boot_min_y: f32) -> f32 {
     eye_y - eye_above_ground - sole
 }
 
+/// Where the leg mesh stands for a hunter whose feet are at `feet`, heading
+/// `alpha` and looking down by `beta`. Overhauled graphics' look
+/// (`rt::Look::on`) plants the soles and steps the body back with the pitch;
+/// otherwise the mesh stands at the feet, [`PLAIN_BACK_NUDGE`] back.
+pub fn legs_offset(
+    feet: [f32; 3],
+    alpha: f32,
+    beta: f32,
+    boot_min_y: f32,
+    overhauled: bool,
+) -> [f32; 3] {
+    let [x, y, z] = feet;
+    let (y, nudge) = if overhauled {
+        (legs_feet_y(y, 0.0, boot_min_y), back_nudge(beta))
+    } else {
+        (y, PLAIN_BACK_NUDGE)
+    };
+    // Back along the heading (forward is `(sin a, -cos a)`).
+    let (sa, ca) = alpha.sin_cos();
+    [x - sa * nudge, y, z + ca * nudge]
+}
+
 /// Computes the signed volume sum `dot(p0, cross(p1, p2))` over `faces`.
 /// Negative values indicate inward-pointing (CW) winding in right-handed space.
 fn signed_volume(positions: &[[f32; 3]], faces: &[PreparedFace]) -> f32 {
@@ -68,12 +93,10 @@ fn signed_volume(positions: &[[f32; 3]], faces: &[PreparedFace]) -> f32 {
     vol
 }
 
-/// The model reduced to the faces whose three vertices are in `keep`, with
-/// outward-CCW winding normalized from `whole`'s signed volume so backface
-/// culling never drops exterior faces. `None` when none remain. The vertices
-/// stay, so the full pose applies.
-pub fn legs_model(whole: &PreparedModel, keep: &[bool]) -> Option<PreparedModel> {
-    let flip = signed_volume(&whole.positions, &whole.faces) < 0.0;
+/// The model reduced to the faces whose three vertices are in `keep`, wound
+/// as the model has them. `None` when none remain. The vertices stay, so the
+/// full pose applies.
+pub fn plain_legs_model(whole: &PreparedModel, keep: &[bool]) -> Option<PreparedModel> {
     let faces: Vec<_> = whole
         .faces
         .iter()
@@ -82,22 +105,25 @@ pub fn legs_model(whole: &PreparedModel, keep: &[bool]) -> Option<PreparedModel>
                 .all(|&i| keep.get(i as usize).copied().unwrap_or(false))
         })
         .copied()
-        .map(|mut f| {
-            if flip {
-                f.v.swap(1, 2);
-                f.uv.swap(1, 2);
-            }
-            f
-        })
         .collect();
-    if faces.is_empty() {
-        return None;
-    }
-    Some(PreparedModel {
+    (!faces.is_empty()).then(|| PreparedModel {
         positions: whole.positions.clone(),
         faces,
         texture_rgba: whole.texture_rgba.clone(),
     })
+}
+
+/// [`plain_legs_model`] with outward-CCW winding normalized from `whole`'s
+/// signed volume so backface culling never drops exterior faces.
+pub fn legs_model(whole: &PreparedModel, keep: &[bool]) -> Option<PreparedModel> {
+    let mut legs = plain_legs_model(whole, keep)?;
+    if signed_volume(&whole.positions, &whole.faces) < 0.0 {
+        for f in &mut legs.faces {
+            f.v.swap(1, 2);
+            f.uv.swap(1, 2);
+        }
+    }
+    Some(legs)
 }
 
 /// The screen-door fade (`Instance::dither`: 0 solid, 1 gone) for a pitch;
@@ -188,6 +214,45 @@ mod tests {
         let mid = dither((FADE_FROM + SOLID_AT) / 2.0).unwrap();
         assert!(mid > 0.4 && mid < 0.6);
         assert_eq!(dither(1.2), Some(0.0));
+    }
+
+    // Without Overhauled graphics' look the legs stand, and are wound, as
+    // before the placement and culling fixes.
+    #[test]
+    fn the_legs_are_placed_and_wound_plainly_without_the_look() {
+        let feet = [100.0, 50.0, 200.0];
+        for beta in [0.4, 1.46] {
+            for boot_min_y in [-4.0, 2.0] {
+                assert_eq!(
+                    legs_offset(feet, 0.0, beta, boot_min_y, false),
+                    [100.0, 50.0, 216.0]
+                );
+                let on = legs_offset(feet, 0.0, beta, boot_min_y, true);
+                assert_eq!(on, [100.0, 50.0 - boot_min_y, 200.0 + back_nudge(beta)]);
+            }
+        }
+        // A tetrahedron wound inward: only the look's legs are turned out.
+        let face = |v| PreparedFace {
+            v,
+            uv: [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+            flags: 0,
+        };
+        let m = PreparedModel {
+            positions: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            faces: vec![
+                face([0, 1, 2]),
+                face([0, 3, 1]),
+                face([0, 2, 3]),
+                face([1, 3, 2]),
+            ],
+            texture_rgba: vec![0; 4],
+        };
+        assert!(signed_volume(&m.positions, &m.faces) < 0.0);
+        let order = |m: &PreparedModel| m.faces.iter().map(|f| (f.v, f.uv)).collect::<Vec<_>>();
+        let keep = [true; 4];
+        let plain = plain_legs_model(&m, &keep).unwrap();
+        assert_eq!(order(&plain), order(&m));
+        assert_ne!(order(&legs_model(&m, &keep).unwrap()), order(&m));
     }
 
     #[test]

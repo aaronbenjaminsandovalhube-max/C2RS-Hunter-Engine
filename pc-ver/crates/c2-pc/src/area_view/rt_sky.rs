@@ -31,6 +31,20 @@ const CONTACT_K: f32 = 1.5;
 /// low light would stretch them across the map.
 const SHADOW_RISE: (f32, f32) = (0.03, 0.25);
 
+/// The grid the shadow light's direction is rounded to (per component of the
+/// unit vector: about 0.014 degrees, 2^-12). Unrounded, the day cycle turns it
+/// every tick and the shadow maps are resampled every frame. A component steps
+/// no more often than every 0.14 s. With the body 30 degrees up, a step moves
+/// the shadow of a caster 1000 units high by about a unit, under a near texel;
+/// lower bodies move it further, while their shadows are fading out.
+const SHADOW_DIR_STEP: f32 = 1.0 / 4096.0;
+
+/// `dir` (unit) held to [`SHADOW_DIR_STEP`], so it stays bit for bit the same
+/// until the body has moved that far.
+fn shadow_dir(dir: Vec3) -> Vec3 {
+    ((dir / SHADOW_DIR_STEP).round() * SHADOW_DIR_STEP).normalize_or_zero()
+}
+
 /// The yaw a billboard casts its shadow with: turned to the light, as
 /// `FlyCam::forward` would for a camera looking down the light's rays. It does
 /// not depend on the player's view.
@@ -56,7 +70,7 @@ impl AreaView {
         let rise = ((dir[1] - SHADOW_RISE.0) / (SHADOW_RISE.1 - SHADOW_RISE.0)).clamp(0.0, 1.0);
         let strength = top * rise * rise * (3.0 - 2.0 * rise);
         (strength > 0.004).then(|| Light {
-            to_light: Vec3::from(dir).normalize_or_zero(),
+            to_light: shadow_dir(Vec3::from(dir).normalize_or_zero()),
             strength,
             pcss: self.rt_tier.pcss(),
         })
@@ -128,7 +142,7 @@ impl AreaView {
 
 #[cfg(test)]
 mod caster_tests {
-    use super::caster_yaw;
+    use super::{caster_yaw, shadow_dir, SHADOW_DIR_STEP};
     use crate::camera::FlyCam;
     use glam::Vec3;
 
@@ -146,5 +160,18 @@ mod caster_tests {
             assert!((f - want).length() < 1e-5, "{f:?} vs {want:?}");
         }
         assert_eq!(caster_yaw(Vec3::Y), 0.0);
+    }
+
+    #[test]
+    fn the_shadow_light_holds_between_steps_and_stays_close() {
+        let base = shadow_dir(Vec3::new(0.3, 0.8, 0.2).normalize());
+        assert!((base.length() - 1.0).abs() < 1e-6);
+        // One 60 Hz tick of the hour-long cycle leaves it as it was.
+        let tick = std::f32::consts::TAU / (60.0 * 60.0 * 60.0);
+        assert_eq!(shadow_dir(glam::Quat::from_rotation_z(tick) * base), base);
+        for i in 0..1000 {
+            let dir = glam::Quat::from_rotation_z(i as f32 * tick) * base;
+            assert!((shadow_dir(dir) - dir).length() < SHADOW_DIR_STEP);
+        }
     }
 }

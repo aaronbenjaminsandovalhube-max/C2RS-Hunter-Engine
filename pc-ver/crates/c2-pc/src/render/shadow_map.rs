@@ -9,7 +9,7 @@
 use super::Globals;
 use crate::gpu::{Gpu, DEPTH_FORMAT};
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Vec3, Vec4};
+use glam::{DMat4, DVec3, DVec4, Mat4, Vec3};
 
 /// Cascades, and texels per side of each.
 pub const CASCADES: usize = 3;
@@ -27,6 +27,17 @@ const MIN_RADIUS: f32 = 1024.0;
 
 /// Where the last cascade starts to fade out, as a share of its half width.
 const FADE_FROM: f32 = 0.75;
+
+/// The light space's origin is the camera position rounded to whole
+/// multiples of this (world units; eight map cells). The light turns with
+/// the day, which swings the texel grid about the origin, so the origin has
+/// to stay near the camera: within half this on each axis. It is coarse
+/// because each step of it shifts the texel grid by part of a texel once.
+const ORIGIN_SNAP: f64 = 2048.0;
+
+/// How far ahead of the camera a cascade is centred, as a share of its
+/// radius, with a level view.
+const AHEAD: f64 = 0.55;
 
 /// What the shaders read (`Shadow` in `common.wgsl`).
 #[repr(C)]
@@ -52,6 +63,9 @@ pub struct ShadowData {
 pub struct Cascade {
     pub view: Mat4,
     pub proj: Mat4,
+    /// `proj * view`, multiplied in f64: what the shaders look the map up
+    /// with.
+    pub vp: Mat4,
     /// Depth bias in clip space, and the push toward the light in world
     /// units.
     pub bias: f32,
@@ -76,54 +90,69 @@ pub struct Light {
 /// shows at the map's resolution.
 const LIGHT_SIZE: f32 = 0.03;
 
+/// The light space's origin for a camera at `eye` ([`ORIGIN_SNAP`]).
+fn snap_origin(eye: Vec3) -> DVec3 {
+    (eye.as_dvec3() / ORIGIN_SNAP).round() * ORIGIN_SNAP
+}
+
+/// The horizontal direction a cascade is pushed ahead of a camera looking
+/// along `forward` (any length). It is as long as the view is level: nothing
+/// when looking straight down or up.
+fn ahead_of(forward: Vec3) -> DVec3 {
+    forward.as_dvec3().normalize_or_zero() * DVec3::new(1.0, 0.0, 1.0)
+}
+
 /// The cascades for a camera at `eye` looking along `forward` (any length)
 /// with `far` the view distance, lit from `to_light` (unit). Each map's
 /// middle is snapped to its texels, so shadows do not shimmer as the
-/// camera moves.
+/// camera moves. The light space is built in f64 around [`snap_origin`] and
+/// rounded to f32 only at the end.
 pub fn cascades(eye: Vec3, forward: Vec3, far: f32, to_light: Vec3) -> [Cascade; CASCADES] {
-    let ahead = Vec3::new(forward.x, 0.0, forward.z).normalize_or_zero();
+    let ahead = ahead_of(forward);
     let up = if to_light.y.abs() > 0.95 {
-        Vec3::Z
+        DVec3::Z
     } else {
-        Vec3::Y
+        DVec3::Y
     };
-    let view = glam::camera::rh::view::look_to_mat4(Vec3::ZERO, -to_light, up);
+    let view = glam::dcamera::rh::view::look_to_mat4(
+        snap_origin(eye),
+        -to_light.as_dvec3().normalize_or_zero(),
+        up,
+    );
     RADII.map(|share| {
         let radius = (far * share).max(MIN_RADIUS);
         let r = f64::from(radius);
-        let centre = view.transform_point3(eye + ahead * radius * 0.55);
+        let centre = view.transform_point3(eye.as_dvec3() + ahead * r * AHEAD);
         let texel = 2.0 * radius / SIZE as f32;
+        // Snap X, Y, and Z in light space to whole shadow-map texel
+        // increments, so there is no depth-slice crawling either.
         let texel_d = 2.0 * r / f64::from(SIZE);
-        // Snap X, Y, and Z in light space to whole shadow-map texel increments
-        // using f64 so large world coordinates do not introduce projection
-        // cancellation or depth-slice crawling when the camera moves.
-        let snapped_x = (f64::from(centre.x) / texel_d).round() * texel_d;
-        let snapped_y = (f64::from(centre.y) / texel_d).round() * texel_d;
-        let snapped_z = (f64::from(centre.z) / texel_d).round() * texel_d;
+        let snapped = (centre / texel_d).round() * texel_d;
         // Light space looks down -z: what is nearer the light is larger z.
-        let near = -(snapped_z + r + f64::from(REACH));
-        let far_z = -(snapped_z - r);
+        let near = -(snapped.z + r + f64::from(REACH));
+        let far_z = -(snapped.z - r);
         let range_d = far_z - near;
         let inv_r = 1.0 / r;
         let inv_range = 1.0 / range_d;
         // Equivalent to right-handed DirectX orthographic(snapped.x - r,
         // snapped.x + r, snapped.y - r, snapped.y + r, near, far_z), built
         // directly from the snapped center to avoid (right - left) cancellation.
-        let proj = Mat4::from_cols(
-            Vec4::new(inv_r as f32, 0.0, 0.0, 0.0),
-            Vec4::new(0.0, inv_r as f32, 0.0, 0.0),
-            Vec4::new(0.0, 0.0, (-inv_range) as f32, 0.0),
-            Vec4::new(
-                (-snapped_x * inv_r) as f32,
-                (-snapped_y * inv_r) as f32,
-                (-near * inv_range) as f32,
+        let proj = DMat4::from_cols(
+            DVec4::new(inv_r, 0.0, 0.0, 0.0),
+            DVec4::new(0.0, inv_r, 0.0, 0.0),
+            DVec4::new(0.0, 0.0, -inv_range, 0.0),
+            DVec4::new(
+                -snapped.x * inv_r,
+                -snapped.y * inv_r,
+                -near * inv_range,
                 1.0,
             ),
         );
         let range = range_d as f32;
         Cascade {
-            view,
-            proj,
+            view: view.as_mat4(),
+            proj: proj.as_mat4(),
+            vp: (proj * view).as_mat4(),
             bias: (texel * 2.5 + 1.0) / range,
             push: texel * 1.5,
             range,
@@ -304,7 +333,7 @@ impl ShadowMap {
             ..Default::default()
         };
         for (i, c) in set.iter().enumerate() {
-            data.vp[i] = (c.proj * c.view).to_cols_array_2d();
+            data.vp[i] = c.vp.to_cols_array_2d();
             data.bias[i] = c.bias;
             data.push[i] = c.push;
             data.range[i] = c.range;
@@ -412,9 +441,9 @@ mod tests {
         // nearer it than the eye (smaller depth).
         let eye = Vec3::new(1.0e5, 3000.0, 1.0e5);
         for c in &set {
-            let p = (c.proj * c.view).project_point3(eye);
+            let p = c.vp.project_point3(eye);
             assert!(p.x.abs() < 1.0 && p.y.abs() < 1.0, "{p:?}");
-            let up = (c.proj * c.view).project_point3(eye + to_light * 500.0);
+            let up = c.vp.project_point3(eye + to_light * 500.0);
             assert!(up.z < p.z && (0.0..1.0).contains(&p.z), "{p:?} {up:?}");
         }
     }
@@ -436,10 +465,44 @@ mod tests {
         );
         // Moving less than a texel leaves the near cascade's entire
         // view-projection (including depth offset) unchanged.
-        let (a, b) = (
-            (a[0].proj * a[0].view).to_cols_array(),
-            (b[0].proj * b[0].view).to_cols_array(),
+        assert_eq!(a[0].vp.to_cols_array(), b[0].vp.to_cols_array());
+    }
+
+    #[test]
+    fn the_origin_is_near_the_camera_and_steps_in_whole_snaps() {
+        let eye = Vec3::new(370_123.0, -900.0, 185_999.0);
+        let origin = snap_origin(eye);
+        assert_eq!(origin % ORIGIN_SNAP, DVec3::ZERO);
+        assert!((eye.as_dvec3() - origin).abs().max_element() <= ORIGIN_SNAP * 0.5);
+        assert_eq!(snap_origin(eye + Vec3::splat(1.0)), origin);
+    }
+
+    #[test]
+    fn a_turning_light_does_not_slide_the_near_map_far_from_the_world_origin() {
+        let eye = Vec3::new(370_000.0, 3000.0, 370_000.0);
+        let to_light = Vec3::new(0.3, 0.8, 0.2).normalize();
+        // Where the ground under the camera falls within its texel.
+        let phase = |steps: u8| {
+            let turn = glam::Quat::from_rotation_z(f32::from(steps) / 4096.0);
+            let [near, ..] = cascades(eye, Vec3::NEG_Z, 18_944.0, turn * to_light);
+            near.vp.project_point3(eye).truncate() * (SIZE as f32 * 0.5)
+        };
+        // Several steps, as a single large slide may land near a whole texel.
+        for step in 0..8 {
+            let moved = phase(step + 1) - phase(step);
+            let moved = moved - moved.round();
+            assert!(moved.abs().max_element() < 0.35, "{step}: {moved:?}");
+        }
+    }
+
+    #[test]
+    fn looking_straight_down_centres_the_near_map_under_the_camera() {
+        assert_eq!(ahead_of(Vec3::NEG_Y), DVec3::ZERO);
+        assert!((ahead_of(Vec3::NEG_Z * 3.0) - DVec3::NEG_Z).length() < 1e-12);
+        let pitched = ahead_of(Vec3::new(0.0, -3.0f32.sqrt(), -1.0));
+        assert!(
+            (pitched - DVec3::NEG_Z * 0.5).length() < 1e-6,
+            "{pitched:?}"
         );
-        assert_eq!(a, b);
     }
 }

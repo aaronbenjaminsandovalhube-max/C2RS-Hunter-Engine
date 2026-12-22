@@ -158,7 +158,7 @@ fn tileable_hash(x: u32, y: u32, period: u32, seed: u32) -> f32 {
     h ^= h >> 12;
     h = h.wrapping_mul(0x297a_2d39);
     h ^= h >> 15;
-    return (h as f32) / (u32::MAX as f32);
+    (h as f32) / (u32::MAX as f32)
 }
 
 /// C2-continuous quintic fade for smooth micro-normal gradients.
@@ -181,7 +181,7 @@ fn periodic_noise(u: f32, v: f32, period: u32, seed: u32) -> f32 {
     let n11 = tileable_hash(x0.wrapping_add(1), y0.wrapping_add(1), period, seed);
     let nx0 = n00 + (n10 - n00) * fx;
     let nx1 = n01 + (n11 - n01) * fx;
-    return nx0 + (nx1 - nx0) * fy;
+    nx0 + (nx1 - nx0) * fy
 }
 
 /// Generates a deterministic 256×256 seamless grayscale (`R8Unorm`) micro-detail
@@ -724,6 +724,7 @@ fn pipeline_with_cull(
         })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn shadow_pipeline_with_cull(
     gpu: &Gpu,
     label: &str,

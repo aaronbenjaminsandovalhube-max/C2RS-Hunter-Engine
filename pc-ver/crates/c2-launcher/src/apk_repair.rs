@@ -1,8 +1,12 @@
-//! What Fix missing does when the files extracted for a base game built
-//! from an APK are gone, or were made by an older converter: whether the APK
-//! the player assigned can build them again, and into which folder.
+//! What Fix missing does when the files extracted from an APK (a base game,
+//! or the phone menu overlay) are gone, or a game's were made by an older
+//! converter: whether the APK the player assigned can build them again, and
+//! into which folder.
 
 use std::path::{Path, PathBuf};
+
+use c2_mods::mobile_base::{built_by_older_converter, marker_hash, UI_MARKER};
+use c2_mods::recipe::{Located, RecipeMod};
 
 use crate::sources::{Sources, Title};
 
@@ -21,6 +25,42 @@ pub(crate) enum Files {
     Gone,
     /// There and usable, but from an older converter.
     Older,
+    /// There, but not as the recipe pins them.
+    Differ,
+}
+
+/// What an instance needs from an APK.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Item {
+    /// Its base game, built from the APK with this hash (`sha256:<hex>`).
+    Game { apk: String },
+    /// This pinned phone menu overlay ([`is_menu_overlay`]).
+    Overlay(Box<RecipeMod>),
+}
+
+impl Item {
+    /// Whether it is made from the APK with the hash `apk`.
+    fn made_from(&self, apk: &str) -> bool {
+        match self {
+            Item::Game { apk: want } => apk.eq_ignore_ascii_case(want.trim()),
+            Item::Overlay(entry) => {
+                marker_pin(entry).is_some_and(|pin| pin.eq_ignore_ascii_case(&marker_hash(apk)))
+            }
+        }
+    }
+}
+
+/// The hash the overlay's marker is pinned with. The marker's text depends
+/// on nothing but the APK, so the hash tells which APK that is.
+fn marker_pin(entry: &RecipeMod) -> Option<&str> {
+    let mut files = entry.files.iter();
+    let (_, hash) = files.find(|(path, _)| path.eq_ignore_ascii_case(UI_MARKER))?;
+    Some(hash)
+}
+
+/// Whether the overlay `entry` is the phone's menus made from an APK.
+pub(crate) fn is_menu_overlay(entry: &RecipeMod) -> bool {
+    marker_pin(entry).is_some()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,17 +77,14 @@ pub(crate) enum Decision {
     ApkDifferent { apk: PathBuf },
 }
 
-/// `want` is the instance base's APK hash (`sha256:<hex>`).
-pub(crate) fn decide(files: Files, want: &str, assigned: &[Assigned]) -> Decision {
+pub(crate) fn decide(files: Files, item: &Item, assigned: &[Assigned]) -> Decision {
     if files == Files::Found {
         return Decision::Found;
     }
-    let want = want.trim();
-    if let Some(a) = assigned.iter().find(|a| {
-        a.hash
-            .as_deref()
-            .is_some_and(|h| h.eq_ignore_ascii_case(want))
-    }) {
+    if let Some(a) = assigned
+        .iter()
+        .find(|a| a.hash.as_deref().is_some_and(|h| item.made_from(h)))
+    {
         return Decision::Rebuild {
             apk: a.path.clone(),
         };
@@ -66,12 +103,11 @@ pub(crate) fn decide(files: Files, want: &str, assigned: &[Assigned]) -> Decisio
 }
 
 /// What Fix missing asks about.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Question {
     /// The instance.
     pub recipe: PathBuf,
-    /// The hash of the APK its base is built from.
-    pub want: String,
+    pub item: Item,
     pub files: Files,
     pub decision: Decision,
 }
@@ -80,7 +116,7 @@ pub(crate) struct Question {
 pub(crate) fn base_files(gone: bool, game: Option<&Path>) -> Files {
     if gone {
         Files::Gone
-    } else if game.is_some_and(c2_mods::mobile_base::built_by_older_converter) {
+    } else if game.is_some_and(built_by_older_converter) {
         Files::Older
     } else {
         Files::Found
@@ -105,13 +141,45 @@ pub(crate) fn current_copy(apk_base: &Path, want: &str) -> Option<PathBuf> {
     games.sort();
     games.into_iter().find(|g| {
         c2_mods::recipe::check_apk(&base, g) == Some(true)
-            && !c2_mods::mobile_base::built_by_older_converter(g)
+            && !built_by_older_converter(g)
             && crate::recipe_page::holds_game(g)
     })
 }
 
+/// A file that is not as a recipe pins it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Difference {
+    pub file: String,
+    pub expected: String,
+    /// `None`: there is no such file.
+    pub found: Option<String>,
+    /// How many other files differ or are missing.
+    pub others: usize,
+}
+
+impl Difference {
+    /// The first of a checked folder's differences, a changed file before a
+    /// missing one.
+    pub fn first(l: &Located, entry: &RecipeMod) -> Option<Self> {
+        let others = (l.mismatched.len() + l.missing.len()).checked_sub(1)?;
+        let (file, expected, found) = match l.mismatched.first() {
+            Some((file, want, got)) => (file.clone(), want.clone(), Some(got.clone())),
+            None => {
+                let file = l.missing.first()?;
+                (file.clone(), entry.files.get(file)?.clone(), None)
+            }
+        };
+        Some(Self {
+            file,
+            expected,
+            found,
+            others,
+        })
+    }
+}
+
 /// The APKs assigned for the base `base_id`: its own game's, or (for a base
-/// that is not one of the launcher's) every assigned APK.
+/// that is not one of the launcher's, and for an overlay) every assigned APK.
 pub(crate) fn assigned_paths(base_id: &str, sources: &Sources) -> Vec<PathBuf> {
     let apks = || Title::ALL.into_iter().filter(|t| t.is_apk());
     let own = apks().find(|t| t.base_id() == base_id);
@@ -153,15 +221,15 @@ pub(crate) fn is_free(dir: &Path) -> bool {
 }
 
 /// Where to rebuild: the `original` folder if it is free, else the first
-/// free `name`, `name-2`, ... in `apk_base`.
-pub(crate) fn rebuild_target(original: Option<&Path>, apk_base: &Path, name: &str) -> PathBuf {
+/// free `name`, `name-2`, ... in `built`.
+pub(crate) fn rebuild_target(original: Option<&Path>, built: &Path, name: &str) -> PathBuf {
     if let Some(dir) = original.filter(|d| is_free(d)) {
         return dir.to_path_buf();
     }
     let mut n = 2;
-    let mut dir = apk_base.join(name);
+    let mut dir = built.join(name);
     while !is_free(&dir) {
-        dir = apk_base.join(format!("{name}-{n}"));
+        dir = built.join(format!("{name}-{n}"));
         n += 1;
     }
     dir
@@ -181,30 +249,63 @@ mod tests {
     #[test]
     fn the_decision_follows_the_files_and_the_assigned_apk() {
         let path = || PathBuf::from("a.apk");
+        let item = &Item::Game {
+            apk: "sha256:ab".into(),
+        };
         let same = [apk("a.apk", Some("sha256:AB"))];
         for files in [Files::Gone, Files::Older] {
             assert_eq!(
-                decide(files, "sha256:ab", &same),
+                decide(files, item, &same),
                 Decision::Rebuild { apk: path() }
             );
         }
-        assert_eq!(decide(Files::Found, "sha256:ab", &same), Decision::Found);
-        assert_eq!(decide(Files::Found, "sha256:ab", &[]), Decision::Found);
-        assert_eq!(decide(Files::Gone, "sha256:ab", &[]), Decision::NoApk);
+        assert_eq!(decide(Files::Found, item, &same), Decision::Found);
+        assert_eq!(decide(Files::Found, item, &[]), Decision::Found);
+        assert_eq!(decide(Files::Gone, item, &[]), Decision::NoApk);
         assert_eq!(
-            decide(Files::Gone, "sha256:ab", &[apk("a.apk", None)]),
+            decide(Files::Gone, item, &[apk("a.apk", None)]),
             Decision::ApkGone { apk: path() }
         );
         assert_eq!(
-            decide(Files::Gone, "sha256:ab", &[apk("a.apk", Some("sha256:cd"))]),
+            decide(Files::Gone, item, &[apk("a.apk", Some("sha256:cd"))]),
             Decision::ApkDifferent { apk: path() }
         );
         // Of two, the one that matches is used.
         let two = [apk("b.apk", None), apk("a.apk", Some("sha256:ab"))];
         assert_eq!(
-            decide(Files::Gone, "sha256:ab", &two),
+            decide(Files::Gone, item, &two),
             Decision::Rebuild { apk: path() }
         );
+    }
+
+    #[test]
+    fn a_pinned_overlay_names_its_apk() {
+        let apk_hash = "sha256:ab";
+        let mut entry = RecipeMod::default();
+        assert!(!is_menu_overlay(&entry));
+        let pin = marker_hash(apk_hash);
+        entry.files.insert(UI_MARKER.to_ascii_lowercase(), pin);
+        assert!(is_menu_overlay(&entry));
+        let item = Item::Overlay(Box::new(entry));
+        let assigned = [
+            apk("other.apk", Some("sha256:cd")),
+            apk("a.apk", Some(apk_hash)),
+        ];
+        for files in [Files::Gone, Files::Differ] {
+            assert_eq!(
+                decide(files, &item, &assigned),
+                Decision::Rebuild {
+                    apk: "a.apk".into()
+                }
+            );
+        }
+        assert_eq!(
+            decide(Files::Gone, &item, &assigned[..1]),
+            Decision::ApkDifferent {
+                apk: "other.apk".into()
+            }
+        );
+        assert_eq!(decide(Files::Gone, &item, &[]), Decision::NoApk);
     }
 
     #[test]

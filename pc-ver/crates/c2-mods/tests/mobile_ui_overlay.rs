@@ -6,9 +6,11 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use c2_mods::mobile_base::{build_ui, is_ui_overlay, marker_source, overlay_digest, UI_MARKER};
+use c2_mods::mobile_base::{
+    build_ui, is_ui_overlay, marker_hash, marker_source, overlay_digest, UI_MARKER,
+};
 use c2_mods::recipe::{
-    check_folder, locate_games, overlay_roots, pin_game, sha256_file, OverlayCheck,
+    check_folder, locate_games, overlay_roots, pin_game, sha256, sha256_file, OverlayCheck,
 };
 
 struct Scratch(PathBuf);
@@ -159,7 +161,9 @@ fn the_marker_records_the_apk_it_came_from() {
     let want = sha256_file(&apk_path).expect("hash");
     assert_eq!(built.source, want);
     let text = std::fs::read_to_string(out.join(UI_MARKER)).expect("marker");
-    assert_eq!(marker_source(&text), Some(want));
+    assert_eq!(marker_source(&text), Some(want.clone()));
+    // Known from the APK's hash alone.
+    assert_eq!(marker_hash(&want), sha256(text.as_bytes()));
     assert!(is_ui_overlay(&out));
     // A marker's absence, or a different file under its name, is no overlay.
     assert!(!is_ui_overlay(&s.0));

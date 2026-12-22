@@ -330,8 +330,8 @@ impl Launcher {
     }
 }
 
-/// The folder in `apk-base/` a game built from `apk` goes in.
-fn apk_folder_name(apk: &Path) -> String {
+/// The folder in `apk-base/` or `apk-ui/` what is made from `apk` goes in.
+pub(super) fn apk_folder_name(apk: &Path) -> String {
     let stem = apk
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())

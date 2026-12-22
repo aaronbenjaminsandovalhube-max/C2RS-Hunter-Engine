@@ -5,6 +5,8 @@
 
 use std::path::Path;
 
+use crate::apk_repair::Difference;
+
 pub const WELCOME_TITLE: &str = "Welcome";
 pub const WELCOME_INTRO: &str =
     "To get started, tell the launcher where your own copies of the games are. \
@@ -74,6 +76,9 @@ pub const APK_REPAIR_OLDER: &str =
 pub const APK_REPAIR_OLDER_NO_APK: &str =
     "This game was built from your Android APK by an older version of the converter. It can \
      still be used. To rebuild it, update the file path of that Android APK in Settings.";
+pub const APK_REPAIR_OVERLAY: &str =
+    "The phone menu overlay is not the one this instance expects. Either set the folder path \
+     manually, or approve a rebuild from the Android APK assigned in Settings.";
 pub const APK_REBUILD: &str = "Rebuild from APK";
 pub const APK_CHOOSE_FOLDER: &str = "Choose a folder...";
 pub const APK_OPEN_SETTINGS: &str = "Open Settings";
@@ -110,6 +115,36 @@ pub fn apk_repair_gone(path: &Path) -> String {
         "The Android APK assigned in Settings is no longer at its path: {}. Update the file \
          path in Settings.",
         path.display()
+    )
+}
+
+pub fn fix_overlay_gone(id: &str) -> String {
+    format!("the phone menu overlay {id}, extracted from your Android APK, was not found.")
+}
+
+pub fn fix_overlay_differs(id: &str) -> String {
+    format!(
+        "the phone menu overlay {id}, extracted from your Android APK, is not the one this \
+         instance expects."
+    )
+}
+
+/// `file` with the hash the recipe lists and the one found.
+fn difference(d: &Difference) -> String {
+    let found = d.found.as_deref().unwrap_or("no such file");
+    let others = match d.others {
+        0 => String::new(),
+        n => format!(" ({n} more differ)"),
+    };
+    format!("{}: expected {}, found {found}{others}", d.file, d.expected)
+}
+
+pub fn overlay_still_differs(id: &str, dir: &Path, d: &Difference) -> String {
+    format!(
+        "The phone menu overlay {id} was rebuilt in {}, but it is still not the one this \
+         instance expects. {}. Press Play to choose whether to use this folder anyway.",
+        dir.display(),
+        difference(d)
     )
 }
 

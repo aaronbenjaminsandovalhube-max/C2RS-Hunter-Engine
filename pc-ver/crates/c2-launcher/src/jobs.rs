@@ -79,6 +79,8 @@ pub(crate) enum Completion {
     ApkUi {
         out: PathBuf,
     },
+    /// The same made again for an instance by Fix missing.
+    OverlayRebuilt(Box<apk_ui::Rebuilt>),
 }
 
 /// The single owner of launcher work and its unconsumed completion.

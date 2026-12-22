@@ -3,7 +3,7 @@
 //! Delete. Names and confirmations are asked in the window itself (no file
 //! dialogs: they are awkward on a Steam Deck in game mode).
 use super::*;
-use crate::apk_repair::Files;
+use crate::apk_repair::{Files, Item};
 use crate::instances::{copy_recipe, Ask, CopyMode, Destination};
 use crate::recipe_page::BaseProblem;
 
@@ -32,8 +32,8 @@ pub(super) enum Dialog {
     Other(Box<super::other_games::Form>),
     /// Taking another game off the launcher, by id.
     DeleteOther(String),
-    /// Fix missing's question about an APK-built base whose files are gone
-    /// or from an older converter (`apk_repair.rs`).
+    /// Fix missing's question about files extracted from an APK
+    /// (`apk_repair.rs`).
     ApkRepair(crate::apk_repair::Question),
 }
 
@@ -218,7 +218,17 @@ impl Launcher {
             self.ui.fixing = Some(Fixing::Searching);
             return;
         }
-        let missing: Vec<String> = p.missing().iter().map(|r| r.entry.id.clone()).collect();
+        let overlay = p.menu_overlay_problem();
+        let mut missing: Vec<String> = p.missing().iter().map(|r| r.entry.id.clone()).collect();
+        let mut from_apk = Vec::new();
+        // It has no download page: it is made from the player's APK.
+        if let Some((entry, files)) = &overlay {
+            missing.retain(|id| *id != entry.id);
+            from_apk.push(match files {
+                Files::Differ => crate::source_text::fix_overlay_differs(&entry.id),
+                _ => crate::source_text::fix_overlay_gone(&entry.id),
+            });
+        }
         let base = p.base_problems();
         // A removed APK game is not asked for.
         let apk = p.apk_hash().filter(|_| !p.base_removed());
@@ -238,13 +248,23 @@ impl Launcher {
         self.ui.instances.refresh(&self.cfg);
         self.ui.fixing = None;
         self.ui.recipe_page = None;
-        self.ui.note = Some(fix_report::report(&missing, &base, apk.is_some()));
+        self.ui.note = Some(fix_report::report(&missing, from_apk, &base, apk.is_some()));
         let gone = base.iter().any(|b| matches!(b, BaseProblem::NoGame(_)));
         let files = crate::apk_repair::base_files(gone, u.game.as_deref());
-        // A game that is not the base (`BaseProblem::Differs`) is not judged.
-        let ask = gone || (base.is_empty() && files == Files::Older);
-        if let Some(want) = apk.filter(|_| ask) {
-            self.check_assigned_apk(u.path, base_id, want, files);
+        // One question at a time: what stops the instance first. A game that
+        // is not the base (`BaseProblem::Differs`) is not judged.
+        match (apk, overlay) {
+            (Some(apk), _) if gone => {
+                self.check_assigned_apk(u.path, base_id, Item::Game { apk }, files);
+            }
+            (_, Some((entry, files))) => {
+                let item = Item::Overlay(Box::new(entry));
+                self.check_assigned_apk(u.path, String::new(), item, files);
+            }
+            (Some(apk), None) if base.is_empty() && files == Files::Older => {
+                self.check_assigned_apk(u.path, base_id, Item::Game { apk }, files);
+            }
+            _ => {}
         }
     }
 

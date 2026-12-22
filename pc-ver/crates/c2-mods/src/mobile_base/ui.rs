@@ -60,6 +60,13 @@ fn marker(source: &str) -> String {
     format!("{MARKER_HEAD}\nkind = ui-overlay\nsource-apk = {source}\n")
 }
 
+/// The hash a recipe pins [`UI_MARKER`] with when the overlay was made from
+/// the APK `source` (`sha256:<hex>`): it tells which APK a pinned overlay
+/// came from without the overlay.
+pub fn marker_hash(source: &str) -> String {
+    crate::recipe::sha256(marker(source).as_bytes())
+}
+
 /// The APK hash a marker records, if `text` is a marker.
 pub fn marker_source(text: &str) -> Option<String> {
     let mut lines = text.lines();

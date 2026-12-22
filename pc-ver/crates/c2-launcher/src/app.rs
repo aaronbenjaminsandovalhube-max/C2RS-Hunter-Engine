@@ -440,6 +440,7 @@ impl Launcher {
                     self.ui.dialog = Some(home::Dialog::ApkRepair(*question));
                 }
                 Ok(crate::jobs::Completion::ApkUi { out }) => self.apk_ui_done(out),
+                Ok(crate::jobs::Completion::OverlayRebuilt(r)) => self.overlay_rebuilt(*r),
                 Ok(crate::jobs::Completion::Pinned(pinned)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         let (kind, entry, dir) = *pinned;

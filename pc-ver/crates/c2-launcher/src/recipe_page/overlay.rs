@@ -7,10 +7,11 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use c2_mods::recipe::{Located, OverlayCheck};
+use c2_mods::recipe::{Located, OverlayCheck, RecipeMod};
 use eframe::egui::{self, RichText};
 
 use super::{Page, Row, Status};
+use crate::apk_repair::{is_menu_overlay, Files};
 use crate::app::panel;
 use crate::theme;
 
@@ -64,6 +65,18 @@ impl Page {
             row.accept = row.accepted_before(&accepted);
         }
         self.overlays_accepted_for = accepted;
+    }
+
+    /// The first menu overlay made from an APK that can't be used, once
+    /// checked, and what is wrong with it.
+    pub(crate) fn menu_overlay_problem(&self) -> Option<(RecipeMod, Files)> {
+        let missing = self.missing();
+        let row = missing
+            .iter()
+            .find(|r| r.kind == "overlay" && is_menu_overlay(&r.entry))?;
+        let there = row.folder.as_deref().is_some_and(super::holds_game);
+        let files = if there { Files::Differ } else { Files::Gone };
+        Some((row.entry.clone(), files))
     }
 
     /// The overlays used although they differ, each with its folder (kept by

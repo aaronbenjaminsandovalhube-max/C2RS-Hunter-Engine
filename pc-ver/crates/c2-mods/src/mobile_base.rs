@@ -24,7 +24,8 @@ use std::path::{Path, PathBuf};
 
 mod ui;
 pub use ui::{
-    build_ui, is_per_item, is_ui_overlay, marker_source, overlay_digest, UiBuilt, UI_MARKER,
+    build_ui, is_per_item, is_ui_overlay, marker_hash, marker_source, overlay_digest, UiBuilt,
+    UI_MARKER,
 };
 
 /// What [`build`] wrote.

@@ -7,9 +7,14 @@ use crate::recipe_page::BaseProblem;
 use crate::source_text as text;
 use crate::theme;
 
-/// The message for the entries still `missing` and the base game's
-/// problems, with its colour. `apk`: the base is built from an APK.
-pub(super) fn report(missing: &[String], base: &[BaseProblem], apk: bool) -> (String, Color32) {
+/// The message for the entries still `missing`, those made from an APK
+/// (`from_apk`, a line each) and the base game's problems, with its colour. `apk`: the base is built from an APK.
+pub(super) fn report(
+    missing: &[String],
+    from_apk: Vec<String>,
+    base: &[BaseProblem],
+    apk: bool,
+) -> (String, Color32) {
     let downloads = (!missing.is_empty()).then(|| {
         format!(
             "still missing {}. Download each from its page and unpack it into its own folder \
@@ -20,6 +25,7 @@ pub(super) fn report(missing: &[String], base: &[BaseProblem], apk: bool) -> (St
     });
     let lines: Vec<String> = downloads
         .into_iter()
+        .chain(from_apk)
         .chain(base.iter().map(|p| about(p, apk)))
         .collect();
     if lines.is_empty() {

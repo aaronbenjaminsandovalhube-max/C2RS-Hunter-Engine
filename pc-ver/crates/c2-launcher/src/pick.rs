@@ -25,6 +25,8 @@ pub enum Intent {
     BaseApk,
     /// The base game folder of the instance Fix missing asked about.
     RepairFolder(PathBuf),
+    /// The folder of the menu overlay with this id, for that instance.
+    RepairOverlay(PathBuf, String),
     /// Folders to pin as entries of a list.
     Pins(Kind),
     /// The folder of the entry with this id.

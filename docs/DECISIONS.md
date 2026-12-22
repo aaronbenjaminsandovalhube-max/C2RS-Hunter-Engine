@@ -12362,3 +12362,11 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
 - **Search.** Fix missing also looks in the launcher's `mobile/` (imported animals and weapons) and `apk-ui/` (phone
   menu overlays). An entry is taken only when every pinned hash matches. The two are not added to the player's search
   folders, so Settings neither lists nor saves them, and unfinished installs there are passed over.
+- **Menu overlay.** A recipe pins the overlay's marker (`HUNTDAT/MOBILE/phone-ui.txt`), whose text depends on nothing
+  but the APK. The hash pinned for it therefore tells which assigned APK made the overlay, with no new recipe field. A
+  missing or different overlay is offered a rebuild from that APK, with the rules of round 1: ask first; the remembered
+  folder only if it is absent or empty, else a new folder in `apk-ui/`.
+- **One question at a time.** No base game first, then the overlay, then a base from an older converter.
+- **A rebuilt overlay that is not as pinned.** It is kept as the instance's overlay folder but not accepted. The message
+  names the first file that differs with both hashes, and Play stops at the existing "Use this folder anyway". It is
+  not offered again at once, because the same APK gives the same files.

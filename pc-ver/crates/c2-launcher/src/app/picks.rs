@@ -74,6 +74,11 @@ impl Launcher {
                         self.repair_folder_picked(recipe, dir);
                     }
                 }
+                Intent::RepairOverlay(recipe, id) => {
+                    if let Some(dir) = first {
+                        self.repair_overlay_picked(recipe, &id, &dir);
+                    }
+                }
                 Intent::Source(t) => {
                     if let Some(p) = first {
                         self.source_picked(Some(t), p);

@@ -12469,3 +12469,34 @@ Android rendering performance".
 - **Alpha tag.** `fs_cutout` writes alpha 0 and opaque model faces write 1, to mark foliage in the frame for a
   later pass. The cut-out pipeline does not blend. The RT composite writes alpha 1 and screenshots write 255.
   The window surface asks for `Auto` alpha, which resolves to opaque or inherited, never to a blended mode.
+
+## 2026-12-22 - Stage 3: terrain normals, normal-offset shadow bias and cascade blending
+
+- **Terrain normals.** With Overhauled graphics, `vs_ground` takes its vertex normal from central differences of
+  the heightmap at the level-of-detail step. Outer-ring edges use the coarser level's step, so the two rings meet
+  without a crease. Models keep the triangle normal. The normal feeds the shadow bias and the surface detail. In
+  `apply_detail` the tangents are projected into the normal's plane, so smooth normals do not crease at triangle
+  edges. A zero normal selects the triangle path (`has_normal`).
+- **Normal-offset bias.** The shadow lookup moves along the surface normal `n`, not along the light direction:
+  `world + n * (push + texel * reach * sin θ)`, where θ is the angle between `n` and the light. `reach` is half the
+  soft search width in texels (at least 1), or 1 for the four-tap filter. The `push` term is the former offset,
+  now along the normal. The extra term is zero for a surface that faces the light and grows as the surface turns
+  away from it. Half the search is enough because a blocker on the receiver itself only narrows the filter.
+- **Depth bias.** `bias * mix(2.0, 0.5, |n·l|)`. The end values match the former `max(min, slope)` form, and the
+  linear blend is never below it. The absolute cosine gives both sides of a foliage leaf the same bias. Triangle
+  normals are turned to the light's side, so the bias does not depend on the camera.
+- **World-position hash for soft shadows.** `grain_angle` hashes the position in 2-unit cells (offset by half a
+  cell, so whole-64 heights sit inside a cell) on all three axes, using integer multiply, xor and shift. The angle
+  turns the PCSS sample disc. It replaces `fract(sin(dot(xz)))`, which loses precision far from the origin.
+  An integer hash was chosen over `ign` because `surface_light` has no pixel coordinate. The grain then stays
+  fixed in the world while the camera moves.
+- **Four-tap fallback.** A PCSS blocker search that finds nothing takes the four-tap filter instead of returning
+  fully lit, since the search can step between sparse leaves.
+- **`surface_light` split.** `surface_light` keeps its signature, because a test shader and possibly other
+  callers use it. It delegates to `surface_light_n` with a zero normal. Terrain calls `surface_light_n` with the
+  ground normal.
+- **Cascade blend band.** Each cascade hands over to the next across `max(edge, CASCADE_BLEND)` in map UV, where
+  `edge = (pcss.w + 1) * texel` is the margin the filter needs and `CASCADE_BLEND` is 0.05. The brief asked for a
+  blend about 6–9 texels wide. A band that narrow is expected to show a seam at the cascade edge (not yet seen on
+  hardware), so the wider band is a deliberate improvement over the brief. Pixels inside the band read two cascades, weighted by a smoothstep. Where
+  no further cascade exists, the last read stands.

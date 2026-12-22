@@ -12322,3 +12322,11 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   new folder in `apk-base/` is used (the job log says so).
 - **Later.** Add-ons are round 2; the converter-version stamp is added before it. A single file missing inside a
   game folder is not detected yet.
+
+## 2026-12-22 - APK paths in Settings
+
+- **Saved when chosen.** On "Game source folders" (opened from Settings), choosing an APK for a tile saves its path
+  and size at once; no instance is made or built. Continue and its confirm page stay the only way to do that there.
+- **Clear forgets.** Clearing a tile removes the saved path.
+- **Shown.** Each tile says whether something is saved and whether it is still on disk. The first-run page is
+  unchanged.

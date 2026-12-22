@@ -27,6 +27,9 @@ pub(super) enum Stage {
 #[derive(Default)]
 pub(super) struct SourcesUi {
     pub stage: Option<Stage>,
+    /// Opened again from Settings: a chosen APK and a cleared tile are
+    /// saved at once, and each tile says what is saved.
+    from_settings: bool,
     /// The path chosen or dropped for each tile.
     pub(super) tiles: BTreeMap<Title, PathBuf>,
     pub(super) folder: Option<PathBuf>,
@@ -91,6 +94,11 @@ impl Launcher {
         }
         match title {
             Some(t) => {
+                if self.ui.sources.from_settings && t.is_apk() && path.is_file() {
+                    self.cfg.sources.remember(t, &path);
+                    self.ui.sources.repair.retain(|p| p.title != t);
+                    self.save();
+                }
                 self.ui.sources.tiles.insert(t, path);
             }
             None => self.place_dropped(path),
@@ -212,6 +220,7 @@ impl Launcher {
             .map(|(t, r)| (*t, r.path.clone()))
             .collect();
         s.folder = self.cfg.sources.folder.clone();
+        s.from_settings = true;
         s.stage = Some(Stage::Welcome);
     }
 
@@ -247,8 +256,14 @@ impl Launcher {
     }
 
     fn welcome_page(&mut self, ui: &mut egui::Ui) {
-        heading(ui, text::WELCOME_TITLE);
-        help(ui, text::WELCOME_INTRO);
+        let settings = self.ui.sources.from_settings;
+        let (title, intro, skip) = if settings {
+            (text::SOURCES_TITLE, text::SOURCES_INTRO, text::BACK)
+        } else {
+            (text::WELCOME_TITLE, text::WELCOME_INTRO, text::SKIP)
+        };
+        heading(ui, title);
+        help(ui, intro);
         ui.add_space(8.0);
         self.ui.sources.rects.clear();
         for t in Title::ALL {
@@ -287,7 +302,7 @@ impl Launcher {
                 self.continue_from_welcome();
             }
             if ui
-                .add(egui::Button::new(text::SKIP).min_size(egui::vec2(140.0, 40.0)))
+                .add(egui::Button::new(skip).min_size(egui::vec2(140.0, 40.0)))
                 .clicked()
             {
                 self.cfg.sources.setup_done = true;
@@ -316,6 +331,9 @@ impl Launcher {
         ui.label(
             RichText::new(shown.as_deref().unwrap_or(text::TILE_NOT_SET)).color(theme::path()),
         );
+        if self.ui.sources.from_settings {
+            self.saved_line(ui, t);
+        }
         ui.horizontal(|ui| {
             if big_choice(ui, text::TILE_CHOOSE) {
                 let mut spec = Spec::new(if t.is_apk() { Want::File } else { Want::Folder });
@@ -326,8 +344,39 @@ impl Launcher {
             }
             if self.ui.sources.tiles.contains_key(&t) && ui.button(text::TILE_CLEAR).clicked() {
                 self.ui.sources.tiles.remove(&t);
+                if self.ui.sources.from_settings && self.cfg.sources.path(t).is_some() {
+                    self.cfg.sources.forget(t);
+                    self.ui.sources.repair.retain(|p| p.title != t);
+                    self.save();
+                }
             }
         });
+    }
+
+    /// What is saved for the tile, and whether it is still on disk.
+    fn saved_line(&self, ui: &mut egui::Ui, t: Title) {
+        let Some(path) = self.cfg.sources.path(t) else {
+            return;
+        };
+        // The tile shows another path until it is taken: name the saved one.
+        if self.ui.sources.tiles.get(&t).map(PathBuf::as_path) != Some(path) {
+            help(ui, &text::saved_path(path));
+        }
+        let there = if t.is_apk() {
+            path.is_file()
+        } else {
+            path.is_dir()
+        };
+        if there {
+            help(ui, text::SAVED);
+        } else {
+            let gone = if t.is_apk() {
+                text::SAVED_FILE_GONE
+            } else {
+                text::SAVED_FOLDER_GONE
+            };
+            ui.label(RichText::new(gone).color(theme::red()));
+        }
     }
 
     fn confirm_page(&mut self, ui: &mut egui::Ui) {

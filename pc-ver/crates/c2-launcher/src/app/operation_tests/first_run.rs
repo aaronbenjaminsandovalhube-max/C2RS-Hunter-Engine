@@ -10,6 +10,7 @@ use crate::publish::tests::Temp;
 mod apk_repair;
 mod findings;
 mod new_instance;
+mod settings_apk;
 mod sources;
 
 /// Set in the child process: its scratch folder.

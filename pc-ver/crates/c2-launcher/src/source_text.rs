@@ -9,6 +9,14 @@ pub const WELCOME_TITLE: &str = "Welcome";
 pub const WELCOME_INTRO: &str =
     "To get started, tell the launcher where your own copies of the games are. \
      It only reads them to recognise them and remembers the paths; nothing is copied.";
+/// The same page, opened again from Settings.
+pub const SOURCES_TITLE: &str = "Game source folders";
+pub const SOURCES_INTRO: &str =
+    "The paths saved for your games. A chosen APK is saved at once, and Clear forgets a saved \
+     path. No instance is made or built unless you press Continue and confirm.";
+pub const SAVED: &str = "Saved in Settings.";
+pub const SAVED_FILE_GONE: &str = "Saved in Settings, but the file is no longer there.";
+pub const SAVED_FOLDER_GONE: &str = "Saved in Settings, but the folder is no longer there.";
 pub const TILE_CHOOSE: &str = "Choose a path";
 pub const TILE_NOT_SET: &str = "Not set";
 pub const TILE_CLEAR: &str = "Clear";
@@ -80,6 +88,10 @@ pub fn apk_repair_gone(path: &Path) -> String {
          path in Settings.",
         path.display()
     )
+}
+
+pub fn saved_path(path: &Path) -> String {
+    format!("Saved path: {}", path.display())
 }
 
 pub fn not_a_game_folder(path: &Path) -> String {

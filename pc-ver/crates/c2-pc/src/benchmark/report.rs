@@ -212,8 +212,12 @@ pub fn to_json(run: &Run, results: &[SegmentResult]) -> Value {
             "gpu_class": run.gpu_class,
             "resolution": [run.resolution.0, run.resolution.1],
             "vsync": run.vsync,
-            // The settings' RT MODE line says what it measured.
-            "rt_mode": run.settings.iter().find(|(k, _)| k == "RT MODE").map(|(_, v)| v),
+            // The settings' Overhauled graphics line says what it measured.
+            "overhauled_graphics": run
+                .settings
+                .iter()
+                .find(|(k, _)| k == "Overhauled graphics")
+                .map(|(_, v)| v),
         },
         "areas": run.areas,
         "areas_fallback": run.fallback_areas,
@@ -404,6 +408,16 @@ mod tests {
     }
 
     #[test]
+    fn the_json_system_block_carries_the_overhauled_graphics_line() {
+        let mut run = run();
+        run.settings
+            .push(("Overhauled graphics".into(), "off".into()));
+        let j = to_json(&run, &[]);
+        assert_eq!(j["system"]["overhauled_graphics"], "off");
+        assert_eq!(j["settings"]["Overhauled graphics"], "off");
+    }
+
+    #[test]
     fn the_json_has_the_agreed_shape_and_no_machine_names() {
         let r = aggregate(
             &seg(),
@@ -417,7 +431,7 @@ mod tests {
         assert_eq!(j["format"], 1);
         assert_eq!(j["pass"], "full");
         assert_eq!(j["system"]["gpu_class"], "discrete GPU");
-        assert!(j["system"]["rt_mode"].is_null());
+        assert!(j["system"]["overhauled_graphics"].is_null());
         assert_eq!(j["system"]["vsync"], false);
         assert_eq!(j["settings"]["render distance"], "180");
         assert_eq!(j["segments"][0]["name"], "area3-night");

@@ -313,8 +313,8 @@ mod tests {
         assert!(!shown.iter().any(|n| n.contains("RT")));
         // The hidden rows' values are untouched in the settings.
         assert_eq!(on.modern_sky_glow, 1);
-        // A settings file saved with RT MODE on and the glow set loads as it was.
-        let saved = PcSettings::parse("rt_mode = 1\nmodern_sky_glow = 1\n");
+        // A settings file saved with Overhauled graphics on and the glow set loads as it was.
+        let saved = PcSettings::parse("overhauled_graphics = 1\nmodern_sky_glow = 1\n");
         assert_eq!((saved.rt_mode, saved.modern_sky_glow), (1, 1));
     }
 

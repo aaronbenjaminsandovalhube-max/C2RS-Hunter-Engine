@@ -171,7 +171,7 @@ mod tests {
         let pc = PcSettings::default();
         assert!(!active(&pc, true));
         assert!(!hides_covered_rows(&pc));
-        let on = PcSettings::parse("rt_mode = 1\n");
+        let on = PcSettings::parse("overhauled_graphics = 1\n");
         assert!(active(&on, true) && !active(&on, false));
         assert_eq!(hides_covered_rows(&on), !cfg!(target_os = "android"));
     }

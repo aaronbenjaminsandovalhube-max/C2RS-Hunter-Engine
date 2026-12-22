@@ -437,6 +437,9 @@ impl PcSettings {
 
     pub(crate) fn parse(text: &str) -> Self {
         let mut s = Self::default();
+        // Set once the file names `overhauled_graphics`, which then wins over
+        // its former name, `rt_mode`.
+        let mut overhauled_named = false;
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
@@ -515,7 +518,11 @@ impl PcSettings {
                 "modern_waves" => s.modern_waves = i32::from(v != 0),
                 "modern_water_tint" => s.modern_water_tint = i32::from(v != 0),
                 "modern_sky_glow" => s.modern_sky_glow = i32::from(v != 0),
-                "rt_mode" => s.rt_mode = i32::from(v != 0),
+                "overhauled_graphics" => {
+                    s.rt_mode = i32::from(v != 0);
+                    overhauled_named = true;
+                }
+                "rt_mode" if !overhauled_named => s.rt_mode = i32::from(v != 0),
                 "rt_tier" => s.rt_tier = v.clamp(0, 2),
                 "modern_reflections" => s.modern_reflections = i32::from(v != 0),
                 "modern_fog_glow" => s.modern_fog_glow = i32::from(v != 0),
@@ -646,7 +653,7 @@ impl PcSettings {
             s.ship_key,
             s.dodge_key
         ) + &format!(
-            "controls_pad = {}\nrt_mode = {}\nrt_tier = {}\npad_map = {}\n",
+            "controls_pad = {}\noverhauled_graphics = {}\nrt_tier = {}\npad_map = {}\n",
             s.pad_controls,
             s.rt_mode,
             s.rt_tier,
@@ -978,7 +985,7 @@ mod tests {
             "modern_waves",
             "modern_water_tint",
             "modern_sky_glow",
-            "rt_mode",
+            "overhauled_graphics",
             "modern_reflections",
             "modern_fog_glow",
             "desaturated_night",
@@ -989,6 +996,23 @@ mod tests {
             assert_ne!(on, d, "{key}");
             assert_eq!(PcSettings::parse(&on.to_text()), on, "{key}");
         }
+    }
+
+    #[test]
+    fn overhauled_graphics_loads_from_either_key_and_saves_the_new_one() {
+        for text in ["rt_mode = 1\n", "overhauled_graphics = 1\n"] {
+            assert_eq!(PcSettings::parse(text).rt_mode, 1, "{text}");
+        }
+        // The new key wins, in either order.
+        for text in [
+            "rt_mode = 1\noverhauled_graphics = 0\n",
+            "overhauled_graphics = 0\nrt_mode = 1\n",
+        ] {
+            assert_eq!(PcSettings::parse(text).rt_mode, 0, "{text}");
+        }
+        let saved = PcSettings::parse("rt_mode = 1\n").to_text();
+        assert!(saved.lines().any(|l| l == "overhauled_graphics = 1"));
+        assert!(!saved.lines().any(|l| l.starts_with("rt_mode")));
     }
 
     #[test]

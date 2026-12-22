@@ -1,7 +1,8 @@
 //! Switches in the game's own settings file (`c2rs.cfg` in the game's data
 //! folder, `c2-pc/src/settings.rs`) that the launcher also offers, so both
 //! show and change the same value: the DHC OS terminal. Only the key
-//! changed is touched; every other line is kept as it is.
+//! changed (and its former name, see [`legacy_key`]) is touched; every
+//! other line is kept as it is.
 
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -22,8 +23,19 @@ fn path() -> PathBuf {
     crate::config::data_dir().join("c2rs.cfg")
 }
 
-/// The value of `key` in the file's text (`key = value` lines).
+/// The name `key` was saved under before it was renamed, read when the
+/// file has no `key` and dropped when `key` is written.
+fn legacy_key(key: &str) -> Option<&'static str> {
+    (key == RT_MODE).then_some(RT_MODE_LEGACY)
+}
+
+/// The value of `key` in the file's text (`key = value` lines), or else of
+/// its former name.
 pub fn value(text: &str, key: &str) -> Option<i32> {
+    line_value(text, key).or_else(|| line_value(text, legacy_key(key)?))
+}
+
+fn line_value(text: &str, key: &str) -> Option<i32> {
     text.lines().find_map(|l| {
         let (k, v) = l.split_once('=')?;
         (k.trim() == key).then(|| v.trim().parse().unwrap_or(0))
@@ -33,8 +45,13 @@ pub fn value(text: &str, key: &str) -> Option<i32> {
 /// The text with `key` set to `v` (added at the end when missing).
 pub fn with_value(text: &str, key: &str, v: i32) -> String {
     let mut found = false;
+    let legacy = legacy_key(key);
     let mut out: Vec<String> = text
         .lines()
+        .filter(|l| {
+            l.split_once('=')
+                .is_none_or(|(k, _)| Some(k.trim()) != legacy)
+        })
         .map(|l| match l.split_once('=') {
             Some((k, _)) if k.trim() == key => {
                 found = true;
@@ -49,11 +66,13 @@ pub fn with_value(text: &str, key: &str, v: i32) -> String {
     out.join("\n") + "\n"
 }
 
-/// RT MODE (`rt_mode`): the opt-in lighting preset, set only here (the game's
-/// own menus do not offer it).
-pub const RT_MODE: &str = "rt_mode";
+/// Overhauled graphics (`overhauled_graphics`): the opt-in lighting preset,
+/// set only here (the game's own menus do not offer it).
+pub const RT_MODE: &str = "overhauled_graphics";
+/// The former name of [`RT_MODE`]'s key.
+const RT_MODE_LEGACY: &str = "rt_mode";
 
-/// RT MODE's quality tier (`rt_tier`): 0 low, 1 standard (the default), 2 high.
+/// Overhauled graphics' quality tier (`rt_tier`): 0 low, 1 standard (the default), 2 high.
 pub const RT_TIER: &str = "rt_tier";
 pub const RT_TIER_DEFAULT: i32 = 1;
 
@@ -163,17 +182,34 @@ mod tests {
         let text = "fog = 1\ndhc_terminal = 1\n";
         assert_eq!(value(text, RT_MODE), None);
         let on = with_value(text, RT_MODE, 1);
-        assert_eq!(on, "fog = 1\ndhc_terminal = 1\nrt_mode = 1\n");
+        assert_eq!(on, "fog = 1\ndhc_terminal = 1\noverhauled_graphics = 1\n");
         assert_eq!(value(&on, DHC_TERMINAL), Some(1));
         assert_eq!(value(&with_value(&on, RT_MODE, 0), RT_MODE), Some(0));
     }
 
     #[test]
     fn rt_tier_is_a_number_key_beside_rt_mode() {
-        let text = with_value("rt_mode = 1\n", RT_TIER, 2);
-        assert_eq!(text, "rt_mode = 1\nrt_tier = 2\n");
+        let text = with_value("overhauled_graphics = 1\n", RT_TIER, 2);
+        assert_eq!(text, "overhauled_graphics = 1\nrt_tier = 2\n");
         assert_eq!(value(&text, RT_MODE), Some(1));
-        assert_eq!(value("rt_mode = 1\n", RT_TIER), None);
+        assert_eq!(value("overhauled_graphics = 1\n", RT_TIER), None);
+    }
+
+    #[test]
+    fn the_former_rt_mode_key_is_read_until_the_new_one_is_written() {
+        assert_eq!(value("rt_mode = 1\n", RT_MODE), Some(1));
+        assert_eq!(value("overhauled_graphics = 1\n", RT_MODE), Some(1));
+        // The new key wins, wherever it stands.
+        let both = "overhauled_graphics = 0\nrt_mode = 1\n";
+        assert_eq!(value(both, RT_MODE), Some(0));
+        // Saving the switch replaces the former key.
+        assert_eq!(
+            with_value("fog = 1\nrt_mode = 1\nrt_tier = 2\n", RT_MODE, 0),
+            "fog = 1\nrt_tier = 2\noverhauled_graphics = 0\n"
+        );
+        // Saving another key leaves it, so the mode stays on.
+        let other = with_value("rt_mode = 1\n", RT_TIER, 2);
+        assert_eq!(value(&other, RT_MODE), Some(1));
     }
 
     #[test]

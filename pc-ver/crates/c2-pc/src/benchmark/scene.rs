@@ -310,7 +310,7 @@ impl BenchScene {
     }
 }
 
-/// The RT MODE line of a run's settings: off, on with its tier, or on but
+/// The Overhauled graphics line of a run's settings: off, on with its tier, or on but
 /// not run (`tier` is `None` when the hunt did not engage it: a backend that
 /// does not allow it).
 fn rt_line(p: &PcSettings, tier: Option<crate::rt::Tier>) -> String {
@@ -346,7 +346,7 @@ fn settings_lines(
         ("Sun through fog".into(), on(p.modern_fog_glow)),
         ("Desaturated night".into(), on(p.desaturated_night)),
         ("Underwater effects".into(), on(p.modern_underwater)),
-        ("RT MODE".into(), rt_line(p, rt_tier)),
+        ("Overhauled graphics".into(), rt_line(p, rt_tier)),
     ]
 }
 

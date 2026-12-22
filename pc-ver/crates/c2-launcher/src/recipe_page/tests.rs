@@ -26,7 +26,7 @@ fn apk_recipe_finds_its_own_base_and_rejects_a_wrong_selected_game() {
     let dir = std::env::temp_dir().join(format!("c2rs-apk-recipe-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("bases")).unwrap_or_else(|e| panic!("{e}"));
     let correct = dir.join("converted");
-    std::fs::create_dir_all(&correct).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::create_dir_all(correct.join("HUNTDAT")).unwrap_or_else(|e| panic!("{e}"));
     std::fs::write(
         correct.join(c2_mods::mobile_base::SOURCE_APK),
         "sha256:synthetic",

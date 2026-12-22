@@ -117,11 +117,15 @@ impl Page {
             return;
         };
         // An instance without a game of its own looks for its base in the
-        // candidates; a folder the player chose is theirs.
-        let others = if self.game.is_none() {
-            self.candidates.clone()
-        } else {
-            Vec::new()
+        // candidates; a folder the player chose is theirs. A game built
+        // from an APK whose folder is gone is looked for among the others
+        // built from APKs.
+        let others = match &self.game {
+            None => self.candidates.clone(),
+            Some(g) if !base.base.apk.is_empty() && !holds_game(g) => {
+                vec![crate::config::data_dir().join("apk-base")]
+            }
+            Some(_) => Vec::new(),
         };
         if dirs.is_empty() && others.is_empty() {
             self.base_status = no_game();

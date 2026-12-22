@@ -40,6 +40,15 @@ fn is_base(base: &Base, dir: &Path) -> bool {
     })
 }
 
+/// Whether `dir` is inside an install that never finished (`publish.rs`).
+fn unfinished(dir: &Path) -> bool {
+    dir.components().any(|c| {
+        c.as_os_str()
+            .to_string_lossy()
+            .starts_with(".c2rs-install-")
+    })
+}
+
 impl Check {
     pub fn run(self) -> Vec<Msg> {
         match self {
@@ -66,8 +75,9 @@ impl Check {
                         .flat_map(|d| recipe::dir_and_subs(d, false))
                         .find(|g| {
                             !dirs.contains(g)
+                                && !unfinished(g)
                                 && match recipe::check_apk(&base, g) {
-                                    Some(ok) => ok,
+                                    Some(ok) => ok && holds_game(g),
                                     None => base.base.apk.is_empty() && is_base(&base, g),
                                 }
                         })
@@ -89,9 +99,9 @@ impl Check {
                         )),
                     }];
                 };
-                // A folder with no game is not another game (the recipe's
-                // APK base is known by its marker alone).
-                if recipe::check_apk(&base, &first) != Some(true) && !holds_game(&first) {
+                // A folder with no game is not another game, and not the
+                // recipe's APK base either, whatever marker it keeps.
+                if !holds_game(&first) {
                     return vec![match found() {
                         Some(g) => Msg::Found(g, ok()),
                         None => Msg::Base(no_data()),

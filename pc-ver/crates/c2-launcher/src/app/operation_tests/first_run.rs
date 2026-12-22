@@ -575,31 +575,84 @@ fn cancel_after_new_leaves_no_instance() {
     });
 }
 
-/// By design (`docs/DECISIONS.md`, "One switch, two places"): the checkbox in
-/// the instance editor is the game's own setting, so it is written at once,
-/// for every instance, and the editor's Cancel is no undo.
+/// By design (`docs/DECISIONS.md`, 2026-12-22): the checkbox in the instance
+/// editor is the game's own setting for that instance, so it is written at
+/// once, where the game reads it, and the editor's Cancel is no undo. The
+/// settings file every instance shares is the default and is left alone.
 #[test]
-fn the_dhc_terminal_switch_applies_at_once_and_survives_cancel() {
+fn the_dhc_terminal_switch_is_the_instances_own_and_survives_cancel() {
     isolated(
-        "the_dhc_terminal_switch_applies_at_once_and_survives_cancel",
+        "the_dhc_terminal_switch_is_the_instances_own_and_survives_cancel",
         |scratch| {
             let data = crate::config::data_dir();
             std::fs::create_dir_all(&data).unwrap();
             let settings = data.join("c2rs.cfg");
-            std::fs::write(&settings, "fog = 1\ndhc_terminal = 0\n").unwrap();
+            let global = "fog = 1\ndhc_terminal = 0\n";
+            std::fs::write(&settings, global).unwrap();
             let path = recipe(&scratch.join("recipes"), "");
             let mut w = Window::past_notices(scratch);
             w.app.edit_recipe(&path);
             w.settle();
-            assert!(w.shows("applies at once"), "the page says so");
+            assert!(w.shows("for this instance only"), "the page says so");
             w.click("DHC OS terminal (main menu and hunt setup)");
-            let on = "fog = 1\ndhc_terminal = 1\n";
-            assert_eq!(std::fs::read_to_string(&settings).unwrap(), on);
+            let own = instance_settings("r");
+            assert_eq!(std::fs::read_to_string(&own).unwrap(), "dhc_terminal = 1\n");
             // The recipe is unchanged, so the bar offers only the way back.
             assert!(!w.shows("Save and exit"), "nothing to save in the recipe");
             w.click("Back to instances");
             assert!(w.app.ui.recipe_edit.is_none(), "left the editor");
-            assert_eq!(std::fs::read_to_string(&settings).unwrap(), on);
+            assert_eq!(std::fs::read_to_string(&own).unwrap(), "dhc_terminal = 1\n");
+            assert_eq!(std::fs::read_to_string(&settings).unwrap(), global);
+            assert!(crate::game_cfg::terminal("r"));
+            assert!(!crate::game_cfg::terminal("other"), "not another's");
+        },
+    );
+}
+
+/// Instance `id`'s own settings file as the game finds it: `c2-pc`'s
+/// `save::instance_dir` and `settings_instance` use these same functions.
+fn instance_settings(id: &str) -> PathBuf {
+    use c2_core::user_data::{data_dir, instance_dir, INSTANCE_SETTINGS};
+    instance_dir(&data_dir(), id).join(INSTANCE_SETTINGS)
+}
+
+#[test]
+fn the_launcher_writes_an_instances_settings_where_the_game_reads_them() {
+    isolated(
+        "the_launcher_writes_an_instances_settings_where_the_game_reads_them",
+        |_| {
+            crate::game_cfg::set_terminal("a/b", true).unwrap();
+            let file = instance_settings("a/b");
+            // The game's own test (`settings_instance`) pins the same layout.
+            assert!(file.ends_with("c2rs/instances/612f62/instance.cfg"));
+            assert_eq!(
+                std::fs::read_to_string(&file).unwrap(),
+                "dhc_terminal = 1\n"
+            );
+            // What the game keeps there stays, and its change is seen.
+            std::fs::write(&file, "dhc_theme = 3\ndhc_terminal = 0\n").unwrap();
+            crate::game_cfg::refresh();
+            assert!(!crate::game_cfg::terminal("a/b"));
+            crate::game_cfg::set_terminal("a/b", true).unwrap();
+            assert_eq!(
+                std::fs::read_to_string(&file).unwrap(),
+                "dhc_theme = 3\ndhc_terminal = 1\n"
+            );
+        },
+    );
+}
+
+#[test]
+fn the_terminal_recommendation_turns_it_on_for_that_instance_alone() {
+    isolated(
+        "the_terminal_recommendation_turns_it_on_for_that_instance_alone",
+        |scratch| {
+            let path = recipe(&scratch.join("recipes"), "");
+            let mut w = Window::past_notices(scratch);
+            assert!(w.app.dhc_hint_answer(&path, true));
+            assert!(crate::game_cfg::terminal("r"));
+            assert!(!crate::game_cfg::terminal("other"));
+            assert!(!crate::config::data_dir().join("c2rs.cfg").exists());
         },
     );
 }

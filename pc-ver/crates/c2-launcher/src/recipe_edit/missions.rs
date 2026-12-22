@@ -344,11 +344,13 @@ fn mission_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, o: &Offer) {
 }
 
 impl Extras {
-    /// The Advanced page's mission editor.
+    /// The Advanced page's mission editor; `terminal_on`: the instance plays
+    /// with the DHC OS terminal.
     pub(super) fn missions_ui(
         &mut self,
         ui: &mut egui::Ui,
         r: &mut Recipe,
+        terminal_on: bool,
         game: &[PathBuf],
         folders: &BTreeMap<String, PathBuf>,
         handle: &mut crate::jobs::Handle,
@@ -376,7 +378,6 @@ impl Extras {
              extraction points drawn in the map editor above.",
         );
         super::mission_rules::mission_rules_ui(ui, &mut w.mission_rules);
-        let terminal_on = crate::game_cfg::flag(crate::game_cfg::DHC_TERMINAL);
         if let Some(text) = terminal_warning(w.missions.len(), terminal_on) {
             ui.label(RichText::new(text).color(theme::red()));
         }

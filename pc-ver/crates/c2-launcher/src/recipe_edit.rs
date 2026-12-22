@@ -310,6 +310,11 @@ impl Editor {
         &self.saved.settings
     }
 
+    /// The instance's id as last saved, which the game goes by.
+    pub fn saved_id(&self) -> &str {
+        &self.saved.recipe.id
+    }
+
     /// The instance as the launcher keeps it.
     pub fn to_use(&self, on: bool) -> crate::config::RecipeUse {
         crate::config::RecipeUse {
@@ -649,7 +654,10 @@ impl Editor {
                     panel(ui, |ui| extras.dhc_ui(ui, r, &game, folders, handle));
                 }
                 AdvancedPanel::Missions => {
-                    panel(ui, |ui| extras.missions_ui(ui, r, &game, folders, handle));
+                    let terminal_on = crate::game_cfg::terminal(&self.saved.recipe.id);
+                    panel(ui, |ui| {
+                        extras.missions_ui(ui, r, terminal_on, &game, folders, handle)
+                    });
                 }
             }
         }

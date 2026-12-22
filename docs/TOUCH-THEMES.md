@@ -40,7 +40,8 @@ any `_DHC.TXT` `hi` override). Pictures from the APK or from a theme sheet keep 
 
 Settings, CONTROLS, `Touch: button colour`: `DHC OS colour` (the default) follows the terminal; Green, Orange, Red,
 Purple or Blue gives the buttons that colour whatever the terminal's. It is stored as `touch_colour` in
-`c2rs.cfg` (0 follows the terminal, 1 to 5 the themes in order) and applies from the next hunt.
+`c2rs.cfg`, or in the instance's own `instance.cfg` once chosen there (0 follows the terminal, 1 to 5 the themes in
+order), and applies from the next hunt.
 
 ## The sheet (format 1)
 

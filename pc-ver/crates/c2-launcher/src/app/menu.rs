@@ -146,8 +146,7 @@ impl Launcher {
     /// the DHC OS terminal is on (the game ignores it otherwise). True when
     /// it changed.
     fn advanced_dhc_ui(&mut self, ui: &mut egui::Ui) -> bool {
-        use crate::game_cfg::{flag, DHC_TERMINAL};
-        if !flag(DHC_TERMINAL) {
+        if !self.edited_id().is_some_and(crate::game_cfg::terminal) {
             return false;
         }
         let changed = ui
@@ -160,16 +159,25 @@ impl Launcher {
         changed
     }
 
-    /// The DHC OS terminal switch: the game's own `dhc_terminal` setting
-    /// (the same as its Options > Game row), for every instance.
+    /// The id of the instance being edited, as saved: the game reads the
+    /// saved recipe, so an id changed in the editor counts once it is saved.
+    fn edited_id(&self) -> Option<&str> {
+        self.ui.recipe_edit.as_ref().map(|e| e.saved_id())
+    }
+
+    /// The DHC OS terminal switch of the instance being edited: the game's
+    /// own `dhc_terminal` setting there (the same as its Options > Game row).
     fn dhc_terminal_ui(&mut self, ui: &mut egui::Ui) {
-        use crate::game_cfg::{flag, set_flag, DHC_TERMINAL};
-        let mut on = flag(DHC_TERMINAL);
+        use crate::game_cfg::{set_terminal, terminal};
+        let Some(id) = self.edited_id().map(str::to_owned) else {
+            return;
+        };
+        let mut on = terminal(&id);
         if ui
             .checkbox(&mut on, "DHC OS terminal (main menu and hunt setup)")
             .changed()
         {
-            if let Err(e) = set_flag(DHC_TERMINAL, on) {
+            if let Err(e) = set_terminal(&id, on) {
                 self.ui.note = Some((format!("Saving the game's settings: {e}"), theme::red()));
             }
         }
@@ -178,7 +186,7 @@ impl Launcher {
             "An in-universe DinoHunt Corp terminal in place of the main menu and hunt setup, \
              with the game's own pictures and prices. On, it takes over from the menu chosen \
              above, the Android menus too (the hunt keeps the phone's touch controls). The same \
-             switch as the game's Options > Game > DHC OS terminal, for every instance: it \
+             switch as the game's Options > Game > DHC OS terminal, for this instance only: it \
              applies at once, without Save, and Cancel does not undo it. Never shown in Play \
              Vanilla. PC and Android only for now.",
         );

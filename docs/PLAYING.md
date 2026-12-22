@@ -453,7 +453,8 @@ replaces another file; each folder keeps the 10 newest complete ones.
   hunter** opens it from the terminal. **Classic menu** returns to the original menu until the game restarts. **DHC OS CRT
   effects** adds scanlines, a vignette and noise (off by default; `dhc_crt_layers` in `c2rs.cfg` picks
   them: 1 scanlines, 2 vignette, 4 noise). **DHC OS sounds** (on by default) are the terminal's beeps. In the terminal's look these rows are on the
-  options' fourth tab, **DHC OS**.
+  options' fourth tab, **DHC OS**. The terminal switch, **DHC OS colour theme** and **Touch: button colour** are
+  kept for each instance, beside its saves; an instance where none was chosen uses the shared settings.
   - **Options:** one row is focused, with a line of help. Up/Down move; Left/Right change a value (a
     slider moves a twentieth of its range; the two counts step in their own units); Enter or A switches,
     starts a key binding or asks before removing unlocked trophies. A slider takes a click, tap or drag

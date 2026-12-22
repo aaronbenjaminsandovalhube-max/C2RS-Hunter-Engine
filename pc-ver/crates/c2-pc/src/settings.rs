@@ -389,6 +389,25 @@ fn keep_unreadable(file: &Path) -> bool {
     }
 }
 
+/// Writes a settings file; one that can't be written waits to be tried again.
+pub(crate) fn write_file(file: &Path, text: String) {
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    // A newer write supersedes one still waiting.
+    let mut pending = crate::save::pending::lock(crate::save::pending::queue());
+    if !keep_unreadable(file) {
+        return;
+    }
+    match std::fs::write(file, &text) {
+        Ok(()) => pending.settings_written(file),
+        Err(e) => {
+            tracing::warn!("saving settings: {e}");
+            pending.keep_settings(file.to_path_buf(), text);
+        }
+    }
+}
+
 impl PcSettings {
     /// Characters one dialect hunt may hold: [`Self::animals_per_hunt`],
     /// but a multiplayer session (`session`) always keeps the original's 256.
@@ -404,6 +423,8 @@ impl PcSettings {
     pub fn load() -> Self {
         let s = Self::default();
         let s = std::fs::read_to_string(path()).map_or(s, |text| Self::parse(&text));
+        // The instance's own values of a few of them.
+        let s = crate::settings_instance::load(s);
         // The settings the game's instance fixes (not stored, see `store`).
         let s = crate::instance_rules::apply(s, &crate::instance_rules::get());
         let s = if crate::instance_rules::dhc_only() {
@@ -554,6 +575,8 @@ impl PcSettings {
         // So does one a Play Vanilla session fixes.
         let rules = crate::instance_rules::get();
         let dhc_only = crate::instance_rules::dhc_only();
+        let global =
+            std::fs::read_to_string(path()).map_or_else(|_| Self::default(), |t| Self::parse(&t));
         let s = if rules.locks.is_empty()
             && !rules.advanced_dhc_ui
             && !dhc_only
@@ -561,8 +584,7 @@ impl PcSettings {
         {
             *self
         } else {
-            let own = std::fs::read_to_string(path())
-                .map_or_else(|_| Self::default(), |t| Self::parse(&t));
+            let own = crate::settings_instance::load(global);
             let s = crate::instance_rules::unapply(*self, &own, &rules);
             let s = if dhc_only {
                 crate::instance_rules::unfix_dhc_only(s, &own)
@@ -575,22 +597,9 @@ impl PcSettings {
                 s
             }
         };
-        let text = s.to_text();
-        if let Some(dir) = path().parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        // A newer write supersedes one still waiting.
-        let mut pending = crate::save::pending::lock(crate::save::pending::queue());
-        if !keep_unreadable(&path()) {
-            return;
-        }
-        match std::fs::write(path(), &text) {
-            Ok(()) => pending.settings_written(),
-            Err(e) => {
-                tracing::warn!("saving settings: {e}");
-                pending.keep_settings(path().to_path_buf(), text);
-            }
-        }
+        // The instance's own values go to its file; this one keeps its own.
+        let s = crate::settings_instance::store(s, &global);
+        write_file(&path(), s.to_text());
     }
 
     /// The settings file's text for these settings.

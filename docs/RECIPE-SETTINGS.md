@@ -120,6 +120,9 @@ The classic session applies these as an in-memory override, the way instance
 locks already apply (`c2-pc/src/instance_rules.rs`). The override is never
 stored: `c2rs.cfg` keeps the player's own values.
 
+An instance keeps its own `dhc_terminal`, `dhc_theme` and `touch_colour` in `instance.cfg` beside its saves; the
+values in `c2rs.cfg` are the default.
+
 ## Locking blood and the death animation
 
 An instance can fix both, for example to keep them off in a game a child

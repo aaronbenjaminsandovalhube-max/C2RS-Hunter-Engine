@@ -1,11 +1,14 @@
 //! Switches in the game's own settings file (`c2rs.cfg` in the game's data
 //! folder, `c2-pc/src/settings.rs`) that the launcher also offers, so both
-//! show and change the same value: the DHC OS terminal. Only the key
-//! changed (and its former name, see [`legacy_key`]) is touched; every
-//! other line is kept as it is.
+//! show and change the same value. The DHC OS terminal's switch is each
+//! instance's own, in its `instance.cfg` (`c2-pc/src/settings_instance.rs`),
+//! with the settings file's value as the default. Only the key changed (and
+//! its former name, see [`legacy_key`]) is touched; every other line is kept
+//! as it is.
 
+use std::collections::BTreeMap;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// The DHC OS terminal as the main menu and hunt setup (`dhc_terminal`).
@@ -21,6 +24,11 @@ pub const ANIMALS_MAX: i32 = 1014;
 
 fn path() -> PathBuf {
     crate::config::data_dir().join("c2rs.cfg")
+}
+
+/// Instance `id`'s own settings file, beside its saves.
+fn instance_path(id: &str) -> PathBuf {
+    crate::config::instance_data_dir(id).join(c2_core::user_data::INSTANCE_SETTINGS)
 }
 
 /// The name `key` was saved under before it was renamed, read when the
@@ -94,6 +102,37 @@ pub fn flag(key: &str) -> bool {
         })
 }
 
+/// The terminal's switch as each instance's own file has it (none: the
+/// settings file's value stands), kept as [`CACHE`] is.
+static TERMINALS: Mutex<BTreeMap<String, Option<bool>>> = Mutex::new(BTreeMap::new());
+
+/// Whether instance `id` plays with the DHC OS terminal: its own choice,
+/// else the game's settings file's.
+pub fn terminal(id: &str) -> bool {
+    let own = *TERMINALS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(id.to_string())
+        .or_insert_with(|| {
+            std::fs::read_to_string(instance_path(id))
+                .ok()
+                .and_then(|t| value(&t, DHC_TERMINAL))
+                .map(|v| v != 0)
+        });
+    own.unwrap_or_else(|| flag(DHC_TERMINAL))
+}
+
+/// Sets the DHC OS terminal's switch for instance `id` alone (see
+/// [`set_flag`] for how an unreadable file is handled).
+pub fn set_terminal(id: &str, on: bool) -> Result<(), String> {
+    set_key_in(&instance_path(id), DHC_TERMINAL, i32::from(on))?;
+    TERMINALS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(id.to_string(), Some(on));
+    Ok(())
+}
+
 /// Sets the switch `key` in the game's settings file. A file that is there
 /// and can't be read is left as it is: writing the one key over it would
 /// lose every other setting.
@@ -108,8 +147,11 @@ pub fn set_flag(key: &str, on: bool) -> Result<(), String> {
 }
 
 fn set_key(key: &str, v: i32) -> Result<(), String> {
-    let p = path();
-    let text = match std::fs::read_to_string(&p) {
+    set_key_in(&path(), key, v)
+}
+
+fn set_key_in(p: &Path, key: &str, v: i32) -> Result<(), String> {
+    let text = match std::fs::read_to_string(p) {
         Ok(text) => text,
         Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
         Err(e) => {
@@ -123,7 +165,7 @@ fn set_key(key: &str, v: i32) -> Result<(), String> {
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&p, with_value(&text, key, v)).map_err(|e| format!("{}: {e}", p.display()))?;
+    std::fs::write(p, with_value(&text, key, v)).map_err(|e| format!("{}: {e}", p.display()))?;
     Ok(())
 }
 
@@ -156,8 +198,9 @@ pub fn set_rt_tier(tier: i32) -> Result<(), String> {
     set_key(RT_TIER, tier.clamp(0, 2))
 }
 
-/// Forgets the cached value (the game may have changed the file).
+/// Forgets the cached values (the game may have changed the files).
 pub fn refresh() {
+    TERMINALS.lock().unwrap_or_else(|e| e.into_inner()).clear();
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 

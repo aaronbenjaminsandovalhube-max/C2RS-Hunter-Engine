@@ -12427,3 +12427,17 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   anywhere. A failure to convert the APK is reported at once, with no second folder.
 - **Publish failures build again.** A folder that fails only at publishing is found after the conversion, so the
   next folder converts once more.
+## 2026-12-22 - DHC OS hue, touch colour and terminal switch are per instance
+
+- **Decision.** The DHC OS colour theme (`dhc_theme`), the touch button colour (`touch_colour`; 0 follows the
+  instance's hue) and the DHC OS terminal switch (`dhc_terminal`) belong to the instance. They are kept in
+  `instance.cfg` beside its saves; the values in `c2rs.cfg` remain the default. This replaces "One switch, two
+  places" (2026-11-13) for the terminal switch.
+- **Reason.** The hue is a player's choice for one game among several, and the launcher showed the terminal switch in
+  the instance editor while it changed every instance.
+- **What is written.** The game adds a key only when its value differs from the default, so saving another option does
+  not fix an instance to the current defaults; once there, a key stays. An instance never changes the three values in
+  `c2rs.cfg`. A launch with no instance reads and writes `c2rs.cfg` alone.
+- **One path.** The game and the launcher both take the data folder, the instance's folder and the file's name from
+  `c2_core::user_data`. The game's overlay is `c2-pc/src/settings_instance.rs`.
+- The 19 colour slots of `[settings.dhc.theme]` stay in the recipe and are drawn over the hue as before.

@@ -50,34 +50,36 @@ fn own_dir() -> Option<PathBuf> {
     DATA_DIR.get().cloned()
 }
 
-/// Per-user data directory: `$XDG_DATA_HOME/c2rs` (`~/.local/share/c2rs`),
-/// `%APPDATA%\c2rs` on Windows, `~/Library/Application Support/c2rs` on macOS.
+/// This run's data directory: the user's (`c2_core::user_data`) unless it was
+/// given one.
 pub fn data_dir() -> PathBuf {
-    if let Some(d) = own_dir() {
-        return d;
-    }
-    let env = |k: &str| {
-        std::env::var_os(k)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    let base = if cfg!(windows) {
-        env("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        env("HOME").map(|h| h.join("Library/Application Support"))
-    } else {
-        env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share")))
-    };
-    base.unwrap_or_else(|| PathBuf::from(".")).join("c2rs")
+    own_dir().unwrap_or_else(c2_core::user_data::data_dir)
 }
 
 /// Recipe identity, also retained in portable instance packages.
 pub static INSTANCE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Encode the full instance ID, so punctuation and path separators cannot alias
-/// another instance or escape the saves folder.
-fn instance_key(id: &str) -> String {
-    id.as_bytes().iter().map(|b| format!("{b:02x}")).collect()
+#[cfg(test)]
+thread_local! {
+    /// This test thread's own instance ([`set_thread_instance`]).
+    static TEST_INSTANCE: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Test seam: [`INSTANCE`] for the calling test thread alone.
+#[cfg(test)]
+pub fn set_thread_instance(id: Option<&str>) {
+    TEST_INSTANCE.with(|i| *i.borrow_mut() = id.map(str::to_owned));
+}
+
+/// The folder of this run's instance; none in a launch with no instance.
+pub fn instance_dir() -> Option<PathBuf> {
+    let dir = |id: &str| c2_core::user_data::instance_dir(&data_dir(), id);
+    #[cfg(test)]
+    if let Some(id) = TEST_INSTANCE.with(|i| i.borrow().clone()) {
+        return Some(dir(&id));
+    }
+    INSTANCE.get().map(|id| dir(id))
 }
 
 /// Direct launches keep the historical separate Ice Age shared profile.
@@ -85,8 +87,8 @@ pub static PROFILE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new
 
 /// Where this game's saves are: the data dir, or its profile's folder in it.
 pub fn saves_dir() -> PathBuf {
-    if let Some(id) = INSTANCE.get() {
-        return data_dir().join("instances").join(instance_key(id));
+    if let Some(dir) = instance_dir() {
+        return dir;
     }
     match PROFILE.get() {
         Some(p) => data_dir().join(p),
@@ -302,7 +304,7 @@ pub fn delete(reg: i32) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{add_to_record, instance_key, new_player, store_at};
+    use super::{add_to_record, new_player, store_at};
 
     /// An empty folder of this test's own.
     fn scratch(name: &str) -> std::path::PathBuf {
@@ -355,15 +357,5 @@ mod tests {
         let left: Vec<_> = std::fs::read_dir(&dir).expect("folder").collect();
         assert_eq!(left.len(), 1, "nothing left beside it");
         std::fs::remove_dir_all(dir).expect("cleanup");
-    }
-
-    #[test]
-    fn instance_ids_preserve_identity_without_path_components() {
-        assert_ne!(instance_key("a/b"), instance_key("a-b"));
-        assert_ne!(instance_key("one"), instance_key("two"));
-        assert!(instance_key("../日本")
-            .chars()
-            .all(|c| c.is_ascii_hexdigit()));
-        assert_eq!(instance_key("one"), instance_key("one"));
     }
 }

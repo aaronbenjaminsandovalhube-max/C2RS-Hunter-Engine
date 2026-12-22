@@ -62,6 +62,8 @@ pub mod ship;
 pub mod sound;
 #[cfg(any(feature = "std", feature = "portable-hunt"))]
 pub mod trace;
+#[cfg(feature = "std")]
+pub mod user_data;
 #[cfg(any(feature = "std", feature = "portable-load"))]
 pub mod variant_compare;
 

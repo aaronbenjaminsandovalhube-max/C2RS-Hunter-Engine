@@ -2,11 +2,11 @@
 //! an accepted base game and a cancelled copy.
 use super::*;
 
-/// The game's settings file, in the scratch data folder.
-fn game_settings() -> PathBuf {
-    let data = crate::config::data_dir();
-    std::fs::create_dir_all(&data).unwrap();
-    data.join("c2rs.cfg")
+/// The test instance's own settings file, its folder made.
+fn own_settings() -> PathBuf {
+    let file = instance_settings("r");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    file
 }
 
 const SWITCH: &str = "DHC OS terminal (main menu and hunt setup)";
@@ -16,7 +16,7 @@ fn an_unreadable_settings_file_is_not_overwritten() {
     isolated(
         "findings::an_unreadable_settings_file_is_not_overwritten",
         |scratch| {
-            let settings = game_settings();
+            let settings = own_settings();
             // Not UTF-8, so it can't be read as the settings it holds.
             let bytes = b"fog = 0\n# \xff\nblood = 0\n";
             std::fs::write(&settings, bytes).unwrap();
@@ -28,7 +28,7 @@ fn an_unreadable_settings_file_is_not_overwritten() {
             assert_eq!(std::fs::read(&settings).unwrap(), bytes);
             let note = w.note();
             assert!(
-                note.contains("c2rs.cfg") && note.contains("left as it is"),
+                note.contains("instance.cfg") && note.contains("left as it is"),
                 "the player is told: {note:?}"
             );
         },
@@ -40,7 +40,7 @@ fn a_missing_settings_file_is_made_by_the_switch() {
     isolated(
         "findings::a_missing_settings_file_is_made_by_the_switch",
         |scratch| {
-            let settings = game_settings();
+            let settings = own_settings();
             let path = recipe(&scratch.join("recipes"), "");
             let mut w = Window::past_notices(scratch);
             w.app.edit_recipe(&path);

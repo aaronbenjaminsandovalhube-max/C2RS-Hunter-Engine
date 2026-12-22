@@ -60,6 +60,7 @@ mod screenshot_key;
 #[cfg(feature = "lua")]
 pub mod scripts;
 mod settings;
+mod settings_instance;
 mod settings_touch;
 mod sounds;
 mod species_cli;

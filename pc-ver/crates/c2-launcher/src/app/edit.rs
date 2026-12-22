@@ -39,6 +39,9 @@ impl Launcher {
             }
         };
         e.set_others(self.other_instances(path));
+        // The game's options may have changed them (the phone's game runs in
+        // a process of its own, so its end is not seen).
+        crate::game_cfg::refresh();
         self.take_settings(&e.recipe.settings, path, &e.recipe.recipe.id);
         self.cfg.recipe = Some(e.to_use(true));
         e.settle_settings(self.cfg.settings(&e.recipe.settings));

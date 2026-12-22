@@ -17,29 +17,13 @@ pub use origins::{AddonOrigin, Imported};
 use c2_mods::recipe::{Pictures, Settings, Tuning};
 use serde::{Deserialize, Serialize};
 
-/// The data folder `c2-pc` uses (`c2-pc/src/save.rs`: `data_dir`).
-pub fn data_dir() -> PathBuf {
-    let env = |k: &str| {
-        std::env::var_os(k)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    let base = if cfg!(windows) {
-        env("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        env("HOME").map(|h| h.join("Library/Application Support"))
-    } else {
-        env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share")))
-    };
-    base.unwrap_or_else(|| PathBuf::from(".")).join("c2rs")
-}
+/// The data folder, the game's own (`c2_core::user_data`).
+pub use c2_core::user_data::data_dir;
 
-/// The folder `c2-pc` keeps instance `id`'s saves in, beside which its
-/// other per-instance files go (`c2-pc/src/save.rs`: `saves_dir`, the id
-/// hex-encoded so it cannot alias another or leave the folder).
+/// The folder the game keeps instance `id`'s saves in, beside which its
+/// other per-instance files go.
 pub fn instance_data_dir(id: &str) -> PathBuf {
-    let key: String = id.bytes().map(|b| format!("{b:02x}")).collect();
-    data_dir().join("instances").join(key)
+    c2_core::user_data::instance_dir(&data_dir(), id)
 }
 
 /// Instance `id`'s survival waves file (the launcher's "Edit waves").

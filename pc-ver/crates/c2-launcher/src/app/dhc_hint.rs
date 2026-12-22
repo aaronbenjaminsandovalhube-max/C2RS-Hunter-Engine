@@ -2,12 +2,12 @@
 //! advanced settings (predation, flee limits, the hardcore hunt, DHC rules,
 //! world zones, area caps, secrets, ...): in the review shown when such a
 //! recipe is imported, else before the instance's first Play. The terminal
-//! is never switched on without the player's click. The game's settings
-//! file is shared by every instance, so the launcher, which knows the
-//! instances, keeps which ones have had the recommendation.
+//! is never switched on without the player's click, and then for that
+//! instance alone. The launcher keeps which instances have had the
+//! recommendation.
 
 use super::*;
-use crate::game_cfg::{flag, set_flag, DHC_TERMINAL};
+use crate::game_cfg::{set_terminal, terminal};
 use c2_mods::classic::advanced_summary;
 use c2_mods::recipe::Recipe;
 
@@ -32,7 +32,7 @@ impl Launcher {
     /// Whether the instance at `path` gets the recommendation now.
     pub(super) fn dhc_hint_for(&self, path: &Path) -> bool {
         Recipe::load(path)
-            .is_ok_and(|r| recommends(&self.cfg.dhc_recommended, path, &r, flag(DHC_TERMINAL)))
+            .is_ok_and(|r| recommends(&self.cfg.dhc_recommended, path, &r, terminal(&r.recipe.id)))
     }
 
     /// The instance about to be played, when it gets the recommendation
@@ -42,13 +42,16 @@ impl Launcher {
         self.dhc_hint_for(&p).then_some(p)
     }
 
-    /// The recommendation made for `path`; `on`: the terminal turned on.
+    /// The recommendation made for `path`; `on`: its terminal turned on.
     /// Returns whether it was handled: when the settings file cannot be
     /// written the error is shown, the instance stays unasked (it is asked
     /// again at the next Play) and the result is `false`.
     pub(super) fn dhc_hint_answer(&mut self, path: &Path, on: bool) -> bool {
         if on {
-            if let Err(e) = set_flag(DHC_TERMINAL, true) {
+            let set = Recipe::load(path)
+                .map_err(|e| e.to_string())
+                .and_then(|r| set_terminal(&r.recipe.id, true));
+            if let Err(e) = set {
                 self.ui.note = Some((format!("Saving the game's settings: {e}"), theme::red()));
                 return false;
             }

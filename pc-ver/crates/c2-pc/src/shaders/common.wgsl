@@ -105,7 +105,16 @@ struct DetailMod {
 // Overhauled graphics only; otherwise the colour and light pass unchanged.
 // Note: `textureSample`, `dpdx`, and `dpdy` depend on no per-pixel condition
 // so this helper stays valid in WGSL uniform control flow on all backends.
-fn apply_detail(rgb: vec3<f32>, light: f32, world: vec3<f32>, uv: vec2<f32>, dist: f32) -> DetailMod {
+// `smooth_n` is the surface's own outward normal (the ground's); zero takes
+// the triangle's, from the derivatives.
+fn apply_detail(
+    rgb: vec3<f32>,
+    light: f32,
+    world: vec3<f32>,
+    uv: vec2<f32>,
+    dist: f32,
+    smooth_n: vec3<f32>,
+) -> DetailMod {
     if (!overhauled()) {
         return DetailMod(rgb, light);
     }
@@ -121,12 +130,15 @@ fn apply_detail(rgb: vec3<f32>, light: f32, world: vec3<f32>, uv: vec2<f32>, dis
     var grain = 1.0;
     var light_mod = 1.0;
     if (fade > 0.001) {
-        var n = cross(dp1, dp2);
+        let smoothed = has_normal(smooth_n);
+        var n = select(cross(dp1, dp2), smooth_n, smoothed);
         let n_len = length(n);
         if (n_len > 1e-6) {
             n = n / n_len;
             let view_vec = g.cam_pos.xyz - world;
-            if (dot(n, view_vec) < 0.0) {
+            // A triangle's normal may point either way; a supplied one is
+            // outward already.
+            if (!smoothed && dot(n, view_vec) < 0.0) {
                 n = -n;
             }
             let view_len = length(view_vec);
@@ -140,11 +152,15 @@ fn apply_detail(rgb: vec3<f32>, light: f32, world: vec3<f32>, uv: vec2<f32>, dis
                     let inv_det = 1.0 / det;
                     let t = (dp1 * duv2.y - dp2 * duv1.y) * inv_det;
                     let b = (dp2 * duv1.x - dp1 * duv2.x) * inv_det;
-                    let tl = length(t);
-                    let bl = length(b);
+                    // Into the plane of `n`, so a smooth normal's tangents
+                    // do not crease at triangle edges.
+                    let tp = t - n * dot(n, t);
+                    let bp = b - n * dot(n, b);
+                    let tl = length(tp);
+                    let bl = length(bp);
                     if (tl > 1e-6 && bl > 1e-6) {
-                        let tu = t / tl;
-                        let bu = b / bl;
+                        let tu = tp / tl;
+                        let bu = bp / bl;
                         let n_pert = normalize(n + (tu * dx + bu * dy) * (1.6 * eff_fade));
                         let sun_len = length(g.sun.xyz);
                         if (sun_len > 1e-4) {
@@ -161,19 +177,49 @@ fn apply_detail(rgb: vec3<f32>, light: f32, world: vec3<f32>, uv: vec2<f32>, dis
     return DetailMod(clamp(rgb * grain, vec3<f32>(0.0), vec3<f32>(1.0)), light * light_mod);
 }
 
+// Whether a normal was supplied (zero: none).
+fn has_normal(n: vec3<f32>) -> bool {
+    return dot(n, n) > 0.25;
+}
+
 // Point `k` of `n` on a unit disc (a sunflower spiral turned by `rot`).
 fn disc(k: i32, n: i32, rot: f32) -> vec2<f32> {
     let a = f32(k) * 2.3999632 + rot;
     return vec2<f32>(cos(a), sin(a)) * sqrt((f32(k) + 0.5) / f32(n));
 }
 
+// Four taps around `uv`, each already a 2x2 comparison.
+fn four_taps(uv: vec2<f32>, z: f32, i: i32) -> f32 {
+    let texel = shadow.params.y;
+    var lit = 0.0;
+    for (var k = 0; k < 4; k++) {
+        let o = vec2<f32>(select(-0.5, 0.5, (k & 1) == 1), select(-0.5, 0.5, (k & 2) == 2)) * texel;
+        lit += textureSampleCompareLevel(shadow_map, shadow_cmp, uv + o, i, z);
+    }
+    return lit * 0.25;
+}
+
+// An angle from an integer hash of the point in 2-unit steps, on all three
+// axes: stays put as the camera moves, and is as fine at the far side of the
+// map and on a cliff as anywhere. The half step keeps level ground (heights
+// in whole multiples of 64) away from a step's edge.
+fn grain_angle(world: vec3<f32>) -> f32 {
+    let q = bitcast<vec3<u32>>(vec3<i32>(floor(world * 0.5 + 0.5)));
+    var h = (q.x * 1597334673u) ^ (q.y * 3812015801u) ^ (q.z * 2798796415u);
+    h = (h ^ (h >> 16u)) * 2146121005u;
+    h = h ^ (h >> 15u);
+    return f32(h >> 8u) * (6.2831853 / 16777216.0);
+}
+
 // Percentage-closer soft shadows: the blockers' mean depth within a search
 // disc sets how wide the filter is (a blocker far above the ground gives a wide
 // penumbra, one touching it a sharp edge), then the filter is taken over that
 // disc. The disc is turned by a hash of the point, so the grain holds still.
+// A search that finds no blocker (it can step between sparse leaves) takes the
+// four taps instead.
 fn soft_lit(world: vec3<f32>, uv: vec2<f32>, z: f32, i: i32) -> f32 {
     let texel = shadow.params.y;
-    let rot = 6.2831853 * fract(sin(dot(world.xz, vec2<f32>(12.9898, 78.233))) * 43758.547);
+    let rot = grain_angle(world);
     let dims = vec2<f32>(textureDimensions(shadow_depth).xy);
     let top = vec2<i32>(dims) - vec2<i32>(1);
     let blockers = i32(shadow.pcss.x);
@@ -189,7 +235,7 @@ fn soft_lit(world: vec3<f32>, uv: vec2<f32>, z: f32, i: i32) -> f32 {
         }
     }
     if (found < 0.5) {
-        return 1.0;
+        return four_taps(uv, z, i);
     }
     let gap = (z - sum / found) * shadow.range[i];
     let width = clamp(gap * shadow.pcss.z / shadow.texel[i], 1.0, search);
@@ -201,46 +247,71 @@ fn soft_lit(world: vec3<f32>, uv: vec2<f32>, z: f32, i: i32) -> f32 {
     return lit / f32(taps);
 }
 
+// The narrowest band, in map UV, over which a cascade hands over to the next.
+const CASCADE_BLEND: f32 = 0.05;
+
 // How much of the sun's (or the moon's) light reaches `world`, 1 lit down to
-// `1 - strength` in the shadow, from the first cascade that holds the point.
-// `ndotl` is the clamped dot product between the surface normal and the light
-// direction, used for slope-scaled depth bias to suppress shadow striping.
-fn shadow_light(world: vec3<f32>, ndotl: f32) -> f32 {
+// `1 - strength` in the shadow, from the first cascade that holds the point,
+// blended into the next towards its edge. `n` is the surface's unit normal.
+//
+// The point is looked up pushed off the surface along `n`: by `push`, and on a
+// slope to the light by up to `reach` texels more, which clears the depth a
+// filter that wide sees on the surface itself (`reach * tan` of the slope
+// along the light). The soft filter's search is `pcss.w` texels wide; half of
+// it is enough, as a blocker on the receiver itself only narrows the filter.
+// `abs` gives both sides of a leaf the same bias.
+fn shadow_light(world: vec3<f32>, n: vec3<f32>) -> f32 {
     let strength = shadow.params.x;
     if (strength <= 0.0) {
         return 1.0;
     }
     let texel = shadow.params.y;
+    let soft = shadow.pcss.y > 0.5;
+    let ndotl = min(abs(dot(n, shadow.dir.xyz)), 1.0);
+    let slope = sqrt(1.0 - ndotl * ndotl);
+    let reach = select(1.0, max(shadow.pcss.w * 0.5, 1.0), soft);
+    // Far enough in that the filter stays on the map.
+    let edge = (shadow.pcss.w + 1.0) * texel;
+    let band = max(edge, CASCADE_BLEND);
+    // The shading so far, the weight not yet taken and the last shading read.
+    var sum = 0.0;
+    var left = 1.0;
+    var last = 0.0;
     for (var i = 0; i < 3; i++) {
-        let at = world + shadow.dir.xyz * shadow.push[i];
+        let at = world + n * (shadow.push[i] + shadow.texel[i] * reach * slope);
         let c = shadow.vp[i] * vec4<f32>(at, 1.0);
         let uv = vec2<f32>(c.x * 0.5 + 0.5, 0.5 - c.y * 0.5);
-        let edge = 3.0 * texel;
-        if (any(uv < vec2<f32>(edge)) || any(uv > vec2<f32>(1.0 - edge)) || c.z < 0.0 || c.z > 1.0) {
+        let near_edge = min(uv, vec2<f32>(1.0) - uv);
+        let inside = min(near_edge.x, near_edge.y) - edge;
+        if (inside < 0.0 || c.z < 0.0 || c.z > 1.0) {
             continue;
         }
-        let min_bias = shadow.bias[i] * 0.5;
-        let slope_bias = shadow.bias[i] * 2.0;
-        let z = c.z - max(min_bias, slope_bias * (1.0 - ndotl));
+        let z = c.z - shadow.bias[i] * mix(2.0, 0.5, ndotl);
         var lit = 0.0;
-        if (shadow.pcss.y > 0.5) {
+        if (soft) {
             lit = soft_lit(world, uv, z, i);
         } else {
-            // Four taps, each already a 2x2 comparison.
-            for (var k = 0; k < 4; k++) {
-                let o = vec2<f32>(select(-0.5, 0.5, (k & 1) == 1), select(-0.5, 0.5, (k & 2) == 2)) * texel;
-                lit += textureSampleCompareLevel(shadow_map, shadow_cmp, uv + o, i, z);
-            }
-            lit *= 0.25;
+            lit = four_taps(uv, z, i);
         }
         var k = strength;
+        var w = smoothstep(0.0, band, inside);
         if (i == 2) {
             let r = max(abs(c.x), abs(c.y));
             k *= 1.0 - smoothstep(shadow.params.z, 1.0, r);
+            w = 1.0;
         }
-        return 1.0 - k * (1.0 - lit);
+        last = k * (1.0 - lit);
+        sum += left * w * last;
+        left *= 1.0 - w;
+        if (left <= 0.0) {
+            break;
+        }
     }
-    return 1.0;
+    // With no further cascade to blend into, what was read stands.
+    if (left < 1.0) {
+        return 1.0 - sum / (1.0 - left);
+    }
+    return 1.0 - last;
 }
 
 // The world's colour faded into the distance fog. Desaturated night (PC
@@ -274,19 +345,28 @@ fn texel(c: vec3<f32>) -> vec3<f32> {
 // A camera-mounted light: broad 20-cell (80m) or narrow 40-cell (160m) beam.
 // Depth testing still occludes geometry; no additional shadow-map pass.
 fn surface_light(c: vec3<f32>, light: f32, world: vec3<f32>) -> vec3<f32> {
+    return surface_light_n(c, light, world, vec3<f32>(0.0));
+}
+
+// `surface_light` with the surface's own outward normal (the ground's); zero
+// takes the triangle's, turned to the light's side so that it does not depend
+// on where it is seen from.
+fn surface_light_n(c: vec3<f32>, light: f32, world: vec3<f32>, smooth_n: vec3<f32>) -> vec3<f32> {
     // Screen-space derivatives must be evaluated in uniform control flow.
     let dp1 = dpdx(world);
     let dp2 = dpdy(world);
-    var ndotl = 1.0;
-    var n = cross(dp1, dp2);
-    let n_len = length(n);
-    if (n_len > 1e-6) {
-        n = n / n_len;
-        let view_vec = g.cam_pos.xyz - world;
-        if (dot(n, view_vec) < 0.0) {
-            n = -n;
+    var n = shadow.dir.xyz;
+    if (has_normal(smooth_n)) {
+        n = normalize(smooth_n);
+    } else {
+        let face = cross(dp1, dp2);
+        let len = length(face);
+        if (len > 1e-6) {
+            n = face / len;
+            if (dot(n, shadow.dir.xyz) < 0.0) {
+                n = -n;
+            }
         }
-        ndotl = clamp(dot(n, shadow.dir.xyz), 0.0, 1.0);
     }
     let offset = world - g.cam_pos.xyz;
     let dist = length(offset);
@@ -295,7 +375,7 @@ fn surface_light(c: vec3<f32>, light: f32, world: vec3<f32>) -> vec3<f32> {
     let cone = smoothstep(select(0.88, 0.97, narrow), select(0.98, 0.995, narrow), facing);
     let falloff = 1.0 - smoothstep(select(1024.0, 2048.0, narrow), select(5120.0, 10240.0, narrow), dist);
     let beam = min(g.torch.w, 1.0) * cone * falloff;
-    let lit = grade_texel(c) * max(light * shadow_light(world, ndotl) * g.misc.w, beam);
+    let lit = grade_texel(c) * max(light * shadow_light(world, n) * g.misc.w, beam);
     if (look_on()) {
         // A script's sun on everything lit.
         return lit * g.lit.xyz;

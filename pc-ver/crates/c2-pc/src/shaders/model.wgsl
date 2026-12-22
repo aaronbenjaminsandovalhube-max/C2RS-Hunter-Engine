@@ -189,7 +189,7 @@ fn dithered_out(i: VOut) -> bool {
 @fragment
 fn fs_opaque(i: VOut) -> @location(0) vec4<f32> {
     let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
-    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist);
+    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist, vec3<f32>(0.0));
     if (dithered_out(i)) {
         discard;
     }
@@ -199,7 +199,7 @@ fn fs_opaque(i: VOut) -> @location(0) vec4<f32> {
 @fragment
 fn fs_cutout(i: VOut) -> @location(0) vec4<f32> {
     let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
-    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist);
+    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist, vec3<f32>(0.0));
     if (c.a < 0.5 || dithered_out(i)) {
         discard;
     }
@@ -225,7 +225,7 @@ fn fs_shadow_cutout(i: VOut) {
 @fragment
 fn fs_blend(i: VOut) -> @location(0) vec4<f32> {
     let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
-    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist);
+    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist, vec3<f32>(0.0));
     if (dithered_out(i)) {
         discard;
     }

@@ -68,6 +68,9 @@ struct VOut {
     // Water depth above the lake bed (world units, `wt.x - ground_height`);
     // interpolated across water quads for depth tinting and shoreline foam.
     @location(8) water_depth: f32,
+    // The ground's outward normal (`ground_normal`), with Overhauled
+    // graphics; zero otherwise and for the water.
+    @location(9) normal: vec3<f32>,
 };
 
 // A water's colour from a script mod (c2-pc render/terrain.rs:
@@ -216,6 +219,35 @@ fn ground_height(v: vec2<i32>, l: LodCell) -> f32 {
     return vertex_height(v);
 }
 
+// The heightmap's slope at vertex `v`, from the vertices `step` cells to
+// either side.
+fn slope_normal(v: vec2<i32>, step: i32) -> vec3<f32> {
+    let dx = vec2<i32>(step, 0);
+    let dz = vec2<i32>(0, step);
+    return normalize(vec3<f32>(
+        vertex_height(v - dx) - vertex_height(v + dx),
+        f32(step) * 512.0,
+        vertex_height(v - dz) - vertex_height(v + dz),
+    ));
+}
+
+// The ground's normal at vertex `v` of cell `l`. On a level's outer edge it is
+// the next level's (its wider step, and between its vertices their mean), so
+// the light meets across the two levels as the heights do.
+fn ground_normal(v: vec2<i32>, l: LodCell) -> vec3<f32> {
+    let r = abs(v - center());
+    let outer = half_width() << l.level;
+    var step = l.step;
+    if (l.level + 1u < params.levels && (r.x == outer || r.y == outer)) {
+        step = l.step * 2;
+    }
+    let e = edge_neighbour(v, l);
+    if (e.x != 0 || e.y != 0) {
+        return normalize(slope_normal(v - e, step) + slope_normal(v + e, step));
+    }
+    return slope_normal(v, step);
+}
+
 @vertex
 fn vs_ground(@builtin(vertex_index) vid: u32, @location(0) chunk: vec4<i32>) -> VOut {
     let l = lod_cell(vid, chunk);
@@ -237,6 +269,9 @@ fn vs_ground(@builtin(vertex_index) vid: u32, @location(0) chunk: vec4<i32>) -> 
     var o: VOut;
     o.clip = g.view_proj * vec4<f32>(p, 1.0);
     o.world = p;
+    if (overhauled()) {
+        o.normal = ground_normal(v, l);
+    }
     // A larger cell stretches its top-left cell's texture over it.
     o.uv = mix(vec2<f32>(TC_MIN), vec2<f32>(TC_MAX), rotate_uv(vec2<f32>(d), flags & 3u));
     o.light = light / 255.0;
@@ -380,8 +415,8 @@ fn water_alpha(v: vec2<i32>, wt: vec4<f32>, dist: f32, wdelta: f32) -> f32 {
 @fragment
 fn fs_ground(i: VOut) -> @location(0) vec4<f32> {
     let c = textureSample(tex, samp, i.uv, i.layer);
-    let d = apply_detail(c.rgb, i.light, i.world, i.world.xz * (12.0 / 256.0), i.dist);
-    var lit = surface_light(d.rgb, d.light, i.world);
+    let d = apply_detail(c.rgb, i.light, i.world, i.world.xz * (12.0 / 256.0), i.dist, i.normal);
+    var lit = surface_light_n(d.rgb, d.light, i.world, i.normal);
     if (any(g.water.xyz < vec3<f32>(1.0))) {
         lit = max(lit * g.water.xyz, vec3<f32>(0.01));
     }
@@ -392,7 +427,7 @@ fn fs_ground(i: VOut) -> @location(0) vec4<f32> {
 @fragment
 fn fs(i: VOut) -> @location(0) vec4<f32> {
     let c = textureSample(tex, samp, i.uv, i.layer);
-    return vec4<f32>(fogged(zone_fogged(surface_light(c.rgb, i.light, i.world), i.zone), i.dist), i.alpha);
+    return vec4<f32>(fogged(zone_fogged(surface_light_n(c.rgb, i.light, i.world, i.normal), i.zone), i.dist), i.alpha);
 }
 
 // The most the water's own colour covers of what is under it with

@@ -181,7 +181,7 @@ pub fn act(frame: u32) -> Act {
         fire: frame >= 30 && frame % 30 < 6,
         binoculars: frame == 300 || frame == 340,
         call: frame % 120 == 60,
-        resupply: frame % 150 == 0,
+        resupply: frame.is_multiple_of(150),
     }
 }
 

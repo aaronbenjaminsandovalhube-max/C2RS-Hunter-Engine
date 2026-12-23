@@ -62,7 +62,7 @@ const RAYS_MAX_ADD: f32 = 0.38;
 // How far a contact shadow reaches toward the light, world units, and how
 // thick a hidden surface may be before the ray passes behind it.
 const CONTACT_LEN: f32 = 200.0;
-const CONTACT_THICK: f32 = 90.0;
+const CONTACT_THICK: f32 = 45.0;
 // One terrain cell in world units (matches c2_core::CELL).
 const CELL_SIZE: f32 = 256.0;
 // Contact shadows fade out cleanly past ~20-25 cells so distant shallow-angle
@@ -71,7 +71,7 @@ const CONTACT_FADE_NEAR: f32 = 8.0 * CELL_SIZE;
 const CONTACT_FADE_FAR: f32 = 22.0 * CELL_SIZE;
 // Extra depth-bias and thickness tolerance on shallow/grazing slopes.
 const CONTACT_SLOPE_BIAS: f32 = 28.0;
-const CONTACT_SLOPE_THICK: f32 = 75.0;
+const CONTACT_SLOPE_THICK: f32 = 35.0;
 // Extra depth slack where the light grazes the surface: a ray leaves such a
 // surface slowly, so the surface's own slope reads as an occluder.
 const CONTACT_LIGHT_SLACK: f32 = 40.0;
@@ -353,6 +353,11 @@ fn ambient_occlusion(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
         if sz >= 0.99999 {
             continue;
         }
+        // Cut-out foliage (scene alpha 0) and local first-person legs (0.75, see
+        // model.wgsl fs_opaque_no_ao) do not cast SSAO; opaque surfaces write 1.
+        if textureLoad(scene, spx, 0).a < 0.9 {
+            continue;
+        }
         let sw = world_at(vec2<f32>(spx) + 0.5, dims, sz);
         let v = sw - world;
         let v_len = length(v);
@@ -462,7 +467,8 @@ fn contact_shadow(world: vec3<f32>, px: vec2<f32>, dims: vec2<f32>) -> f32 {
             let solid = 1.0 - smoothstep(edge, 2.0 * edge, depth_step(spx, dims, r));
             // Held weapons and the local legs sit at the near plane: not the scene.
             let near_w = smoothstep(OCCLUDER_NEAR, 2.0 * OCCLUDER_NEAR, r);
-            hit = max(hit, (1.0 - t) * solid * edge_w * near_w);
+            let thick_w = 1.0 - smoothstep(slack + thick * 0.45, slack + thick, behind);
+            hit = max(hit, (1.0 - t) * solid * edge_w * near_w * thick_w);
         }
     }
     return hit * fade * own * lit;

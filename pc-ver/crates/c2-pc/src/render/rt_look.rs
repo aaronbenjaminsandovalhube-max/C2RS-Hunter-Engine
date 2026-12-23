@@ -155,4 +155,37 @@ mod tests {
         assert!(src.contains("if !cutout {"));
         assert!(src.contains("textureLoad(scene, spx, 0).a < 0.5"));
     }
+
+    #[test]
+    fn ambient_occlusion_skips_non_occluders_and_model_tags_local_legs() {
+        let composite = include_str!("../shaders/rt_composite.wgsl");
+        let ao_start = composite
+            .find("fn ambient_occlusion(")
+            .expect("ambient_occlusion");
+        let ao_end = composite[ao_start..]
+            .find("\nfn ")
+            .map_or(composite.len(), |i| ao_start + i);
+        let ao_body = &composite[ao_start..ao_end];
+        assert!(
+            ao_body.contains("textureLoad(scene, spx, 0).a < 0.9"),
+            "ambient_occlusion should skip scene alpha < 0.9 (cut-out and local legs)"
+        );
+        let model = include_str!("../shaders/model.wgsl");
+        assert!(
+            model.contains("fn fs_opaque_no_ao("),
+            "model.wgsl should define fs_opaque_no_ao for local legs"
+        );
+        let legs = model.find("fn fs_opaque_no_ao(").expect("fs_opaque_no_ao");
+        assert!(
+            model[legs..].contains("0.75);"),
+            "local legs should write scene alpha 0.75"
+        );
+        let contact = composite
+            .find("fn contact_shadow(")
+            .expect("contact_shadow");
+        assert!(
+            composite[contact..].contains("textureLoad(scene, spx, 0).a < 0.5"),
+            "contact_shadow should still accept scene alpha 0.75 occluders"
+        );
+    }
 }

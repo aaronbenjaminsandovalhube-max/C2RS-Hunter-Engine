@@ -25,7 +25,7 @@ const MOON_SHADOW: f32 = 0.16;
 
 /// Contact shadows are this much stronger than the cascades' own, since they
 /// only cover a few steps of ground and the cascades leave them unshaded.
-const CONTACT_K: f32 = 1.5;
+const CONTACT_K: f32 = 1.15;
 
 /// A body's shadows come in over its height (`dir.y`) from here to there;
 /// low light would stretch them across the map.

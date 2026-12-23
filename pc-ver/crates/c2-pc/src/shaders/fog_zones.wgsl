@@ -74,6 +74,54 @@ fn fog_zone_top_offset(xz: vec2<f32>) -> f32 {
     return (n * 2.0 - 1.0) * FOG_TOP_NOISE_AMP;
 }
 
+// Number of midpoint samples along the view ray when integrating zone fog
+// across zone boundaries in Overhauled graphics mode.
+const ZONE_FOG_STEPS: i32 = 16;
+
+// Ray-marched zone fog for Overhauled graphics (above water): integrates fog
+// across valleys and zone boundaries so hills viewed through a fogged valley
+// receive the intervening fog instead of returning 0 at the endpoint.
+fn zone_fog_integrated(p: vec3<f32>) -> vec4<f32> {
+    let eye = g.cam_pos.xyz;
+    let d = distance(p, eye);
+    let inv_n = 1.0 / f32(ZONE_FOG_STEPS);
+    let ds = d * inv_n;
+    var sum_fl = 0.0;
+    var sum_lim = 0.0;
+    var sum_rgb = vec3<f32>(0.0);
+    for (var k = 0; k < ZONE_FOG_STEPS; k++) {
+        let u = (f32(k) + 0.5) * inv_n;
+        let q = mix(eye, p, u);
+        let z = fog_zone_at(q.x, q.z);
+        if (z == 0u) {
+            continue;
+        }
+        let c = fog_zones.colour[z];
+        let s = fog_zones.shape[z];
+        let top = c.w + fog_zone_top_offset(q.xz);
+        let raw_depth = top - q.y;
+        if (raw_depth <= 0.0) {
+            continue;
+        }
+        let above = smoothstep(top - 128.0, top + 64.0, eye.y);
+        let feather = mix(1.0, smoothstep(0.0, FOG_TOP_FEATHER, raw_depth), above);
+        let depth = (raw_depth / 64.0) * feather;
+        // Algebraically matches (fla + flb) * (d + t * 0.5) / t inside a uniform zone.
+        let d_fl = 2.0 * depth * (ds / max(s.x, 1.0)) + depth * inv_n;
+        sum_fl += d_fl;
+        sum_lim += d_fl * s.y;
+        sum_rgb += d_fl * c.rgb;
+    }
+    if (sum_fl <= 0.0) {
+        return vec4<f32>(0.0);
+    }
+    let avg_lim = sum_lim / sum_fl;
+    let avg_rgb = sum_rgb / sum_fl;
+    let rgb = mix(avg_rgb, vec3<f32>(0.0, avg_rgb.g, 0.0), g.misc.x);
+    let a = clamp(min(sum_fl, avg_lim) / 255.0, 0.0, 1.0);
+    return vec4<f32>(rgb * a, a);
+}
+
 // The zone fog between the camera and `p`: how much of it (a, 0..1) and its
 // colour (green only at night, Resources.cpp: `fogRGB &= 0x00FF00` with
 // OptDayNight 2) times that, so it interpolates between vertices.
@@ -81,6 +129,10 @@ fn zone_fog(p: vec3<f32>) -> vec4<f32> {
     let under = fog_zones.frame.w > 0.5;
     if (fog_zones.frame.y < 0.5 && !under) {
         return vec4<f32>(0.0);
+    }
+    // Overhauled graphics above water: ray-integrate across zone boundaries.
+    if (overhauled() && !under) {
+        return zone_fog_integrated(p);
     }
     let camera = u32(fog_zones.frame.x);
     let camera_in = camera != 0u || under;
@@ -99,22 +151,12 @@ fn zone_fog(p: vec3<f32>) -> vec4<f32> {
     let c = fog_zones.colour[zone];
     let s = fog_zones.shape[zone];
     let eye = g.cam_pos.xyz;
-    // Overhauled graphics: modulate the fog top with subtle low-frequency
-    // world-space noise (skip when underwater so the original's flat water
-    // plane is unchanged).
-    let uneven = overhauled() && !under;
-    var point_top = c.w;
-    var eye_top = c.w;
-    if (uneven) {
-        point_top += fog_zone_top_offset(p.xz);
-        eye_top += fog_zone_top_offset(eye.xz);
-    }
     var d = distance(p, eye);
-    var fla = (point_top - p.y) / 64.0;
+    var fla = (c.w - p.y) / 64.0;
     if (!point_in) {
         fla = min(fla, 0.0);
     }
-    var flb = (eye_top - eye.y) / 64.0;
+    var flb = (c.w - eye.y) / 64.0;
     if (!camera_in) {
         flb = min(flb, 0.0);
     }
@@ -133,15 +175,7 @@ fn zone_fog(p: vec3<f32>) -> vec4<f32> {
     let fl = (fla + flb) * (d + t * 0.5) / t;
     // The water's colour is set each frame and stays as it is.
     let rgb = select(mix(c.rgb, vec3<f32>(0.0, c.g, 0.0), g.misc.x), c.rgb, under);
-    var a = clamp(min(fl, s.y) / 255.0, 0.0, 1.0);
-    // Feather the upper vertical boundary when looking down from above the fog
-    // top so ridges do not see a razor-sharp horizontal lid. Inside the fog
-    // looking up at peaks (`above` -> 0), keep the full intervening fog.
-    if (uneven) {
-        let above = smoothstep(eye_top - 128.0, eye_top + 64.0, eye.y);
-        let top_feather = smoothstep(0.0, FOG_TOP_FEATHER, point_top - p.y);
-        a *= mix(1.0, top_feather, above);
-    }
+    let a = clamp(min(fl, s.y) / 255.0, 0.0, 1.0);
     return vec4<f32>(rgb * a, a);
 }
 

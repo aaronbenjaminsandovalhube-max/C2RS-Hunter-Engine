@@ -641,7 +641,7 @@ impl HunterFigures {
             let model = parts
                 .models
                 .entry(fh.player)
-                .or_insert_with(|| GpuModel::new(gpu, prepared, Vec::new()));
+                .or_insert_with(|| GpuModel::new_smooth(gpu, prepared, Vec::new()));
             if let Some(sun) = env.sun_pos {
                 let vlights = posed_vertex_lights(&fh.pose, &self.prepared.faces, fh.turns, sun);
                 model.set_lighting(gpu, vlights, &fh.pose);
@@ -750,7 +750,7 @@ impl HunterFigures {
         let mesh = parts.mesh(self.overhauled);
         let model = mesh
             .model
-            .get_or_insert_with(|| GpuModel::new(gpu, &mesh.prepared, Vec::new()));
+            .get_or_insert_with(|| GpuModel::new_smooth(gpu, &mesh.prepared, Vec::new()));
         model.set_pose(gpu, &self.pose);
         let renderer = mesh.renderer.get_or_insert_with(|| {
             let make = if mesh.culled {

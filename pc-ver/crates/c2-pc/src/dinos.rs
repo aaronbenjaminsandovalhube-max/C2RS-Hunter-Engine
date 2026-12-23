@@ -178,7 +178,7 @@ impl DinoAssets {
                     .cars
                     .get(c.ctype)
                     .and_then(Option::as_ref)
-                    .map(|(_, p)| (c.ctype, GpuModel::new(gpu, p, Vec::new())));
+                    .map(|(_, p)| (c.ctype, GpuModel::new_smooth(gpu, p, Vec::new())));
                 if i < self.models.len() {
                     self.models[i] = m;
                 } else {

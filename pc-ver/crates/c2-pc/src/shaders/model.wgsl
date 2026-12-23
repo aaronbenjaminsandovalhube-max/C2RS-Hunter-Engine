@@ -41,6 +41,8 @@ struct VIn {
     @location(5) light: f32,
     @location(6) layer: u32,
     @location(7) dither: f32,
+    // Crease-angle smoothed vertex normal in model space; zero falls back to flat dpdx/dpdy.
+    @location(8) normal: vec3<f32>,
 };
 
 struct VOut {
@@ -55,6 +57,8 @@ struct VOut {
     @location(6) zone: vec4<f32>,
     // A script mod's tint (rgb, strength; `layer_tint`).
     @location(7) @interpolate(flat) tint: vec4<f32>,
+    // Rotated smooth vertex normal in world space; zero falls back to flat dpdx/dpdy.
+    @location(8) normal: vec3<f32>,
 };
 
 // A character's tint from a script mod (c2-pc dinos.rs: `tinted_layer`),
@@ -86,6 +90,7 @@ fn transform(v: VIn) -> VOut {
     var o: VOut;
     o.clip = g.view_proj * vec4<f32>(p, 1.0);
     o.world = p;
+    o.normal = vec3<f32>(v.normal.x * c + v.normal.z * s, v.normal.y, -v.normal.x * s + v.normal.z * c);
     o.uv = v.uv;
     // RenderModel: vertex colour = object light + VLight[VT][v]; a negative
     // light: ground-lit (CalcModelGroundLight: 128 + ground light - 128).
@@ -189,23 +194,37 @@ fn dithered_out(i: VOut) -> bool {
 @fragment
 fn fs_opaque(i: VOut) -> @location(0) vec4<f32> {
     let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
-    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist, vec3<f32>(0.0));
+    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist, i.normal);
     if (dithered_out(i)) {
         discard;
     }
-    return vec4<f32>(fogged(zone_fogged(surface_light(d.rgb, d.light, i.world), i.zone), i.dist), 1.0);
+    return vec4<f32>(fogged(zone_fogged(surface_light_n(d.rgb, d.light, i.world, i.normal), i.zone), i.dist), 1.0);
+}
+
+// Opaque geometry that casts screen-space contact shadows but not SSAO (local
+// first-person legs). Scene alpha 0.75 sits between the cut-out tag (0) and the
+// occluder tag (1): contact shadows accept it (threshold 0.5), SSAO skips it
+// (threshold 0.9). The composite and screenshots force output alpha to 1.
+@fragment
+fn fs_opaque_no_ao(i: VOut) -> @location(0) vec4<f32> {
+    let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
+    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist, i.normal);
+    if (dithered_out(i)) {
+        discard;
+    }
+    return vec4<f32>(fogged(zone_fogged(surface_light_n(d.rgb, d.light, i.world, i.normal), i.zone), i.dist), 0.75);
 }
 
 @fragment
 fn fs_cutout(i: VOut) -> @location(0) vec4<f32> {
     let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
-    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist, vec3<f32>(0.0));
+    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist, i.normal);
     if (c.a < 0.5 || dithered_out(i)) {
         discard;
     }
     // Alpha 0 tags cut-out pixels in the frame (opaque faces write 1). The
     // pipeline does not blend; the composite and screenshots make it opaque.
-    return vec4<f32>(fogged(zone_fogged(surface_light(d.rgb, d.light, i.world), i.zone), i.dist), 0.0);
+    return vec4<f32>(fogged(zone_fogged(surface_light_n(d.rgb, d.light, i.world, i.normal), i.zone), i.dist), 0.0);
 }
 
 // Depth-only shadow pass for cutout faces: preserves alpha testing without a
@@ -225,11 +244,11 @@ fn fs_shadow_cutout(i: VOut) {
 @fragment
 fn fs_blend(i: VOut) -> @location(0) vec4<f32> {
     let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
-    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist, vec3<f32>(0.0));
+    let d = apply_detail(c.rgb, i.light, i.world, i.uv * 12.0, i.dist, i.normal);
     if (dithered_out(i)) {
         discard;
     }
-    return vec4<f32>(fogged(zone_fogged(surface_light(d.rgb, d.light, i.world), i.zone), i.dist), c.a * (112.0 / 255.0));
+    return vec4<f32>(fogged(zone_fogged(surface_light_n(d.rgb, d.light, i.world, i.normal), i.zone), i.dist), c.a * (112.0 / 255.0));
 }
 
 // Water rings (`RenderWCircles`): added on top (`D3DBLEND_ONE`); the fade is

@@ -819,6 +819,154 @@ struct ModelVertex {
     pos: [f32; 3],
     uv: [f32; 2],
     vlight: [f32; 4],
+    normal: [f32; 3],
+}
+
+/// Cosine of the 60-degree crease angle threshold for smooth vertex normals.
+const SMOOTH_CREASE_COS: f32 = 0.5;
+
+#[derive(Default)]
+struct SmoothScratch {
+    face_weighted: Vec<[f32; 3]>,
+    face_unit: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+}
+
+/// Precomputed CSR adjacency and rest-pose winding sign for crease-angle
+/// smoothed vertex normals on solid character faces.
+struct SmoothNormals {
+    winding_sign: f32,
+    vert_face_offsets: Vec<u32>,
+    vert_faces: Vec<u32>,
+    scratch: std::cell::RefCell<SmoothScratch>,
+}
+
+impl SmoothNormals {
+    fn new(solid_order: &[u32], positions: &[[f32; 3]]) -> Self {
+        let faces = solid_order.len() / 3;
+        let mut signed_vol = 0.0f32;
+        let mut counts = vec![0u32; positions.len()];
+        for f in 0..faces {
+            let i0 = solid_order[f * 3] as usize;
+            let i1 = solid_order[f * 3 + 1] as usize;
+            let i2 = solid_order[f * 3 + 2] as usize;
+            if let (Some(&p0), Some(&p1), Some(&p2)) =
+                (positions.get(i0), positions.get(i1), positions.get(i2))
+            {
+                let cx = p1[1] * p2[2] - p1[2] * p2[1];
+                let cy = p1[2] * p2[0] - p1[0] * p2[2];
+                let cz = p1[0] * p2[1] - p1[1] * p2[0];
+                signed_vol += p0[0] * cx + p0[1] * cy + p0[2] * cz;
+            }
+            for &i in &[i0, i1, i2] {
+                if let Some(c) = counts.get_mut(i) {
+                    *c += 1;
+                }
+            }
+        }
+        let winding_sign = if signed_vol < 0.0 { -1.0 } else { 1.0 };
+        let mut vert_face_offsets = Vec::with_capacity(positions.len() + 1);
+        let mut total = 0u32;
+        vert_face_offsets.push(0);
+        for &c in &counts {
+            total += c;
+            vert_face_offsets.push(total);
+        }
+        let mut cursor = vert_face_offsets[..positions.len()].to_vec();
+        let mut vert_faces = vec![0u32; total as usize];
+        for f in 0..faces {
+            for k in 0..3 {
+                let vi = solid_order[f * 3 + k] as usize;
+                if let Some(at) = cursor.get_mut(vi) {
+                    vert_faces[*at as usize] = f as u32;
+                    *at += 1;
+                }
+            }
+        }
+        Self {
+            winding_sign,
+            vert_face_offsets,
+            vert_faces,
+            scratch: std::cell::RefCell::new(SmoothScratch {
+                face_weighted: Vec::with_capacity(faces),
+                face_unit: Vec::with_capacity(faces),
+                normals: Vec::with_capacity(solid_order.len()),
+            }),
+        }
+    }
+
+    fn compute_into(
+        &self,
+        order: &[u32],
+        opaque: usize,
+        positions: &[[f32; 3]],
+        out: &mut SmoothScratch,
+    ) {
+        let solid_faces = opaque / 3;
+        out.face_weighted.clear();
+        out.face_unit.clear();
+        out.normals.clear();
+        out.normals.resize(order.len(), [0.0; 3]);
+
+        for f in 0..solid_faces {
+            let i0 = order[f * 3] as usize;
+            let i1 = order[f * 3 + 1] as usize;
+            let i2 = order[f * 3 + 2] as usize;
+            let p0 = positions.get(i0).copied().unwrap_or_default();
+            let p1 = positions.get(i1).copied().unwrap_or_default();
+            let p2 = positions.get(i2).copied().unwrap_or_default();
+            let u = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+            let w = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+            let raw = [
+                (u[1] * w[2] - u[2] * w[1]) * self.winding_sign,
+                (u[2] * w[0] - u[0] * w[2]) * self.winding_sign,
+                (u[0] * w[1] - u[1] * w[0]) * self.winding_sign,
+            ];
+            let len = (raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2]).sqrt();
+            let unit = if len > 1e-6 {
+                [raw[0] / len, raw[1] / len, raw[2] / len]
+            } else {
+                [0.0; 3]
+            };
+            out.face_weighted.push(raw);
+            out.face_unit.push(unit);
+        }
+
+        let vcount = self.vert_face_offsets.len().saturating_sub(1);
+        for f in 0..solid_faces {
+            let fn_unit = out.face_unit[f];
+            let fn_len_sq =
+                fn_unit[0] * fn_unit[0] + fn_unit[1] * fn_unit[1] + fn_unit[2] * fn_unit[2];
+            if fn_len_sq < 0.25 {
+                continue;
+            }
+            for k in 0..3 {
+                let corner = f * 3 + k;
+                let vi = order[corner] as usize;
+                let mut sum = [0.0f32; 3];
+                if vi < vcount {
+                    let start = self.vert_face_offsets[vi] as usize;
+                    let end = self.vert_face_offsets[vi + 1] as usize;
+                    for &g in &self.vert_faces[start..end] {
+                        let gu = out.face_unit[g as usize];
+                        let dot = fn_unit[0] * gu[0] + fn_unit[1] * gu[1] + fn_unit[2] * gu[2];
+                        if dot >= SMOOTH_CREASE_COS {
+                            let gw = out.face_weighted[g as usize];
+                            sum[0] += gw[0];
+                            sum[1] += gw[1];
+                            sum[2] += gw[2];
+                        }
+                    }
+                }
+                let slen = (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]).sqrt();
+                out.normals[corner] = if slen > 1e-6 {
+                    [sum[0] / slen, sum[1] / slen, sum[2] / slen]
+                } else {
+                    fn_unit
+                };
+            }
+        }
+    }
 }
 
 #[repr(C)]
@@ -847,10 +995,22 @@ pub struct GpuModel {
     opaque: u32, // End of solid vertices.
     cutout: u32, // End of solid + cutout vertices.
     total: u32,
+    /// Optional crease-angle smoothed vertex normals (characters/hunters).
+    smooth: Option<SmoothNormals>,
 }
 
 impl GpuModel {
     pub fn new(gpu: &Gpu, m: &PreparedModel, vlights: Vec<[f32; 4]>) -> Self {
+        Self::build(gpu, m, vlights, false)
+    }
+
+    /// Builds a model whose solid faces carry crease-angle (~60°) smoothed
+    /// outward vertex normals, updated on every pose upload.
+    pub fn new_smooth(gpu: &Gpu, m: &PreparedModel, vlights: Vec<[f32; 4]>) -> Self {
+        Self::build(gpu, m, vlights, true)
+    }
+
+    fn build(gpu: &Gpu, m: &PreparedModel, vlights: Vec<[f32; 4]>, smoothed: bool) -> Self {
         let mut order = Vec::new();
         let mut uvs = Vec::new();
         let (opaque, blended): (Vec<&PreparedFace>, Vec<&PreparedFace>) =
@@ -870,7 +1030,15 @@ impl GpuModel {
                 uvs.push(f.uv[k]);
             }
         }
-        let verts: Vec<_> = Self::vertices(&order, &uvs, &vlights, &m.positions).collect();
+        let smooth =
+            smoothed.then(|| SmoothNormals::new(&order[..solid_count as usize], &m.positions));
+        let verts: Vec<_> = if let Some(s) = &smooth {
+            let mut scratch = s.scratch.borrow_mut();
+            s.compute_into(&order, solid_count as usize, &m.positions, &mut scratch);
+            Self::vertices(&order, &uvs, &vlights, &m.positions, &scratch.normals).collect()
+        } else {
+            Self::vertices(&order, &uvs, &vlights, &m.positions, &[]).collect()
+        };
         let empty = [0u8; std::mem::size_of::<ModelVertex>()];
         let vbuf = gpu
             .device
@@ -891,6 +1059,7 @@ impl GpuModel {
             opaque: solid_count,
             cutout: opaque.len() as u32 * 3,
             total: (opaque.len() + blended.len()) as u32 * 3,
+            smooth,
         }
     }
 
@@ -899,12 +1068,18 @@ impl GpuModel {
         uvs: &'a [[f32; 2]],
         vlights: &'a [[f32; 4]],
         positions: &'a [[f32; 3]],
+        normals: &'a [[f32; 3]],
     ) -> impl Iterator<Item = ModelVertex> + 'a {
-        order.iter().zip(uvs).map(move |(&i, &uv)| ModelVertex {
-            pos: positions.get(i as usize).copied().unwrap_or_default(),
-            uv,
-            vlight: vlights.get(i as usize).copied().unwrap_or_default(),
-        })
+        order
+            .iter()
+            .zip(uvs)
+            .enumerate()
+            .map(move |(corner, (&i, &uv))| ModelVertex {
+                pos: positions.get(i as usize).copied().unwrap_or_default(),
+                uv,
+                vlight: vlights.get(i as usize).copied().unwrap_or_default(),
+                normal: normals.get(corner).copied().unwrap_or_default(),
+            })
     }
 
     fn write_vertices(
@@ -912,10 +1087,11 @@ impl GpuModel {
         uvs: &[[f32; 2]],
         vlights: &[[f32; 4]],
         positions: &[[f32; 3]],
+        normals: &[[f32; 3]],
         mut dst: wgpu::WriteOnly<'_, [u8]>,
     ) {
         let size = std::mem::size_of::<ModelVertex>();
-        for (i, vertex) in Self::vertices(order, uvs, vlights, positions).enumerate() {
+        for (i, vertex) in Self::vertices(order, uvs, vlights, positions, normals).enumerate() {
             // Staging memory need not have ModelVertex's alignment. Copy
             // bytes rather than casting the destination to a vertex slice.
             dst.slice(i * size..(i + 1) * size)
@@ -940,13 +1116,27 @@ impl GpuModel {
         };
         // Expand into upload staging directly, avoiding a temporary vertex
         // vector and its copy into wgpu's staging allocation.
-        Self::write_vertices(
-            &self.order,
-            &self.uvs,
-            &self.vlights,
-            positions,
-            dst.slice(..),
-        );
+        if let Some(s) = &self.smooth {
+            let mut scratch = s.scratch.borrow_mut();
+            s.compute_into(&self.order, self.opaque as usize, positions, &mut scratch);
+            Self::write_vertices(
+                &self.order,
+                &self.uvs,
+                &self.vlights,
+                positions,
+                &scratch.normals,
+                dst.slice(..),
+            );
+        } else {
+            Self::write_vertices(
+                &self.order,
+                &self.uvs,
+                &self.vlights,
+                positions,
+                &[],
+                dst.slice(..),
+            );
+        }
     }
 }
 
@@ -981,11 +1171,13 @@ mod pose_upload_tests {
                 pos: [4.0, 5.0, 6.0],
                 uv: [0.1, 0.2],
                 vlight: [0.0; 4],
+                normal: [0.0; 3],
             },
             ModelVertex {
                 pos: [1.0, 2.0, 3.0],
                 uv: [0.3, 0.4],
                 vlight: [0.0; 4],
+                normal: [0.0; 3],
             },
         ];
         let size = std::mem::size_of_val(&expected) as u64;
@@ -1004,6 +1196,7 @@ mod pose_upload_tests {
             opaque: 2,
             cutout: 2,
             total: 2,
+            smooth: None,
         };
         model.set_pose(&gpu, &[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]);
         let readback = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1036,21 +1229,25 @@ mod pose_upload_tests {
                 pos: [7.0, 8.0, 9.0],
                 uv: [0.1, 0.2],
                 vlight: [3.0; 4],
+                normal: [0.0; 3],
             },
             ModelVertex {
                 pos: [1.0, 2.0, 3.0],
                 uv: [0.3, 0.4],
                 vlight: [1.0; 4],
+                normal: [0.0; 3],
             },
             ModelVertex {
                 pos: [7.0, 8.0, 9.0],
                 uv: [0.5, 0.6],
                 vlight: [3.0; 4],
+                normal: [0.0; 3],
             },
             ModelVertex {
                 pos: [0.0; 3],
                 uv: [0.7, 0.8],
                 vlight: [0.0; 4],
+                normal: [0.0; 3],
             },
         ];
         let expected_bytes = bytemuck::cast_slice::<_, u8>(&expected);
@@ -1062,11 +1259,95 @@ mod pose_upload_tests {
             &[[0.1, 0.2], [0.3, 0.4], [0.5, 0.6], [0.7, 0.8]],
             &[[1.0; 4], [2.0; 4], [3.0; 4]],
             &[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]],
+            &[],
             wgpu::WriteOnly::from_mut(&mut storage[1..expected_bytes.len() + 1]),
         );
         assert_eq!(&storage[1..expected_bytes.len() + 1], expected_bytes);
         assert_eq!(storage[0], 0xAB);
         assert_eq!(storage[storage.len() - 1], 0xAB);
+    }
+
+    #[test]
+    fn smooth_normals_average_below_crease_and_split_above() {
+        // Two triangles sharing edge (0, 1): dihedral angle 45 deg (should smooth).
+        let a = 45.0f32.to_radians();
+        let pos_smooth = [
+            [0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [-a.cos(), 0.0, a.sin()],
+        ];
+        let order = [0, 2, 1, 0, 1, 3];
+        let sn = super::SmoothNormals::new(&order, &pos_smooth);
+        let mut scratch = sn.scratch.borrow_mut();
+        sn.compute_into(&order, order.len(), &pos_smooth, &mut scratch);
+        let n0_a = scratch.normals[0];
+        let n0_b = scratch.normals[3];
+        let diff = ((n0_a[0] - n0_b[0]).powi(2)
+            + (n0_a[1] - n0_b[1]).powi(2)
+            + (n0_a[2] - n0_b[2]).powi(2))
+        .sqrt();
+        assert!(
+            diff < 1e-4,
+            "expected shared normal below 60 deg, got {n0_a:?} vs {n0_b:?}"
+        );
+
+        // Same topology at 90 deg (should split along the crease).
+        let pos_sharp = [
+            [0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ];
+        sn.compute_into(&order, order.len(), &pos_sharp, &mut scratch);
+        let n0_a = scratch.normals[0];
+        let n0_b = scratch.normals[3];
+        let dot = n0_a[0] * n0_b[0] + n0_a[1] * n0_b[1] + n0_a[2] * n0_b[2];
+        assert!(
+            dot.abs() < 1e-4,
+            "expected crease split at 90 deg, got {n0_a:?} vs {n0_b:?}"
+        );
+    }
+
+    #[test]
+    fn smooth_normals_orient_outward_for_both_cw_and_ccw_closed_meshes() {
+        let pos = [
+            [-1.0, -1.0, -1.0],
+            [1.0, -1.0, -1.0],
+            [1.0, 1.0, -1.0],
+            [-1.0, 1.0, -1.0],
+            [-1.0, -1.0, 1.0],
+            [1.0, -1.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [-1.0, 1.0, 1.0],
+        ];
+        // Outward-CCW cube triangles.
+        let ccw: [u32; 36] = [
+            0, 2, 1, 0, 3, 2, // -Z
+            4, 5, 6, 4, 6, 7, // +Z
+            0, 1, 5, 0, 5, 4, // -Y
+            3, 6, 2, 3, 7, 6, // +Y
+            0, 4, 7, 0, 7, 3, // -X
+            1, 2, 6, 1, 6, 5, // +X
+        ];
+        let mut cw = ccw;
+        for f in 0..12 {
+            cw.swap(f * 3 + 1, f * 3 + 2);
+        }
+        for (name, order) in [("ccw", ccw), ("cw", cw)] {
+            let sn = super::SmoothNormals::new(&order, &pos);
+            let mut scratch = sn.scratch.borrow_mut();
+            sn.compute_into(&order, order.len(), &pos, &mut scratch);
+            for (c, &vi) in order.iter().enumerate() {
+                let p = pos[vi as usize];
+                let n = scratch.normals[c];
+                let dot = p[0] * n[0] + p[1] * n[1] + p[2] * n[2];
+                assert!(
+                    dot > 0.5,
+                    "{name} corner {c} normal {n:?} points inward at {p:?}"
+                );
+            }
+        }
     }
 }
 
@@ -1085,8 +1366,8 @@ fn model_buffers() -> [Option<wgpu::VertexBufferLayout<'static>>; 2] {
     ]
 }
 
-const VERTEX_ATTRS: [wgpu::VertexAttribute; 3] =
-    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32x4];
+const VERTEX_ATTRS: [wgpu::VertexAttribute; 4] =
+    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32x4, 8 => Float32x3];
 const INSTANCE_ATTRS: [wgpu::VertexAttribute; 5] =
     wgpu::vertex_attr_array![3 => Float32x3, 4 => Float32, 5 => Float32, 6 => Uint32, 7 => Float32];
 
@@ -1099,10 +1380,19 @@ impl ModelRenderer {
     }
 
     /// Back-face culled model renderer (used for the local hunter's 1P legs
-    /// so interior tube faces never render when looking down).
+    /// so interior tube faces never render when looking down). Tagged with
+    /// scene alpha 0.75: they cast contact shadows but not SSAO.
     #[cfg(feature = "multiplayer")]
     pub fn backface_culled(gpu: &Gpu, globals: &Globals, textures: &[&[u8]]) -> Self {
-        Self::with_entry_cull(gpu, globals, textures, "vs", &[], Some(wgpu::Face::Back))
+        Self::with_entry_cull(
+            gpu,
+            globals,
+            textures,
+            "vs",
+            "fs_opaque_no_ao",
+            &[],
+            Some(wgpu::Face::Back),
+        )
     }
 
     /// For an area's objects: `light_map` (1024x1024) lights instances with
@@ -1166,7 +1456,7 @@ impl ModelRenderer {
         vs: &str,
         ground: &[u8],
     ) -> Self {
-        Self::with_entry_cull(gpu, globals, textures, vs, ground, None)
+        Self::with_entry_cull(gpu, globals, textures, vs, "fs_opaque", ground, None)
     }
 
     fn with_entry_cull(
@@ -1174,6 +1464,7 @@ impl ModelRenderer {
         globals: &Globals,
         textures: &[&[u8]],
         vs: &str,
+        opaque_fs: &str,
         ground: &[u8],
         cull_mode: Option<wgpu::Face>,
     ) -> Self {
@@ -1240,7 +1531,7 @@ impl ModelRenderer {
         };
         let opaque = pipeline_with_cull(
             gpu,
-            desc("model opaque", "fs_opaque", Blend::Opaque),
+            desc("model opaque", opaque_fs, Blend::Opaque),
             cull_mode,
         );
         let cutout = pipeline_with_cull(

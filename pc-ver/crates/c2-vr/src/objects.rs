@@ -34,13 +34,13 @@ const MODEL_VR: &str = include_str!("../shaders/model_vr.wgsl");
 /// Placement buckets, as `c2-pc area_view.rs`.
 const CHUNK: usize = 32;
 const CHUNKS: usize = c2_formats::map::MAP_SIZE / CHUNK;
-/// `ModelVertex` (pos, uv, vlight) and `Instance` (offset, turns, light,
+/// `ModelVertex` (pos, uv, vlight, normal) and `Instance` (offset, turns, light,
 /// layer, dither) in `c2-pc render.rs`: `model.wgsl`'s `VIn`. VR leaves the
-/// dither 0.
-pub(crate) const VERTEX_BYTES: u32 = 36;
+/// dither and normal 0.
+pub(crate) const VERTEX_BYTES: u32 = 48;
 pub(crate) const INSTANCE_BYTES: u32 = 28;
 /// `VIn`'s locations: binding 0 per vertex, binding 1 per instance.
-pub(crate) const MODEL_ATTRIBUTES: [vk::VertexInputAttributeDescription; 8] = {
+pub(crate) const MODEL_ATTRIBUTES: [vk::VertexInputAttributeDescription; 9] = {
     use scene::attribute as attr;
     use vk::Format as F;
     [
@@ -52,6 +52,7 @@ pub(crate) const MODEL_ATTRIBUTES: [vk::VertexInputAttributeDescription; 8] = {
         attr(5, 1, F::R32_SFLOAT, 16),
         attr(6, 1, F::R32_UINT, 20),
         attr(7, 1, F::R32_SFLOAT, 24),
+        attr(8, 0, F::R32G32B32_SFLOAT, 36),
     ]
 };
 
@@ -142,6 +143,7 @@ fn push_model(out: &mut Vec<u8>, m: &PreparedModel, vlights: &[[f32; 4]]) -> Spa
             out.extend(floats(&m.positions.get(i).copied().unwrap_or_default()));
             out.extend(floats(&f.uv[k]));
             out.extend(floats(&vlights.get(i).copied().unwrap_or_default()));
+            out.extend(floats(&[0.0; 3]));
         }
     }
     spans

@@ -175,6 +175,7 @@ impl Animals {
                 verts.extend(floats(&pos));
                 verts.extend(floats(uv));
                 verts.extend(floats(&[0.0; 4]));
+                verts.extend(floats(&[0.0; 3]));
             }
             insts.extend(floats(&p.offset));
             insts.extend(floats(&[p.turns, p.light]));

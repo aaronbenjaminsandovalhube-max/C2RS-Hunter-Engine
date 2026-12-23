@@ -46,16 +46,7 @@ impl Launcher {
         heading(ui, "Settings");
         let mode = self.ui.mode;
         let phone = mode == Mode::Phone;
-        let plays = self.ui.mode.plays();
-        // A phone has no consoles to build for, and its script mods are its own folder.
-        let hidden = |s: Section| {
-            (s == Section::Scripts && !plays)
-                || (s == Section::Hunts && !plays)
-                || (s == Section::Consoles && phone)
-                || (s == Section::Multiplayer && !phone)
-                || (s == Section::Advanced && !has_advanced_switch(mode))
-        };
-        if hidden(self.ui.settings_section) {
+        if section_hidden(self.ui.settings_section, mode) {
             self.ui.settings_section = Section::Appearance;
         }
         ui.horizontal_top(|ui| {
@@ -66,7 +57,7 @@ impl Launcher {
                     ui.set_width(150.0);
                     ui.spacing_mut().button_padding = egui::vec2(10.0, 6.0);
                     for section in Section::ALL {
-                        if hidden(section) {
+                        if section_hidden(section, mode) {
                             continue;
                         }
                         let on = self.ui.settings_section == section;
@@ -210,24 +201,28 @@ impl Launcher {
         });
     }
 
-    /// Options for modpack makers.
+    /// Options for modpack makers (the PC's switch for the instance editor's
+    /// Advanced tab) and the game's Overhauled graphics. The phone has no
+    /// switch: its instance editor always shows the tab.
     fn advanced_ui(&mut self, ui: &mut egui::Ui) {
-        if panel(ui, |ui| {
-            ui.label(RichText::new("Advanced").color(theme::section()));
-            let changed = ui
-                .checkbox(
-                    &mut self.cfg.show_advanced,
-                    "Show the Advanced tab in the instance editor",
-                )
-                .changed();
-            help(
-                ui,
-                "For modpack makers: the base game's parts, times of day, settings fixed for \
-                 players, spawn rules, and experimental options that may change between \
-                 versions.",
-            );
-            changed
-        }) {
+        if has_advanced_switch(self.ui.mode)
+            && panel(ui, |ui| {
+                ui.label(RichText::new("Advanced").color(theme::section()));
+                let changed = ui
+                    .checkbox(
+                        &mut self.cfg.show_advanced,
+                        "Show the Advanced tab in the instance editor",
+                    )
+                    .changed();
+                help(
+                    ui,
+                    "For modpack makers: the base game's parts, times of day, settings fixed for \
+                     players, spawn rules, and experimental options that may change between \
+                     versions.",
+                );
+                changed
+            })
+        {
             self.save();
         }
         if shows_rt_mode(self.ui.mode) {
@@ -422,14 +417,26 @@ pub(super) fn has_advanced_switch(mode: Mode) -> bool {
     mode != Mode::Phone
 }
 
+/// Whether Settings hides `section` in `mode`: script mods and hunts need a
+/// game to play, consoles and the LAN panel are PC-side, and the phone's
+/// multiplayer page is opt-in. Advanced is always there, as the phone's home
+/// of Overhauled graphics.
+pub(super) fn section_hidden(section: Section, mode: Mode) -> bool {
+    let phone = mode == Mode::Phone;
+    (section == Section::Scripts && !mode.plays())
+        || (section == Section::Hunts && !mode.plays())
+        || (section == Section::Consoles && phone)
+        || (section == Section::Multiplayer && !phone)
+}
+
 /// Shown in the RT MODE panel, on or off, until lower-end hardware is tested.
 const RT_MODE_WIP_WARNING: &str = "Work in progress: performance has not been tested on lower-end \
      hardware. Expect frame-rate drops on older or low-power GPUs.";
 
-/// Whether Settings > Advanced offers RT MODE: only where the game is played
-/// on a PC, never on Android.
+/// Whether Settings > Advanced offers RT MODE: wherever the game is played,
+/// the PC and the phone alike (the game itself runs it on Vulkan only).
 pub(super) fn shows_rt_mode(mode: Mode) -> bool {
-    mode.plays() && mode != Mode::Phone && !cfg!(target_os = "android")
+    mode.plays()
 }
 
 /// Whether the instance editor shows the Advanced tab in `mode`, given the
@@ -449,9 +456,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rt_mode_is_offered_on_the_pc_only() {
-        assert!(!shows_rt_mode(Mode::Phone));
+    fn rt_mode_is_offered_on_the_pc_and_the_phone() {
+        assert!(shows_rt_mode(Mode::Phone));
         assert_eq!(shows_rt_mode(Mode::Full), Mode::Full.plays());
+    }
+
+    #[test]
+    fn the_phone_settings_show_advanced_and_its_overhauled_graphics() {
+        assert!(!section_hidden(Section::Advanced, Mode::Phone));
+        assert!(!section_hidden(Section::Advanced, Mode::Full));
+        assert!(section_hidden(Section::Consoles, Mode::Phone));
+        assert!(section_hidden(Section::Multiplayer, Mode::Full));
+        assert!(!section_hidden(Section::Multiplayer, Mode::Phone));
     }
 
     #[test]

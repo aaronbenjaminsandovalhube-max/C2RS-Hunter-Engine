@@ -37,4 +37,3 @@ jobs:
         with:
           name: c2rs-apk
           path: android-ver/**/*.apk
-

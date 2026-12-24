@@ -13,11 +13,18 @@ jobs:
       - name: Install Rust Android target
         run: rustup target add aarch64-linux-android
 
-      - name: Check build-apk.sh and Cargo files
+      - name: Remove private git dependency
         run: |
-          cat android-ver/build-apk.sh
-          echo "--- Cargo.toml ---"
-          cat pc-ver/crates/c2-mods/Cargo.toml
+          python3 -c '
+          import glob, re
+          for f in glob.glob("**/Cargo.toml", recursive=True):
+              txt = open(f).read()
+              new_txt = re.sub(r".*Herbivores-Net.*\n?", "", txt)
+              if txt != new_txt:
+                  open(f, "w").write(new_txt)
+          for f in glob.glob("**/Cargo.lock", recursive=True):
+              import os; os.remove(f)
+          '
 
       - name: Build APK
         run: |
@@ -30,3 +37,4 @@ jobs:
         with:
           name: c2rs-apk
           path: android-ver/**/*.apk
+
